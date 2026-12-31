@@ -6,7 +6,7 @@
 !deploy/
 !deploy/Caddyfile
 !deploy/Dockerfile.api
-!deploy/Dockerfile.db
+!deploy/Dockerfile.postgres
 !deploy/init-roles.sh
 **/node_modules
 **/dist

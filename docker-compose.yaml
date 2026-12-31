@@ -37,7 +37,7 @@ services:
   db:
     build:
       context: .
-      dockerfile: deploy/Dockerfile.db
+      dockerfile: deploy/Dockerfile.postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: outhey
