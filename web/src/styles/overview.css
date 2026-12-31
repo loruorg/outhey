@@ -183,3 +183,29 @@
     display: none;
   }
 }
+
+.overview .stat-group {
+  container-type: inline-size;
+}
+@container (width < 186px) {
+  .overview .stat-group > svg {
+    display: none;
+  }
+}
+.overview .stat-group strong {
+  overflow-wrap: anywhere;
+}
+.overview .stat-group:has(strong) strong {
+  font-size: clamp(24px, 13cqw, 32px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .overview .stat-group svg {
+    animation: stat-in 0.38s var(--ease-out);
+  }
+  @keyframes stat-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}

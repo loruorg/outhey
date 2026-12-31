@@ -495,3 +495,27 @@
     }
   }
 }
+
+.cp-field textarea.cp-source {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.65;
+  tab-size: 2;
+}
+.cp-html-preview {
+  width: 100%;
+  min-height: 255px;
+  resize: vertical;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  border-radius: 9px;
+}
+.cp-editor .cp-tabs button[aria-pressed='true'] {
+  background: var(--cp-tint);
+  color: var(--accent);
+}
+@media (max-width: 520px) {
+  .cp-field textarea.cp-source {
+    font-size: 16px;
+  }
+}

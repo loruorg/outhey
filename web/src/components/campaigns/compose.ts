@@ -1,10 +1,14 @@
+export type BodyField = 'body_text' | 'body_html'
+
 export interface Copy {
   subject: string
   body_text: string
+  body_html: string
   weight: number
 }
 
-export interface Variant extends Copy {
+export interface Variant extends Omit<Copy, BodyField> {
+  body_text: string | null
   id: string
   label: string
   enabled: boolean
@@ -80,4 +84,19 @@ export function localInput(iso?: string | null): string {
 export function timePercent(time: string): number {
   if (!time) return 0
   return (Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) / 14.4
+}
+
+// Omitted parts survive PATCH. An explicit blank clears a saved part.
+export function variantPayload(copy: Copy, saved?: Variant) {
+  const part = (field: BodyField) => {
+    const value = copy[field]
+    if (value.trim()) return value
+    return saved?.[field] ? '' : undefined
+  }
+  return {
+    subject: copy.subject.trim(),
+    weight: copy.weight,
+    body_text: part('body_text'),
+    body_html: part('body_html'),
+  }
 }

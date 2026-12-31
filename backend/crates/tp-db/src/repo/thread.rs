@@ -1484,15 +1484,16 @@ pub async fn supersede_and_insert_classification(
     new: &NewClassification,
     at: DateTime<Utc>,
 ) -> Result<(), DbError> {
-    sqlx::query(
-        "update classification set superseded_at = $3, superseded_by = $4 \
-          where workspace_id = $1 and thread_id = $2 and superseded_at is null",
+    // The unique index permits one live row. The self-reference can be
+    // written only after its new target exists.
+    let previous: Option<ClassificationId> = sqlx::query_scalar(
+        "update classification set superseded_at = $3
+          where workspace_id = $1 and thread_id = $2 and superseded_at is null returning id",
     )
     .bind(new.workspace_id.as_uuid())
     .bind(new.thread_id.as_uuid())
     .bind(at)
-    .bind(new.id.as_uuid())
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
 
     sqlx::query(
@@ -1527,8 +1528,18 @@ pub async fn supersede_and_insert_classification(
     .bind(new.tokens_out)
     .bind(new.cost_micros)
     .bind(new.latency_ms)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    if let Some(previous) = previous {
+        sqlx::query(
+            "update classification set superseded_by = $3 where workspace_id = $1 and id = $2",
+        )
+        .bind(new.workspace_id)
+        .bind(previous)
+        .bind(new.id)
+        .execute(conn)
+        .await?;
+    }
     Ok(())
 }
 

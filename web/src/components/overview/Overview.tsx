@@ -26,7 +26,22 @@ interface Activity {
   report: Report
   series: SeriesPoint[]
 }
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2) return null
+  const peak = Math.max(1, ...values)
+  const path = values
+    .map((v, i) => (i ? 'L' : 'M') + (1 + (74 * i) / (values.length - 1)) + ' ' + (29 - (v * 26) / peak))
+    .join(' ')
+  return (
+    <svg viewBox="0 0 76 32" aria-hidden="true" color={color}>
+      <path d={path + 'V32H1Z'} fill="currentColor" opacity=".12" />
+      <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export default function Overview() {
+  const [days, setDays] = useState(28)
   const [activity, setActivity] = useState<Activity>()
   const [error, setError] = useState('')
   const [refresh, reload] = useState(0)
@@ -34,7 +49,7 @@ export default function Overview() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const query = rangeQuery(defaultRange())
+    const query = rangeQuery(defaultRange(days))
     setLoading(true)
     Promise.all([
       api<{ data: Campaign[] }>('/campaigns?limit=6', { signal }),
@@ -56,21 +71,34 @@ export default function Overview() {
         if (!signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [refresh])
+  }, [refresh, days])
   const m = activity?.report.measures
   const stats = [
-    { label: 'Emails accepted', value: m?.accepted, icon: Send },
-    { label: 'Leads who replied', value: m?.leads_replied, icon: Reply },
-    { label: 'Warmup accepted', value: m?.warmup_accepted, icon: Flame },
-    { label: 'Hard bounces', value: m?.hard_bounce, icon: CircleAlert },
-  ]
+    { label: 'Emails accepted', metric: 'accepted', color: 'var(--accent)', icon: Send },
+    { label: 'Leads who replied', metric: 'leads_replied', color: 'var(--sea)', icon: Reply },
+    { label: 'Warmup accepted', metric: 'warmup_accepted', color: 'var(--sun)', icon: Flame },
+    { label: 'Hard bounces', metric: 'hard_bounce', color: 'var(--rose)', icon: CircleAlert },
+  ] as const
   return (
     <div className="overview p-4 sm:p-7 grid gap-4">
       <div className="flex items-center gap-3 flex-wrap">
-        <p className="mr-auto text-muted flex items-center gap-2 text-sm">
+        <label className="mr-auto text-muted flex items-center gap-2 text-sm">
           <Clock size={16} />
-          Last 28 days
-        </p>
+          <select
+            aria-label="Overview period"
+            value={days}
+            onChange={(e) => {
+              setDays(Number(e.currentTarget.value))
+              setActivity(undefined)
+            }}
+          >
+            {[7, 14, 28, 90].map((n) => (
+              <option key={n} value={n}>
+                Last {n} days
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           className="secondary"
           aria-label="Refresh overview"
@@ -96,20 +124,21 @@ export default function Overview() {
                   Check the connection before you start warmup or send a campaign.
                 </p>
               </div>
-              <a className="action" href="/app/mailboxes">
+              <a className="action" href="/app/mailboxes?connect=1">
                 Connect mailbox
                 <ArrowUpRight size={16} />
               </a>
             </div>
           )}
           <div className="stat-row">
-            {stats.map(({ label, value, icon: Icon }) => (
+            {stats.map(({ label, metric, color, icon: Icon }) => (
               <div className="stat-group" key={label}>
                 <span>
                   <Icon size={15} />
                   {label}
                 </span>
-                <strong>{value?.toLocaleString() ?? 'N/A'}</strong>
+                <strong>{m?.[metric]?.toLocaleString() ?? 'N/A'}</strong>
+                <Sparkline values={activity.series.map((point) => point.measures[metric])} color={color} />
               </div>
             ))}
           </div>

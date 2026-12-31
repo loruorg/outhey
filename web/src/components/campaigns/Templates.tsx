@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/session'
 import type { LeadRow, LeadsPage } from './types'
-import { errorText, type Copy } from './compose'
+import { errorText, type BodyField, type Copy } from './compose'
+import { safeHtmlPreview } from './htmlPreview'
 
 type Message = Pick<Copy, 'subject' | 'body_text'>
 interface Template extends Message {
@@ -58,6 +59,9 @@ export function Templates({ copy, onUse }: { copy: Copy; onUse: (message: Messag
   }
   return (
     <section className="cp-editor">
+      {copy.body_html.trim() && (
+        <p>Templates save the subject and plain text. Applying one keeps your HTML.</p>
+      )}
       <label className="cp-field">
         Saved templates
         <select
@@ -115,7 +119,8 @@ export function Templates({ copy, onUse }: { copy: Copy; onUse: (message: Messag
   )
 }
 
-export function Preview({ copy }: { copy: Copy }) {
+export function Preview({ copy, format }: { copy: Copy; format: BodyField }) {
+  const source = copy[format]
   const [search, setSearch] = useState('')
   const [leads, setLeads] = useState<LeadRow[]>([])
   const [lead, setLead] = useState('')
@@ -147,7 +152,7 @@ export function Preview({ copy }: { copy: Copy }) {
   }, [search])
   useEffect(() => {
     setMessage(undefined)
-    if (!lead || loading) return
+    if (!lead || loading || !source.trim() || !copy.subject.trim()) return
     const controller = new AbortController()
     const signal = controller.signal
     setError('')
@@ -155,9 +160,11 @@ export function Preview({ copy }: { copy: Copy }) {
       api<Message>('/templates/preview', {
         signal,
         method: 'POST',
-        body: JSON.stringify({ lead_id: lead, subject: copy.subject, body_text: copy.body_text }),
+        body: JSON.stringify({ lead_id: lead, subject: copy.subject, body_text: source }),
       })
-        .then(setMessage)
+        .then((next) => {
+          if (!signal.aborted) setMessage(next)
+        })
         .catch((cause: unknown) => {
           if (!signal.aborted) setError(errorText(cause))
         })
@@ -166,7 +173,7 @@ export function Preview({ copy }: { copy: Copy }) {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [copy.subject, copy.body_text, lead, loading])
+  }, [copy.subject, source, lead, loading])
   return (
     <section className="cp-editor">
       <div className="cp-grid">
@@ -197,10 +204,23 @@ export function Preview({ copy }: { copy: Copy }) {
           </a>
         </p>
       )}
-      {message && (
-        <div role="status">
-          <strong>{message.subject}</strong>
-          <div className="cp-preview">{message.body_text}</div>
+      {(message || (!lead && !loading && !error)) && (
+        <div className="cp-stack" role="status">
+          <strong>{message?.subject ?? copy.subject}</strong>
+          {format === 'body_html' ? (
+            <>
+              <iframe
+                className="cp-html-preview"
+                title="HTML email preview"
+                sandbox=""
+                referrerPolicy="no-referrer"
+                srcDoc={safeHtmlPreview(message?.body_text ?? source)}
+              />
+              <small>Preview hides images and scripts. Links are inactive.</small>
+            </>
+          ) : (
+            <div className="cp-preview">{message?.body_text ?? source}</div>
+          )}
         </div>
       )}
       {error && <p role="alert">{error}</p>}

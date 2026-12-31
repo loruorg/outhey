@@ -82,6 +82,7 @@ pub mod message;
 pub mod message_event;
 pub mod notification;
 pub mod oidc;
+pub mod presence;
 pub mod provider;
 pub mod provider_batch;
 pub mod rate_limit;

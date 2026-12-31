@@ -147,6 +147,8 @@ export default function Inbox() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
+        outbox ||
+        compose ||
         e.defaultPrevented ||
         e.metaKey ||
         e.ctrlKey ||

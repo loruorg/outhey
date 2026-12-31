@@ -3,12 +3,15 @@ import { ArrowDown, ArrowUp, Check, Eye, FileText, Mail, Plus, Save, Trash2 } fr
 import { api } from '../../lib/session'
 import type { Campaign } from './types'
 import { Preview, Templates } from './Templates'
+import { textToHtml } from './htmlPreview'
 import {
   blankDelay,
   delayName,
   errorText,
   missingCopy,
   percentage,
+  variantPayload,
+  type BodyField,
   type Copy,
   type Delay,
   type Graph,
@@ -23,7 +26,7 @@ interface Props {
 }
 
 type Target = { step?: string; variant?: string }
-const empty: Copy = { subject: '', body_text: '', weight: 100 }
+const empty: Copy = { subject: '', body_text: '', body_html: '', weight: 100 }
 const tags = [
   ['First name', '{{first_name|there}}'],
   ['Company', '{{company_name|your team}}'],
@@ -36,6 +39,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
   const [graph, setGraph] = useState<Graph>()
   const [target, setTarget] = useState<Target>({})
   const [copy, setCopy] = useState<Copy>(empty)
+  const [format, setFormat] = useState<BodyField>('body_text')
   const [delay, setDelay] = useState<Delay>(blankDelay(true))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -44,7 +48,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
   const [panel, setPanel] = useState<'templates' | 'preview'>()
   const subject = useRef<HTMLInputElement>(null)
   const message = useRef<HTMLTextAreaElement>(null)
-  const activeField = useRef<'subject' | 'body_text'>('body_text')
+  const activeField = useRef<'subject' | BodyField>('body_text')
   const main = graph?.tracks.find((t) => t.kind === 'main')
   const steps = graph?.steps.filter((s) => s.track_id === main?.id) ?? []
   const step = steps.find((s) => s.id === target.step)
@@ -54,7 +58,16 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
   const editable = campaign.status === 'draft' || campaign.status === 'paused'
   const canWrite = editable && draft
   const enabled = steps.filter((s) => s.enabled && s.type === 'email')
-  const complete = Boolean(copy.subject.trim() && copy.body_text.trim())
+  const complete = Boolean(copy.subject.trim() && (copy.body_text.trim() || copy.body_html.trim()))
+  const previewField: BodyField = copy[format].trim()
+    ? format
+    : format === 'body_html'
+      ? 'body_text'
+      : 'body_html'
+  function switchFormat(next: BodyField) {
+    activeField.current = next
+    setFormat(next)
+  }
   const other = (step?.variants ?? []).reduce(
     (sum, v) => sum + (v.id !== variant?.id && v.enabled && !v.paused_at ? v.weight : 0),
     0,
@@ -62,9 +75,15 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
   const select = useCallback(
     (next?: Step, item?: Variant, first = false) => {
       setTarget({ step: next?.id, variant: item?.id })
+      switchFormat(item?.body_html && !item.body_text ? 'body_html' : 'body_text')
       setCopy(
         item
-          ? { subject: item.subject ?? '', body_text: item.body_text ?? '', weight: item.weight }
+          ? {
+              subject: item.subject ?? '',
+              body_text: item.body_text ?? '',
+              body_html: item.body_html ?? '',
+              weight: item.weight,
+            }
           : empty,
       )
       setDelay(next ?? blankDelay(first))
@@ -117,6 +136,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
       const next = await action()
       onChanged()
       await refresh(next)
+      if (next?.variant || next?.step) switchFormat(format)
       setNotice(note)
     } catch (cause) {
       setError(errorText(cause))
@@ -135,7 +155,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
             delay_minutes: delay.delay_minutes,
             delay_day_basis: delay.delay_day_basis,
           }
-    const content = { ...copy, subject: copy.subject.trim() }
+    const content = variantPayload(copy, variant)
     if (!step) {
       const created = await api<Step>(base + '/steps', {
         method: 'POST',
@@ -353,110 +373,152 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
                 if (complete && canWrite && !busy) void mutate(save, 'Email saved.')
               }}
             >
-              <fieldset disabled={busy || !canWrite} className="cp-editor">
-                {position > 0 && (
-                  <div className="cp-inline">
-                    <label className="cp-field">
-                      Wait
-                      <input
-                        type="number"
-                        min={0}
-                        max={365}
-                        required
-                        value={delay.delay_days}
-                        onChange={(e) => {
-                          setDelay({ ...delay, delay_days: Number(e.target.value) })
-                          change()
-                        }}
-                      />
-                    </label>
-                    <label className="cp-field" style={{ flexBasis: '130px' }}>
-                      Day type
-                      <select
-                        value={delay.delay_day_basis}
-                        onChange={(e) => {
-                          setDelay({ ...delay, delay_day_basis: e.target.value })
+              <fieldset disabled={busy} className="cp-editor">
+                <fieldset disabled={!canWrite} className="cp-editor">
+                  {position > 0 && (
+                    <div className="cp-inline">
+                      <label className="cp-field">
+                        Wait
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          required
+                          value={delay.delay_days}
+                          onChange={(e) => {
+                            setDelay({ ...delay, delay_days: Number(e.target.value) })
+                            change()
+                          }}
+                        />
+                      </label>
+                      <label className="cp-field" style={{ flexBasis: '130px' }}>
+                        Day type
+                        <select
+                          value={delay.delay_day_basis}
+                          onChange={(e) => {
+                            setDelay({ ...delay, delay_day_basis: e.target.value })
+                            change()
+                          }}
+                        >
+                          <option value="sending_days">Sending days</option>
+                          <option value="calendar_days">Calendar days</option>
+                        </select>
+                      </label>
+                      <label className="cp-field">
+                        Hours
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          required
+                          value={delay.delay_hours}
+                          onChange={(e) => {
+                            setDelay({ ...delay, delay_hours: Number(e.target.value) })
+                            change()
+                          }}
+                        />
+                      </label>
+                      <label className="cp-field">
+                        Minutes
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          required
+                          value={delay.delay_minutes}
+                          onChange={(e) => {
+                            setDelay({ ...delay, delay_minutes: Number(e.target.value) })
+                            change()
+                          }}
+                        />
+                      </label>
+                    </div>
+                  )}
+                  <label className="cp-field">
+                    Subject
+                    <input
+                      value={copy.subject}
+                      ref={subject}
+                      onFocus={() => {
+                        activeField.current = 'subject'
+                      }}
+                      onChange={(e) => {
+                        setCopy({ ...copy, subject: e.target.value })
+                        change()
+                      }}
+                      maxLength={255}
+                      required
+                    />
+                  </label>
+                  {canWrite && (
+                    <div className="cp-inline">
+                      <span className="cp-muted">Insert</span>
+                      {tags.map(([label, text]) => (
+                        <button key={label} type="button" className="cp-btn" onClick={() => insert(text)}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </fieldset>
+                <div className="cp-row">
+                  <div className="cp-tabs" role="group" aria-label="Message format">
+                    <button
+                      type="button"
+                      aria-pressed={format === 'body_text'}
+                      onClick={() => switchFormat('body_text')}
+                    >
+                      Plain text
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={format === 'body_html'}
+                      onClick={() => switchFormat('body_html')}
+                    >
+                      HTML
+                    </button>
+                  </div>
+                  {canWrite &&
+                    format === 'body_html' &&
+                    !copy.body_html.trim() &&
+                    copy.body_text.trim() && (
+                      <button
+                        type="button"
+                        className="cp-btn"
+                        onClick={() => {
+                          setCopy({ ...copy, body_html: textToHtml(copy.body_text) })
                           change()
                         }}
                       >
-                        <option value="sending_days">Sending days</option>
-                        <option value="calendar_days">Calendar days</option>
-                      </select>
-                    </label>
-                    <label className="cp-field">
-                      Hours
-                      <input
-                        type="number"
-                        min={0}
-                        max={23}
-                        required
-                        value={delay.delay_hours}
-                        onChange={(e) => {
-                          setDelay({ ...delay, delay_hours: Number(e.target.value) })
-                          change()
-                        }}
-                      />
-                    </label>
-                    <label className="cp-field">
-                      Minutes
-                      <input
-                        type="number"
-                        min={0}
-                        max={59}
-                        required
-                        value={delay.delay_minutes}
-                        onChange={(e) => {
-                          setDelay({ ...delay, delay_minutes: Number(e.target.value) })
-                          change()
-                        }}
-                      />
-                    </label>
-                  </div>
-                )}
-                <label className="cp-field">
-                  Subject
-                  <input
-                    value={copy.subject}
-                    ref={subject}
-                    onFocus={() => {
-                      activeField.current = 'subject'
-                    }}
-                    onChange={(e) => {
-                      setCopy({ ...copy, subject: e.target.value })
-                      change()
-                    }}
-                    maxLength={255}
-                    required
-                  />
-                </label>
-                {canWrite && (
-                  <div className="cp-inline">
-                    <span className="cp-muted">Insert</span>
-                    {tags.map(([label, text]) => (
-                      <button key={label} type="button" className="cp-btn" onClick={() => insert(text)}>
-                        {label}
+                        Copy from plain text
                       </button>
-                    ))}
-                  </div>
-                )}
+                    )}
+                </div>
                 <label className="cp-field">
-                  Message
+                  {format === 'body_html' ? 'HTML source' : 'Message'}
                   <textarea
-                    value={copy.body_text}
+                    readOnly={!canWrite}
+                    key={format}
+                    value={copy[format]}
                     ref={message}
+                    className={format === 'body_html' ? 'cp-source' : undefined}
+                    spellCheck={format === 'body_text'}
                     onFocus={() => {
-                      activeField.current = 'body_text'
+                      activeField.current = format
                     }}
                     onChange={(e) => {
-                      setCopy({ ...copy, body_text: e.target.value })
+                      setCopy({ ...copy, [format]: e.target.value })
                       change()
                     }}
                     maxLength={100000}
-                    required
                   />
                 </label>
-                {variant?.body_html && (
-                  <p>There is a separate HTML version. These edits change plain text only.</p>
+                {copy.body_html.trim() && (
+                  <small>
+                    {copy.body_text.trim()
+                      ? 'Both formats are saved separately. Update both when you change the message.'
+                      : 'This email has HTML only. Add plain text for readers who turn HTML off.'}
+                  </small>
                 )}
                 {(other > 0 || copy.weight !== 100) && (
                   <div className="cp-inline">
@@ -466,6 +528,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
                         type="number"
                         min={1}
                         max={100}
+                        disabled={!canWrite}
                         value={copy.weight}
                         required
                         onChange={(e) => {
@@ -528,12 +591,13 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
               copy={copy}
               onUse={(text) => {
                 setCopy({ ...copy, subject: text.subject, body_text: text.body_text })
+                switchFormat('body_text')
                 change()
                 setPanel(undefined)
               }}
             />
           )}
-          {panel === 'preview' && <Preview copy={copy} />}
+          {panel === 'preview' && <Preview copy={copy} format={previewField} />}
           {(canWrite || campaign.status === 'active') && step && variant && step.variants.length > 1 && (
             <div className="cp-inline">
               <button

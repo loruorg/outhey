@@ -748,8 +748,8 @@ pub async fn recent_outbound_to_address(
 
 /// Record one `Message-ID` we know about.
 ///
-/// `on conflict do update` on the thread only: re-seeing an id must not lose
-/// the thread it resolved to, and must not fail the ingest.
+/// Return false when another worker already committed this inbound message.
+/// Its enclosing transaction owns the inbox row, counters and reply jobs.
 pub async fn record_identifier(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -757,8 +757,8 @@ pub async fn record_identifier(
     kind: IdentifierKind,
     message: Option<(MessageId, DateTime<Utc>)>,
     thread: Option<ThreadId>,
-) -> Result<(), DbError> {
-    sqlx::query(
+) -> Result<bool, DbError> {
+    let result = sqlx::query(
         "insert into message_identifier \
              (workspace_id, mime_message_id, kind, message_id, message_occurred_at, thread_id) \
          values ($1, $2, $3, $4, $5, $6) \
@@ -766,7 +766,8 @@ pub async fn record_identifier(
              set thread_id  = coalesce(excluded.thread_id, message_identifier.thread_id), \
                  message_id = coalesce(excluded.message_id, message_identifier.message_id), \
                  message_occurred_at = coalesce(excluded.message_occurred_at, \
-                                                message_identifier.message_occurred_at)",
+                                                message_identifier.message_occurred_at)
+              where excluded.kind <> 'observed'",
     )
     .bind(workspace.as_uuid())
     .bind(mime_message_id)
@@ -776,7 +777,7 @@ pub async fn record_identifier(
     .bind(thread.map(|id| id.as_uuid()))
     .execute(conn)
     .await?;
-    Ok(())
+    Ok(result.rows_affected() == 1)
 }
 
 /// Point every identifier that resolved to nothing at a thread.

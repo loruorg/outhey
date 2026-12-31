@@ -50,7 +50,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use tp_db::queue::Enqueue;
 use tp_db::repo::{automation, lead, message::MessageRow, suppression, thread::ThreadRow};
-use tp_domain::ids::{ThreadId, WorkspaceId};
+use tp_domain::ids::{MessageId, ThreadId, WorkspaceId};
 
 use crate::AppCtx;
 use crate::jobs::registry::{JobEnvelope, JobError, JobHandler, LeaseExpiry, Outcome};
@@ -167,10 +167,7 @@ impl JobHandler for IngestHandler {
             // retry, not a problem. It is reported as a no-op so that "did
             // nothing on every run" stays visible in the metrics.
             Ingested::Duplicate => Ok(Outcome::NoOp("already ingested")),
-            Ingested::Stored { thread_id, .. } => {
-                enqueue_classification(ctx, payload.workspace_id, thread_id).await?;
-                Ok(Outcome::Done)
-            }
+            Ingested::Stored { .. } => Ok(Outcome::Done),
         }
     }
 
@@ -212,25 +209,25 @@ async fn eligible_reply(
     )
 }
 
-/// Queue the classification of a thread, deduplicated per thread.
-///
-/// `dedupe_key` means a burst of five replies on one thread classifies once,
-/// against the newest message, instead of five times against five snapshots.
-pub async fn enqueue_classification(
-    ctx: &AppCtx,
+/// Queue in the same transaction as the message. Distinct IDs prevent
+/// a reply that arrives during inference from losing its own classification.
+pub(crate) async fn enqueue_classification(
+    conn: &mut sqlx::PgConnection,
     workspace: WorkspaceId,
     thread: ThreadId,
-) -> Result<(), JobError> {
-    let job = Enqueue::new(classify::KIND, ctx.now())
+    message: MessageId,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(), tp_db::DbError> {
+    let job = Enqueue::new(classify::KIND, now)
         .for_workspace(workspace)
-        .deduped_on(format!("{}:{thread}", classify::KIND))
+        .locked_on(format!("{}:{thread}", classify::KIND))
+        .deduped_on(format!("{}:{message}", classify::KIND))
         .with_payload(serde_json::json!({
             "workspace_id": workspace,
             "thread_id": thread,
+            "message_id": message,
         }));
-    tp_db::queue::enqueue(ctx.pool(), &job)
-        .await
-        .map_err(|error| JobError::retryable("enqueue_failed", error.to_string()))?;
+    tp_db::queue::enqueue(conn, &job).await?;
     Ok(())
 }
 

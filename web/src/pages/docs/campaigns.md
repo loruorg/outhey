@@ -17,6 +17,14 @@ Open [Campaigns](/app/campaigns) and select **New campaign**. Give it a name and
 
 For a field that can be empty, supply a fallback. For example, `Hi {{first_name|there}}` becomes “Hi there” if the first name is missing.
 
+### Add HTML
+
+Select **HTML** and enter the source. **Copy from plain text** gives you a starting point when the HTML field is empty. You can keep one format or both. If you keep both, edit them separately.
+
+Select **Preview** to check the current format. The HTML preview shows basic formatting. It blocks images and scripts and disables links. To remove a format, clear its field and save the email with the other format filled in.
+
+Templates store the subject and plain text. Applying a template keeps the current HTML.
+
 ### Compare two versions of an email
 
 Select an email and choose **New variant**. Write and save the second version. The weight controls its share of new assignments. If A has a weight of 75 and B has 25, B gets about one quarter of new assignments.

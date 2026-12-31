@@ -220,6 +220,11 @@ impl JobHandler for Handler {
         else {
             return Ok(());
         };
+        if !lead::normalize_email(&reply.sender)
+            .is_ok_and(|sender| sender.normalized == reply.expected_sender)
+        {
+            return Ok(());
+        }
         let sample = ReplySample {
             sender: std::mem::take(&mut reply.sender),
             subject: std::mem::take(&mut reply.subject),

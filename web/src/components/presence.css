@@ -1,0 +1,113 @@
+.presence-toggle,
+.presence-faces,
+.presence-roster li {
+  display: flex;
+  align-items: center;
+}
+.presence-toggle {
+  min-height: 36px;
+  padding: 3px 6px;
+  gap: 6px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 530;
+  transition: background-color 160ms var(--ease-out);
+}
+.presence-faces {
+  position: relative;
+}
+.presence-faces::after {
+  position: absolute;
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--good);
+  right: 0;
+  bottom: 0;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+}
+.presence-initials {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--accent);
+  border: 2px solid var(--surface);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+}
+.presence-faces .presence-initials + .presence-initials {
+  margin-left: -8px;
+}
+.presence-toggle:hover {
+  background: var(--quiet);
+}
+.presence-roster {
+  margin: 0;
+  position: fixed;
+  inset: 58px 26px auto auto;
+  background: var(--surface);
+  color: var(--ink);
+  width: min(296px, calc(100vw - 24px));
+  max-height: min(440px, 70dvh);
+  overflow: auto;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.presence-roster:popover-open {
+  animation: presence-open 170ms var(--ease-out);
+}
+.presence-roster h2 {
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.presence-roster h2 span {
+  color: var(--muted);
+  margin-left: 4px;
+}
+.presence-roster li {
+  gap: 10px;
+  margin-top: 14px;
+  font-weight: 520;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.presence-roster small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 420;
+}
+@keyframes presence-open {
+  from {
+    transform: translateY(-5px);
+  }
+}
+@media (max-width: 1170px) {
+  .presence-page {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .presence-roster {
+    inset: 51px 12px auto auto;
+  }
+}
+@media (max-width: 540px) {
+  .presence-toggle {
+    padding-inline: 0;
+  }
+  .presence-faces .presence-initials:not(:first-child),
+  .presence-count {
+    display: none;
+  }
+}

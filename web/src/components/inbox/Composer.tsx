@@ -245,7 +245,7 @@ export default function Composer({
         ref={bodyRef}
         value={body}
         onChange={(event) => setBody(event.target.value)}
-        rows={7}
+        rows={4}
         spellCheck
         placeholder="Write a reply"
         disabled={sending}
@@ -253,13 +253,8 @@ export default function Composer({
       />
 
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <button
-          type="button"
-          onClick={submit}
-          disabled={!canSend}
-          className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {sending ? 'Sending…' : later ? 'Schedule' : 'Send'}{' '}
+        <button type="button" onClick={submit} disabled={!canSend} className="work-button primary">
+          {sending ? 'Queuing…' : later ? 'Schedule' : 'Send'}{' '}
           <kbd className="ml-1 text-[0.625rem]">⌘⏎</kbd>
         </button>
 
@@ -307,15 +302,11 @@ export default function Composer({
         </div>
       )}
 
-      {/* The note field. Internal, never sent to anybody outside the instance —
-          which is what the API promises and what the label must say. */}
-      <div className="mt-5 border-t border-stock-rule pt-4">
-        <label htmlFor={`${fieldId}-note`} className="record text-body">
-          Internal note
+      <details className="mt-4 border-t border-stock-rule pt-3">
+        <summary className="record text-body">Internal note</summary>
+        <label htmlFor={`${fieldId}-note`} className="record text-body-quiet">
+          Only your workspace can see this note.
         </label>
-        <p className="measure record text-body-quiet">
-          Visible to your workspace only. It never leaves this instance and is not part of the reply.
-        </p>
         <textarea
           id={`${fieldId}-note`}
           value={note}
@@ -339,7 +330,7 @@ export default function Composer({
           {noteState === 'saved' && <span className="record text-verified">Note saved.</span>}
           {noteError !== null && <span className="record text-revision">{noteError}</span>}
         </div>
-      </div>
+      </details>
     </div>
   )
 }

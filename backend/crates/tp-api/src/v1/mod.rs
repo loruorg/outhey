@@ -70,6 +70,7 @@ pub mod messages;
 pub mod notifications;
 pub mod placement;
 pub mod provider_tenants;
+pub mod presence;
 pub mod providers;
 pub mod queue;
 pub mod reports;
@@ -129,6 +130,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(agents::routes())
         .merge(briefs::routes())
         .merge(placement::routes())
+        .merge(presence::routes())
         .merge(crm::routes())
         .merge(automations::routes())
         .merge(signals::routes())

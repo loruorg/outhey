@@ -358,8 +358,11 @@ impl VariantContent {
         ]
     }
 
-    /// Strip anything that could reach a header slot from the subject.
+    /// Keep headers on one line. Omit blank alternatives so clients cannot
+    /// select an empty HTML part over a populated plain text part.
     fn sanitised(mut self) -> Self {
+        self.body_html = self.body_html.filter(|value| !value.trim().is_empty());
+        self.body_text = self.body_text.filter(|value| !value.trim().is_empty());
         if let Some(subject) = self.subject.take() {
             self.subject = Some(
                 subject
@@ -369,6 +372,16 @@ impl VariantContent {
             );
         }
         self
+    }
+
+    fn require_body(&self) -> std::result::Result<(), DbError> {
+        if self.body_html.is_none() && self.body_text.is_none() {
+            return Err(into_db_sentinel(&SequenceError::Invalid {
+                field: "body".to_owned(),
+                message: "Enter a plain text or HTML message.".to_owned(),
+            }));
+        }
+        Ok(())
     }
 }
 
@@ -1345,6 +1358,7 @@ impl SequenceService {
                 }
 
                 let content = patch.merged_over(&existing);
+                content.require_body()?;
 
                 let custom_fields = custom_field_keys(conn, workspace).await?;
                 let mut captured = capture_variables(variant, &content, &custom_fields)
@@ -2859,6 +2873,7 @@ async fn insert_variant(
     actor: Option<UserId>,
     now: DateTime<Utc>,
 ) -> std::result::Result<(repo::SequenceVariantRow, Vec<repo::SequenceVariableRow>), DbError> {
+    content.require_body()?;
     let step = step_row.id;
     let siblings = repo::list_variants(conn, workspace, step).await?;
     let Some(label) = next_label(&siblings) else {
@@ -3397,6 +3412,27 @@ mod tests {
             captured.first().map(|row| row.resolution.as_str()),
             Some("none")
         );
+    }
+
+    #[test]
+    fn an_explicitly_cleared_html_part_leaves_only_the_text_part() {
+        let text = Some("Message".to_owned());
+        let copy = VariantContent {
+            body_text: text.clone(),
+            body_html: Some("  ".to_owned()),
+            ..VariantContent::default()
+        }
+        .sanitised();
+        assert_eq!(copy.body_text, text);
+        assert!(copy.body_html.is_none());
+        assert!(copy.require_body().is_ok());
+        assert!(VariantContent::default().require_body().is_err());
+        let html = VariantContent {
+            body_html: Some("<p>Message</p>".to_owned()),
+            ..VariantContent::default()
+        }
+        .sanitised();
+        assert!(html.require_body().is_ok());
     }
 
     #[test]

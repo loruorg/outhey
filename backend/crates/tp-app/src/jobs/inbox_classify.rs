@@ -19,7 +19,7 @@ use tp_db::queue::Enqueue;
 use tp_db::repo::message;
 use tp_db::repo::thread::{self, ClassificationOutcome};
 use tp_db::{Actor, WorkspaceScope};
-use tp_domain::ids::{ThreadId, WorkspaceId};
+use tp_domain::ids::{MessageId, ThreadId, WorkspaceId};
 
 use crate::AppCtx;
 use crate::jobs::registry::{JobEnvelope, JobError, JobHandler, LeaseExpiry, Outcome};
@@ -43,6 +43,9 @@ pub struct ClassifyPayload {
     pub workspace_id: WorkspaceId,
     /// The thread.
     pub thread_id: ThreadId,
+    /// Older jobs identify the thread only.
+    #[serde(default, rename = "message_id")]
+    pub expected_message: Option<MessageId>,
 }
 
 /// Classify a thread and fan out the consequences.
@@ -102,6 +105,9 @@ impl JobHandler for ClassifyHandler {
         else {
             return Ok(Outcome::NoOp("no inbound message on this thread"));
         };
+        if payload.expected_message.is_some_and(|id| id != row.id) {
+            return Ok(Outcome::NoOp("a newer reply is available"));
+        }
         let eligible = !matches!(thread_row.label_set_by.as_deref(), Some("human" | "rule"))
             && super::eligible_reply(&mut conn, workspace, &thread_row, &row)
                 .await

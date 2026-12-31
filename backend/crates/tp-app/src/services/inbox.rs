@@ -1569,7 +1569,7 @@ impl InboxService {
         message::insert(&mut tx, &row).await?;
 
         if let Some(mime_id) = row.mime_message_id.as_deref() {
-            message::record_identifier(
+            if !message::record_identifier(
                 &mut tx,
                 workspace,
                 mime_id,
@@ -1577,7 +1577,11 @@ impl InboxService {
                 Some((message_id, occurred_at)),
                 Some(thread_id),
             )
-            .await?;
+            .await?
+            {
+                tx.rollback().await.map_err(DbError::from)?;
+                return Ok(Ingested::Duplicate);
+            }
             message::resolve_reference_parents(&mut tx, workspace, mime_id, message_id).await?;
         }
         for ancestor in ancestors {
@@ -1665,6 +1669,10 @@ impl InboxService {
             &row,
             verdict.is_auto_reply(),
             now,
+        )
+        .await?;
+        crate::jobs::reply_ingest::enqueue_classification(
+            &mut tx, workspace, thread_id, message_id, now,
         )
         .await?;
         tx.commit().await.map_err(DbError::from)?;

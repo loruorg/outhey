@@ -89,7 +89,7 @@ export function messageFor(cause: unknown): string {
  * number, as the backend's default. A client that defaulted to 30 would put a
  * different window behind the same screen on first paint.
  */
-export function defaultRange(): Range {
+export function defaultRange(days = 28): Range {
   const today = new Date()
   const iso = (d: Date): string => {
     const y = d.getFullYear()
@@ -98,7 +98,7 @@ export function defaultRange(): Range {
     return `${y}-${m}-${day}`
   }
   const from = new Date(today)
-  from.setDate(from.getDate() - 27)
+  from.setDate(from.getDate() - days + 1)
   let timezone = 'UTC'
   try {
     timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'

@@ -115,16 +115,25 @@ async fn a_worker_retry_cannot_duplicate_a_task_or_draft() -> Result<(), Box<dyn
         text_body: Some("What is your price?".to_owned()),
         ..InboundMessage::default()
     };
-    let Ingested::Stored {
-        thread_id: thread, ..
-    } = inbox.ingest(workspace, &reply).await?
-    else {
-        return Err("a first reply must open a conversation".into());
+    let (one, two) = tokio::join!(
+        inbox.ingest(workspace, &reply),
+        inbox.ingest(workspace, &reply)
+    );
+    let thread = match (one?, two?) {
+        (Ingested::Stored { thread_id, .. }, Ingested::Duplicate)
+        | (Ingested::Duplicate, Ingested::Stored { thread_id, .. }) => thread_id,
+        _ => return Err("a duplicate reply must not open another conversation".into()),
     };
-    assert!(matches!(
-        inbox.ingest(workspace, &reply).await?,
-        Ingested::Duplicate
-    ));
+    let previous = inbox.classify(workspace, thread, &reply, &[], None).await?;
+    let current = inbox.classify(workspace, thread, &reply, &[], None).await?;
+    let successor: Option<tp_domain::ids::ClassificationId> = sqlx::query_scalar(
+        "select superseded_by from classification where workspace_id = $1 and id = $2",
+    )
+    .bind(workspace)
+    .bind(previous)
+    .fetch_one(&mut *scope.acquire(ctx.pool()).await?)
+    .await?;
+    assert_eq!(successor, Some(current));
     let mut conn = scope.acquire(ctx.pool()).await?;
     let (id, payload) = sqlx::query_as::<_, (JobId, serde_json::Value)>(
         "select id, payload from job where workspace_id = $1 and kind = 'automation.run'",

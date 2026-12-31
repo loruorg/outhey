@@ -1,3 +1,5 @@
+import { contactBasis } from './basis'
+import { ListEditor } from './LeadEditor'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, RotateCcw } from 'lucide-react'
 import { count, get, idempotencyKey, messageOf, post } from './api'
@@ -82,8 +84,6 @@ const DEDUPE_MODES = [
 
 const DEDUPE_SCOPES = ['workspace', 'list', 'campaign', 'workspace_and_active_campaigns'] as const
 
-const LAWFUL_BASES = ['unknown', 'legitimate_interest', 'consent', 'contract'] as const
-
 interface Props {
   onClose: () => void
 }
@@ -108,6 +108,7 @@ const DEFAULT_RULES: Rules = {
 
 export default function Import({ onClose }: Props) {
   const [csv, setCsv] = useState('')
+  const [newList, setNewList] = useState(false)
   const [listId, setListId] = useState('')
   const [lists, setLists] = useState<LeadList[]>([])
   useEffect(() => {
@@ -149,6 +150,10 @@ export default function Import({ onClose }: Props) {
   // a mysterious failure rather than as the safety net it is.
   useEffect(() => {
     stageKeyRef.current = null
+    confirmKeyRef.current = null
+    setBatch(null)
+    setRecon(null)
+    setRevert(null)
   }, [csv, fileName, listId, mappingSignature, rulesSignature])
 
   const loadTemplates = useCallback(async () => {
@@ -257,6 +262,7 @@ export default function Import({ onClose }: Props) {
     setPreview(null)
     setMapping({})
     setCsv('')
+    setFileName('')
     setPreviewState('reading')
     setError('')
     try {
@@ -283,6 +289,11 @@ export default function Import({ onClose }: Props) {
 
   const stage = useCallback(async () => {
     if (csv === '') return
+    if (rules.dedupeScope === 'list' && !listId) {
+      setError('Choose a destination list for the duplicate check.')
+      return
+    }
+    setRecon(null)
     setBusy(true)
     setError('')
     if (stageKeyRef.current === null) stageKeyRef.current = idempotencyKey()
@@ -399,7 +410,7 @@ export default function Import({ onClose }: Props) {
   }, [recon])
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="leads-view min-h-0 flex-1 overflow-y-auto">
       <div className="flex items-center gap-4 border-b border-stock-rule px-6 py-3">
         <button
           type="button"
@@ -424,8 +435,7 @@ export default function Import({ onClose }: Props) {
       <section className="border-b border-stock-rule px-6 py-6">
         <h2 className="font-display text-lg font-semibold">1 · Source</h2>
         <p className="measure record mt-2 text-body-quiet">
-          A CSV. The file is parsed in place and staged; no lead is written until you confirm the balance
-          sheet in section 4.
+          Choose a CSV file. Review the rows before you add them to the workspace.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-4">
@@ -433,6 +443,7 @@ export default function Import({ onClose }: Props) {
             Choose a file
             <input
               type="file"
+              disabled={busy || previewState === 'reading'}
               accept=".csv,text/csv,text/plain"
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -592,9 +603,7 @@ export default function Import({ onClose }: Props) {
 
           {!emailMapped && (
             <p className="revised record mt-4 ml-5 text-revision">
-              No column maps to <span className="keyword">email</span>. Every row without an address will
-              land in <span className="keyword">MISSING_REQUIRED</span> — you can stage the file and read
-              the count, but check the mapping first.
+              Map a column to Email. The import skips rows without an address.
             </p>
           )}
         </section>
@@ -604,21 +613,31 @@ export default function Import({ onClose }: Props) {
       {preview !== null && (
         <section className="border-b border-stock-rule px-6 py-6">
           <h2 className="font-display text-lg font-semibold">3 · Rules</h2>
-          <label className="work-line mt-3">
-            Destination list
-            <select
-              value={listId}
-              disabled={batch !== null || busy}
-              onChange={(e) => setListId(e.target.value)}
-            >
-              <option value="">No list</option>
-              {lists.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="work-line mt-3">
+            <label className="work-line">
+              Destination list
+              <select value={listId} disabled={busy} onChange={(e) => setListId(e.target.value)}>
+                <option value="">No list</option>
+                {lists.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" disabled={busy} className="work-button" onClick={() => setNewList(true)}>
+              New list
+            </button>
+          </div>
+          {newList && (
+            <ListEditor
+              onClose={() => setNewList(false)}
+              onCreate={(list) => {
+                setLists((items) => [list, ...items])
+                setListId(list.id)
+              }}
+            />
+          )}
 
           <div className="mt-4 grid max-w-4xl gap-5 md:grid-cols-2">
             <div>
@@ -667,9 +686,9 @@ export default function Import({ onClose }: Props) {
                   onChange={(event) => setRules((prev) => ({ ...prev, lawfulBasis: event.target.value }))}
                   className="record border border-stock-rule bg-stock px-2 py-1 text-body"
                 >
-                  {LAWFUL_BASES.map((basis) => (
+                  {Object.entries(contactBasis).map(([basis, label]) => (
                     <option key={basis} value={basis}>
-                      {basis.replace(/_/g, ' ')}
+                      {label}
                     </option>
                   ))}
                 </select>
@@ -723,22 +742,17 @@ export default function Import({ onClose }: Props) {
           </div>
 
           <p className="measure record mt-5 text-body-quiet">
-            Suppression is not a rule you can switch off. Blocklist entries, unsubscribes, prior hard
-            bounces and complaints are enforced on every import, each with its own reason code in the
-            balance sheet.
+            The import excludes blocked addresses, unsubscribes, hard bounces and complaints. Review shows
+            why each row was skipped.
           </p>
 
           <button
             type="button"
             onClick={() => void stage()}
-            disabled={busy || csv === ''}
+            disabled={busy || csv === '' || !emailMapped}
             className="record mt-6 bg-ink px-5 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-40"
           >
-            {busy
-              ? 'Staging…'
-              : batch === null
-                ? 'Stage the file and show me the balance'
-                : 'Re-stage with these settings'}
+            {busy ? 'Staging…' : batch === null ? 'Review import' : 'Re-stage with these settings'}
           </button>
           <span className="record ml-3 text-body-quiet">Staging writes no leads.</span>
         </section>

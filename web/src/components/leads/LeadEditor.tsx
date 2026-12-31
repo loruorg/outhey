@@ -1,3 +1,4 @@
+import { contactBasis } from './basis'
 import { api } from '../../lib/session'
 import { Editor, read } from '../crm/Forms'
 import type { Lead, LeadList } from './types'
@@ -124,11 +125,11 @@ export function LeadEditor({
           <label>
             Contact basis
             <select name="consent_basis" defaultValue="unknown">
-              <option value="unknown">Unknown</option>
-              <option value="express">Express consent</option>
-              <option value="legitimate_interest">Legitimate interest</option>
-              <option value="implied_business_relationship">Business relationship</option>
-              <option value="implied_publication">Published contact details</option>
+              {Object.entries(contactBasis).map(([basis, label]) => (
+                <option key={basis} value={basis}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
         </div>

@@ -323,6 +323,7 @@ pub struct Reply {
     pub campaign: String,
     pub assignee_user_id: Option<UserId>,
     pub manual_label: bool,
+    pub expected_sender: String,
     pub sender: String,
     pub subject: String,
     pub body: String,
@@ -339,12 +340,13 @@ pub async fn reply(
     Ok(sqlx::query_as(
         "select t.lead_id, t.campaign_id, coalesce(c.name, '') as campaign,
          t.assignee_user_id, (t.label_set_by is not distinct from 'human') as manual_label,
-         m.from_email as sender, coalesce(m.subject,'') as subject, coalesce(m.body_text,m.snippet,'') as body
+         l.email_normalized as expected_sender, m.from_email as sender, coalesce(m.subject,'') as subject, coalesce(m.body_text,m.snippet,'') as body
          from thread t join message m on t.id = m.thread_id and t.workspace_id = m.workspace_id
          join lead l on t.lead_id = l.id and t.workspace_id = l.workspace_id
          left join campaign c on c.id = t.campaign_id and c.workspace_id = t.workspace_id
          where t.workspace_id = $1 and t.id = $2 and m.id = $3 and m.occurred_at = $4
          and m.direction = 'inbound' and not m.is_dsn and not m.is_arf
-         and t.lead_id = $5 and t.deleted_at is null and l.deleted_at is null for update of t",
+         and t.lead_id = $5 and t.deleted_at is null and l.deleted_at is null
+         and l.email_normalized is not null for update of t",
     ).bind(workspace).bind(thread).bind(message).bind(occurred).bind(lead).fetch_optional(conn).await?)
 }
