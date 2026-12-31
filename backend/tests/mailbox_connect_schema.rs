@@ -28,7 +28,170 @@
 
 mod common;
 
-use tp_app::services::mailbox::{bulk, discovery};
+use axum::body::Body;
+use http::{Request, StatusCode};
+use tower::ServiceExt as _;
+use tp_app::services::mailbox::{
+    MailboxService, ProbeVerdict, apply_probe_verdict, bulk, discovery,
+};
+use tp_db::WorkspaceScope;
+use tp_db::repo::mailbox::MailboxStatus;
+use tp_domain::ids::{MailboxId, WorkspaceId};
+
+async fn pending_mailbox(
+    ctx: &tp_app::AppCtx,
+    workspace: WorkspaceId,
+) -> Result<MailboxId, Box<dyn std::error::Error>> {
+    let mailbox = MailboxId::new();
+    let scope = WorkspaceScope::system_for(workspace);
+    sqlx::query(
+        "insert into mailbox (id, workspace_id, email, provider, imap_host, smtp_host)
+         values ($1, $2, $3, 'imap_smtp', '127.0.0.1', '127.0.0.1')",
+    )
+    .bind(mailbox)
+    .bind(workspace)
+    .bind(common::unique_email("connection-test"))
+    .execute(&mut *scope.acquire(ctx.pool()).await?)
+    .await?;
+    Ok(mailbox)
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
+async fn only_one_operator_can_pause_an_active_mailbox() -> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::TestCtx::on(common::require_database_url())
+        .with_system_clock()
+        .build();
+    let owner = common::register_owner(&ctx, "pause-test").await;
+    let workspace = owner.workspace_id;
+    let actor = Some(owner.user.id);
+    let scope = WorkspaceScope::authorized(workspace, tp_db::Actor::User(owner.user.id));
+    let mailbox = pending_mailbox(&ctx, workspace).await?;
+    let service = MailboxService::new(ctx.clone());
+    assert!(
+        service
+            .pause(&scope, workspace, mailbox, None, actor)
+            .await
+            .is_err()
+    );
+    assert!(
+        service
+            .resume(&scope, workspace, mailbox, actor)
+            .await
+            .is_err()
+    );
+    let initial = service.get(&scope, workspace, mailbox).await?;
+    assert_eq!(initial.status, MailboxStatus::SetupPending);
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let promoted = apply_probe_verdict(
+        &mut tx,
+        workspace,
+        &initial,
+        ProbeVerdict::Connected,
+        None,
+        None,
+        &serde_json::json!({}),
+        ctx.now(),
+    )
+    .await?;
+    assert_eq!(promoted, Some(MailboxStatus::Active));
+    tx.commit().await?;
+    let active = service.get(&scope, workspace, mailbox).await?;
+    assert!(active.status_reason.is_none());
+    let (first, second) = tokio::join!(
+        service.pause(&scope, workspace, mailbox, None, actor),
+        service.pause(&scope, workspace, mailbox, None, actor),
+    );
+    assert_ne!(first.is_ok(), second.is_ok());
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let stale = apply_probe_verdict(
+        &mut tx,
+        workspace,
+        &active,
+        ProbeVerdict::Unreachable,
+        None,
+        None,
+        &serde_json::json!({}),
+        ctx.now(),
+    )
+    .await?;
+    assert_eq!(stale, None);
+    tx.commit().await?;
+    assert_eq!(
+        service.get(&scope, workspace, mailbox).await?.status,
+        MailboxStatus::Paused
+    );
+    assert_eq!(
+        service
+            .resume(&scope, workspace, mailbox, actor)
+            .await?
+            .status,
+        MailboxStatus::Active
+    );
+    Ok(())
+}
+
+/// A blocked address produces a probe report. The loopback literal needs no
+/// DNS, and the default egress policy refuses it before opening a mail socket.
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
+async fn retesting_a_mailbox_records_the_failed_connection_once()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::TestCtx::on(common::require_database_url())
+        .with_system_clock()
+        .build();
+    let owner = common::register_owner(&ctx, "connection-test").await;
+    let workspace = owner.workspace_id;
+    let mailbox = pending_mailbox(&ctx, workspace).await?;
+    let scope = WorkspaceScope::system_for(workspace);
+    let app = tp_api::router(ctx.clone(), None);
+    let key = uuid::Uuid::now_v7().to_string();
+    for _ in 0..2 {
+        let request = Request::post(format!("/api/v1/mailboxes/{mailbox}/test_connection"))
+            .header("content-type", "application/json")
+            .header(
+                "cookie",
+                format!("tp_session={}", owner.session.token.expose()),
+            )
+            .header("x-csrf-token", &owner.session.csrf_token)
+            .header(
+                tp_api::middleware::tenancy::WORKSPACE_HEADER,
+                workspace.to_string(),
+            )
+            .header(tp_api::extract::idempotency::HEADER, &key)
+            .body(Body::from(r#"{"probe_send":false}"#))?;
+        let response = app.clone().oneshot(request).await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 128 * 1024).await?;
+        let report: serde_json::Value = serde_json::from_slice(&bytes)?;
+        assert_eq!(report["object"], "connection_test");
+        assert_eq!(report["outcome"], "failed");
+        assert_eq!(report["stages"].as_array().map(Vec::len), Some(8));
+    }
+    let probes = sqlx::query_as::<_, (String, bool)>(
+        "select kind, probe_send from mailbox_probe where workspace_id = $1 and mailbox_id = $2",
+    )
+    .bind(workspace)
+    .bind(mailbox)
+    .fetch_all(&mut *scope.acquire(ctx.pool()).await?)
+    .await?;
+    assert_eq!(probes, vec![("connect".to_owned(), false)]);
+    let status = sqlx::query_as::<_, (String, Option<String>)>(
+        "select status::text, status_reason from mailbox where workspace_id = $1 and id = $2",
+    )
+    .bind(workspace)
+    .bind(mailbox)
+    .fetch_one(&mut *scope.acquire(ctx.pool()).await?)
+    .await?;
+    assert_eq!(
+        status,
+        (
+            "connection_error".to_owned(),
+            Some("imap_unreachable".to_owned())
+        )
+    );
+    Ok(())
+}
 
 // ── the always half ─────────────────────────────────────────────────────────
 

@@ -523,6 +523,24 @@ pub async fn find(
     .map_err(DbError::from)
 }
 
+/// Lock the row for the rest of the caller's status transition transaction.
+pub async fn find_for_update(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    id: MailboxId,
+) -> Result<Option<MailboxRow>, DbError> {
+    sqlx::query_as::<_, MailboxRow>(concat!(
+        "select ",
+        mailbox_columns!(),
+        " from mailbox where workspace_id = $1 and id = $2 and deleted_at is null for update"
+    ))
+    .bind(workspace.as_uuid())
+    .bind(id.as_uuid())
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
 /// One mailbox by address, case-insensitively.
 pub async fn find_by_email(
     conn: &mut PgConnection,

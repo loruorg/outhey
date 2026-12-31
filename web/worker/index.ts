@@ -91,6 +91,10 @@ export default {
       response.headers.set('Content-Type', (markdown ? 'text/markdown' : 'text/plain') + '; charset=utf-8')
     if (asset.startsWith('/_astro/'))
       response.headers.set('Cache-Control', 'public,max-age=31536000,immutable')
+    if (asset === '/geist.woff2') {
+      response.headers.set('Access-Control-Allow-Origin', 'https://blog.outhey.com')
+      response.headers.set('Cache-Control', 'public,max-age=86400')
+    }
     const measured =
       publicPage && request.headers.get('sec-gpc') !== '1' && request.headers.get('dnt') !== '1'
     if (html) {

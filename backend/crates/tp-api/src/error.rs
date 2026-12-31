@@ -607,6 +607,15 @@ impl From<ErrorCode> for ApiError {
 
 impl From<DomainError> for ApiError {
     fn from(error: DomainError) -> Self {
+        // Some services wrap persistence faults in a field error. A client
+        // cannot fix a failed write by changing a field.
+        if error
+            .field_errors()
+            .iter()
+            .any(|field| field.code == "storage_failed")
+        {
+            return Self::new(ErrorCode::InternalError);
+        }
         match error {
             DomainError::Validation(errors) => Self::validation(errors.into_iter().collect()),
             DomainError::InvalidTransition { .. } => {
@@ -731,6 +740,22 @@ mod tests {
                 "`{text}` is not a failure status"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_storage_failure_does_not_expose_constraint_names() {
+        let body = in_request(async {
+            ApiError::from(DomainError::whole_request(
+                "storage_failed",
+                "check constraint mailbox_status_reason_check refused the write",
+            ))
+            .to_problem_json()
+        })
+        .await;
+        assert_eq!(body["status"], 500);
+        assert_eq!(body["code"], "internal_error");
+        assert!(body.get("errors").is_none());
+        assert!(!body.to_string().contains("mailbox_status_reason_check"));
     }
 
     #[tokio::test]

@@ -157,19 +157,20 @@ export default function ConnectMailboxes({
     const form = event.currentTarget
     const data = new FormData(form)
     void run('Checking IMAP and SMTP', async () => {
-      const response = await api<{ mailbox: { status: string }; connection_test: Probe | null }>(
-        '/api/v1/mailboxes/imap',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            email,
-            imap: server(data, 'imap'),
-            smtp: server(data, 'smtp'),
-            use_same_password: shared,
-            daily_campaign_limit: Number(data.get('limit')),
-          }),
-        },
-      )
+      const response = await api<{
+        mailbox: { status: string }
+        connection_test: Probe | null
+        connection_test_skipped?: string | null
+      }>('/api/v1/mailboxes/imap', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          imap: server(data, 'imap'),
+          smtp: server(data, 'smtp'),
+          use_same_password: shared,
+          daily_campaign_limit: Number(data.get('limit')),
+        }),
+      })
       form.reset()
       setEmail('')
       setCandidates([])
@@ -179,7 +180,8 @@ export default function ConnectMailboxes({
       setNotice(
         response.mailbox.status === 'active'
           ? 'Mailbox connected. Warmup is off.'
-          : 'Mailbox saved. Open the mailbox to check its connection.',
+          : (response.connection_test_skipped ??
+              'Mailbox saved. Open the mailbox to check its connection.'),
       )
       onConnected()
     })

@@ -1,9 +1,11 @@
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { parse } from 'ultrahtml'
 import { querySelector, querySelectorAll } from 'ultrahtml/selector'
 import { product } from '../src/data/product.ts'
 
 const origin = new URL(process.env.PUBLIC_SITE_URL ?? 'https://outhey.com').origin
+// The hosted blog needs a stable URL across asset hash changes.
+copyFileSync('node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', 'dist/geist.woff2')
 const read = (path) => readFileSync(path, 'utf8')
 const save = (path, content) => writeFileSync('dist/' + path, content.trim() + '\n')
 const withoutIndex = (path) => path.replace(/(^|\/)index$/, '').replace(/\/$/, '')

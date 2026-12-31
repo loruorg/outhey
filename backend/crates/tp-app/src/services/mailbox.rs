@@ -1601,17 +1601,6 @@ impl MailboxService {
         id: MailboxId,
         actor: Option<UserId>,
     ) -> Result<repo::MailboxRow, DomainError> {
-        let current = self.get(scope, workspace, id).await?;
-        if current.status != repo::MailboxStatus::Paused {
-            return Err(DomainError::whole_request(
-                "invalid_state_transition",
-                format!(
-                    "This mailbox is {}, not paused. Fix the underlying problem rather than \
-                     resuming it.",
-                    current.status.as_str()
-                ),
-            ));
-        }
         self.transition(
             scope,
             workspace,
@@ -2084,10 +2073,16 @@ impl MailboxService {
             .begin(self.ctx.pool())
             .await
             .map_err(map_db("mailbox"))?;
-        let before = repo::find(&mut tx, workspace, id)
+        let before = repo::find_for_update(&mut tx, workspace, id)
             .await
             .map_err(map_db("mailbox"))?
             .ok_or_else(|| DomainError::whole_request("not_found", "no such mailbox"))?;
+        if before.retired_at.is_some() || !operator_transition(before.status, status) {
+            return Err(DomainError::whole_request(
+                "invalid_state_transition",
+                "You can pause only active mailboxes and resume only paused mailboxes. Check the mailbox status.",
+            ));
+        }
         let row = repo::set_status(
             &mut tx,
             workspace,
@@ -2133,6 +2128,11 @@ impl MailboxService {
         commit(tx).await.map_err(map_db("mailbox"))?;
         Ok(row)
     }
+}
+
+const fn operator_transition(from: repo::MailboxStatus, to: repo::MailboxStatus) -> bool {
+    use repo::MailboxStatus::{Active, Paused};
+    matches!((from, to), (Active, Paused) | (Paused, Active))
 }
 
 /// Can a mailbox in this status send and receive?
@@ -2208,6 +2208,26 @@ pub enum ProbeVerdict {
     Inconclusive,
 }
 
+impl ProbeVerdict {
+    // A transition records the event. The mailbox holds only the current
+    // fault, so a successful probe must clear the previous fault.
+    fn reasons(self, stage: Option<repo::ProbeStage>) -> (&'static str, Option<&'static str>) {
+        use repo::ProbeStage;
+        match (self, stage) {
+            (Self::Connected, _) => ("probe_passed", None),
+            (Self::CredentialRejected, Some(ProbeStage::SmtpAuth)) => {
+                ("smtp_auth_rejected", Some("smtp_auth_failed"))
+            }
+            (Self::CredentialRejected, _) => ("imap_auth_rejected", Some("imap_auth_failed")),
+            (Self::Unreachable, Some(ProbeStage::TlsHandshake)) => {
+                ("probe_unreachable", Some("tls_failure"))
+            }
+            (Self::Unreachable, _) => ("probe_unreachable", Some("imap_unreachable")),
+            (Self::Inconclusive, _) => ("probe_inconclusive", None),
+        }
+    }
+}
+
 /// Statuses the probe is allowed to move a mailbox out of.
 ///
 /// `paused` is an operator's decision and a probe does not overrule it;
@@ -2263,24 +2283,34 @@ pub async fn apply_probe_verdict(
     workspace: WorkspaceId,
     row: &repo::MailboxRow,
     verdict: ProbeVerdict,
-    reason_code: &str,
+    failing_stage: Option<repo::ProbeStage>,
     detail: Option<&str>,
     evidence: &serde_json::Value,
     now: DateTime<Utc>,
 ) -> Result<Option<repo::MailboxStatus>, DomainError> {
-    let Some(target) = verdict_status(row, verdict) else {
+    // The probe did network I/O outside this transaction. A pause or a new
+    // credential can make that evidence stale before it reaches this point.
+    let current = repo::find_for_update(conn, workspace, row.id)
+        .await
+        .map_err(map_db("mailbox"))?
+        .ok_or_else(|| DomainError::whole_request("not_found", "no such mailbox"))?;
+    if current.status_changed_at != row.status_changed_at || current.status != row.status {
+        return Ok(None);
+    }
+    let Some(target) = verdict_status(&current, verdict) else {
         return Ok(None);
     };
     if target == row.status {
         return Ok(None);
     }
 
+    let (reason_code, fault) = verdict.reasons(failing_stage);
     let updated = repo::set_status(
         conn,
         workspace,
         row.id,
         target,
-        Some(reason_code),
+        fault,
         &serde_json::json!({ "detail": detail, "evidence": evidence }),
         now,
     )
@@ -2483,6 +2513,45 @@ const fn emission_actor_kind(scope: &WorkspaceScope) -> ActorKind {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pause_and_resume_cannot_bypass_a_mailbox_connection_check() {
+        use repo::MailboxStatus::{Active, Paused};
+        for &status in repo::MailboxStatus::ALL {
+            assert_eq!(operator_transition(status, Paused), status == Active);
+            assert_eq!(operator_transition(status, Active), status == Paused);
+        }
+    }
+
+    #[test]
+    fn connection_status_carries_only_current_faults() {
+        use repo::ProbeStage;
+        assert_eq!(
+            ProbeVerdict::Connected.reasons(None),
+            ("probe_passed", None)
+        );
+        for (stage, fault) in [
+            (ProbeStage::ImapAuth, "imap_auth_failed"),
+            (ProbeStage::SmtpAuth, "smtp_auth_failed"),
+        ] {
+            assert_eq!(
+                ProbeVerdict::CredentialRejected.reasons(Some(stage)).1,
+                Some(fault)
+            );
+        }
+        assert_eq!(
+            ProbeVerdict::Unreachable
+                .reasons(Some(ProbeStage::TlsHandshake))
+                .1,
+            Some("tls_failure")
+        );
+        assert_eq!(
+            ProbeVerdict::Unreachable
+                .reasons(Some(ProbeStage::TcpConnect))
+                .1,
+            Some("imap_unreachable")
+        );
+    }
 
     // ── what acted ──────────────────────────────────────────────────────────
 

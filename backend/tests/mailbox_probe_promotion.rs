@@ -266,7 +266,7 @@ async fn mailbox_row_writes(
         workspace,
         mailbox,
         repo::MailboxStatus::Active,
-        Some("probe_passed"),
+        None,
         &serde_json::json!({ "detail": "ok", "evidence": { "probe_id": probe } }),
         at,
     )

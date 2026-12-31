@@ -182,6 +182,9 @@ export default function Mailboxes() {
   }, [filter])
 
   const current = visible[cursor]
+  const selectedMailboxes = rows.filter((row) => selected.has(row.id) && row.retired_at == null)
+  const pausable = selectedMailboxes.filter((row) => row.status === 'active').map((row) => row.id)
+  const resumable = selectedMailboxes.filter((row) => row.status === 'paused').map((row) => row.id)
   const detailRow = useMemo(
     () => (detail === null ? undefined : rows.find((row) => row.id === detail)),
     [detail, rows],
@@ -277,10 +280,10 @@ export default function Mailboxes() {
           }
           break
         case 'p':
-          if (current) {
+          if (current && current.retired_at == null) {
             event.preventDefault()
             if (current.status === 'paused') resumeSelected([current.id])
-            else pauseSelected([current.id])
+            else if (current.status === 'active') pauseSelected([current.id])
           }
           break
         case '/':
@@ -434,19 +437,19 @@ export default function Mailboxes() {
               <span className="record text-body">{selected.size} selected</span>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => pauseSelected(Array.from(selected))}
+                disabled={busy || pausable.length === 0}
+                onClick={() => pauseSelected(pausable)}
                 className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
               >
-                Pause
+                Pause {pausable.length}
               </button>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => resumeSelected(Array.from(selected))}
+                disabled={busy || resumable.length === 0}
+                onClick={() => resumeSelected(resumable)}
                 className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
               >
-                Resume
+                Resume {resumable.length}
               </button>
               <button
                 type="button"

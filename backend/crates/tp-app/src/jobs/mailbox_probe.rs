@@ -570,7 +570,7 @@ impl ProbeRunner {
             workspace,
             &row,
             verdict,
-            verdict_reason(verdict, failing),
+            failing,
             Some(outcome.outcome.as_str()),
             &serde_json::json!({
                 "probe_id": probe_id,
@@ -1632,19 +1632,6 @@ fn verdict_from(stages: &[StageResult]) -> ProbeVerdict {
         return ProbeVerdict::Unreachable;
     }
     ProbeVerdict::Inconclusive
-}
-
-/// The reason code stored on the status transition.
-fn verdict_reason(verdict: ProbeVerdict, failing: Option<Stage>) -> &'static str {
-    match verdict {
-        ProbeVerdict::Connected => "probe_passed",
-        ProbeVerdict::CredentialRejected => match failing {
-            Some(Stage::SmtpAuth) => "smtp_auth_rejected",
-            _ => "imap_auth_rejected",
-        },
-        ProbeVerdict::Unreachable => "probe_unreachable",
-        ProbeVerdict::Inconclusive => "probe_inconclusive",
-    }
 }
 
 /// Record a stage that did not run, with the reason it did not.

@@ -291,7 +291,7 @@ impl JobHandler for MailboxSyncHandler {
     }
 
     /// Nothing here puts a message on the wire, and every step is idempotent:
-    /// the enqueue deduplicates on `(mailbox, uid_validity, uid)`, ingestion
+    /// the enqueue deduplicates on `(folder, uid_validity, uid)`, ingestion
     /// deduplicates again on the UID and the `Message-ID`, and the cursor
     /// advance is a `greatest()`. A reclaimed lease re-fetches at worst.
     fn on_lease_expiry(&self) -> LeaseExpiry {
@@ -649,7 +649,16 @@ impl SyncRunner {
                 &parsed,
                 self.ctx.now(),
             );
-            match enqueue_ingest(&mut conn, &payload, row.id, report.uid_validity, uid, now).await {
+            match enqueue_ingest(
+                &mut conn,
+                &payload,
+                folder.id,
+                report.uid_validity,
+                uid,
+                now,
+            )
+            .await
+            {
                 Ok(()) => {
                     report.enqueued = report.enqueued.saturating_add(1);
                     report.watermark = uid;
@@ -998,26 +1007,25 @@ pub fn ingest_payload(
     }
 }
 
-/// Put one message on the ingest queue.
-///
-/// Deduplicated on `(mailbox, uid_validity, uid)`, which is the only identifier
-/// a message is guaranteed to have — a `Message-ID` is optional and a sender
-/// may repeat one. The epoch is in the key because a UID means nothing without
-/// it.
+// A UID is unique only in one folder during a single UIDVALIDITY epoch.
+fn ingest_key(folder: repo::MailboxFolderId, uid_validity: u32, uid: u32) -> String {
+    format!(
+        "{}:folder:{folder}:{uid_validity}:{uid}",
+        reply_ingest::KIND
+    )
+}
+
 async fn enqueue_ingest(
     conn: &mut sqlx::PgConnection,
     payload: &IngestPayload,
-    mailbox_id: MailboxId,
+    folder: repo::MailboxFolderId,
     uid_validity: u32,
     uid: u32,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), JobError> {
     let job = Enqueue::new(reply_ingest::KIND, now)
         .for_workspace(payload.workspace_id)
-        .deduped_on(format!(
-            "{}:{mailbox_id}:{uid_validity}:{uid}",
-            reply_ingest::KIND
-        ))
+        .deduped_on(ingest_key(folder, uid_validity, uid))
         .with_payload(
             serde_json::to_value(payload)
                 .map_err(|error| JobError::permanent("bad_payload", error.to_string()))?,
@@ -1132,6 +1140,17 @@ mod tests {
         // The other half of the same failure: a sync that enqueued
         // `inbox_ingest` would be a sync that delivers nothing.
         assert_eq!(reply_ingest::KIND, "inbox.ingest");
+    }
+
+    #[test]
+    fn ingest_deduplicates_only_within_a_folder_and_epoch() {
+        let inbox = repo::MailboxFolderId::new();
+        let junk = repo::MailboxFolderId::new();
+        let key = ingest_key(inbox, 1, 9);
+        assert_eq!(key, ingest_key(inbox, 1, 9));
+        assert_ne!(key, ingest_key(junk, 1, 9));
+        assert_ne!(key, ingest_key(inbox, 2, 9));
+        assert_ne!(key, ingest_key(inbox, 1, 10));
     }
 
     #[test]

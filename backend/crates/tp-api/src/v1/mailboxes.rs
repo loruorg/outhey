@@ -1625,11 +1625,10 @@ async fn run_connection_test(
     scope: &WorkspaceScope,
     workspace: WorkspaceId,
     mailbox: MailboxId,
-    kind: &str,
     probe_send: bool,
 ) -> Result<ConnectionTestView, ApiError> {
     ProbeRunner::new(ctx.clone())
-        .run(workspace, mailbox, kind, probe_send)
+        .run(workspace, mailbox, "connect", probe_send)
         .await
         .map_err(map_connect_error)?;
 
@@ -1660,15 +1659,12 @@ async fn run_connection_test(
 fn probe_refusal(ctx: &tp_app::AppCtx) -> Option<&'static str> {
     if ctx.config().egress.offline_mode {
         return Some(
-            "TP_OFFLINE_MODE is on, so no outbound connection was made and no stage ran. \
-             The mailbox is stored in `setup_pending` and nothing will promote it until a \
-             probe succeeds.",
+            "Mailbox saved. This server is offline. Test the connection when it is online.",
         );
     }
     if ctx.keyring().is_none() {
         return Some(
-            "This instance has no master key loaded, so the authenticating stages of the \
-             probe cannot open a stored credential.",
+            "Mailbox saved. Ask your administrator to load the encryption key. Then test the connection.",
         );
     }
     None
@@ -1805,8 +1801,7 @@ async fn connect_one(
         (
             None,
             Some(
-                "`skip_test` was set, so no connection was attempted. The mailbox is in \
-                 `setup_pending` and nothing will promote it until a probe succeeds."
+                "Mailbox saved. Open the mailbox and select Test connection to finish setup."
                     .to_owned(),
             ),
         )
@@ -1817,17 +1812,23 @@ async fn connect_one(
         // mailbox is real, it is in `setup_pending`, and it can be re-tested;
         // failing the request here would leave the operator believing nothing
         // was created while a row sits in the estate.
-        match run_connection_test(ctx, scope, workspace, row.id, "connect", false).await {
+        match run_connection_test(ctx, scope, workspace, row.id, false).await {
             Ok(test) => (Some(test), None),
-            Err(_) => (
-                None,
-                Some(
-                    "The mailbox was stored, but the connection test could not run. \
-                     It is in `setup_pending`; run POST /mailboxes/{id}/test_connection \
-                     to see why."
-                        .to_owned(),
-                ),
-            ),
+            Err(_error) => {
+                tracing::warn!(
+                    workspace_id = %workspace,
+                    mailbox_id = %row.id,
+                    "The connection test did not finish. Check the mailbox probe records."
+                );
+                (
+                    None,
+                    Some(
+                        "Mailbox saved. Open the mailbox and select Test connection. \
+                     If the test fails again, ask your administrator to check the server logs."
+                            .to_owned(),
+                    ),
+                )
+            }
         }
     };
 
@@ -2103,8 +2104,7 @@ async fn test_mailbox_connection(
     if ctx.config().egress.offline_mode {
         return Err(ApiError::with_detail(
             ErrorCode::FeatureDisabled,
-            "TP_OFFLINE_MODE is on; this instance makes no outbound connections, so a \
-             connection test cannot run. Reporting one as passing would be a lie.",
+            "This server is offline. Test the connection when it is online.",
         ));
     }
 
@@ -2121,15 +2121,7 @@ async fn test_mailbox_connection(
                 .get(&scope, workspace, id)
                 .await
                 .map_err(map_connect_error)?;
-            let view = run_connection_test(
-                &ctx,
-                &scope,
-                workspace,
-                id,
-                "reconnect_probe",
-                body.probe_send,
-            )
-            .await?;
+            let view = run_connection_test(&ctx, &scope, workspace, id, body.probe_send).await?;
             serde_json::to_value(view)
                 .map_err(|error| ApiError::new(ErrorCode::InternalError).with_source(error))
         },
