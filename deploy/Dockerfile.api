@@ -1,21 +1,29 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.97.1-bookworm AS builder
+FROM rust:1.97.1-bookworm AS source
 WORKDIR /src/backend
 COPY backend/ ./
+
+FROM source AS hosted-build
+RUN --mount=type=cache,id=outhey-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=outhey-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=outhey-target,target=/src/backend/target \
+    cargo build --locked --profile release-fast --no-default-features --features billing --bin outhey \
+    && install -m 755 target/release-fast/outhey /usr/local/bin/outhey
+
+FROM source AS self-hosted-build
 RUN --mount=type=cache,id=outhey-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=outhey-git,target=/usr/local/cargo/git \
     --mount=type=cache,id=outhey-target,target=/src/backend/target \
     cargo build --locked --profile release-fast --no-default-features --bin outhey \
     && install -m 755 target/release-fast/outhey /usr/local/bin/outhey
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && apt-get clean \
     && groupadd --gid 10001 outhey \
     && useradd --uid 10001 --gid outhey --home-dir /var/lib/outhey --shell /usr/sbin/nologin outhey \
     && install -d -m 750 -o outhey -g outhey /var/lib/outhey
-COPY --from=builder /usr/local/bin/outhey /usr/local/bin/outhey
 USER 10001:10001
 WORKDIR /var/lib/outhey
 ENV TP_BIND_ADDR=0.0.0.0:3000 TP_DATA_DIR=/var/lib/outhey
@@ -24,3 +32,10 @@ HEALTHCHECK --interval=15s --timeout=5s --retries=4 --start-period=3m \
     CMD ["/usr/local/bin/outhey", "healthcheck", "--path", "/readyz"]
 ENTRYPOINT ["/usr/local/bin/outhey"]
 CMD ["run"]
+
+FROM runtime AS hosted
+COPY --from=hosted-build /usr/local/bin/outhey /usr/local/bin/outhey
+
+# An ordinary Compose build must leave the billing code out of the image.
+FROM runtime AS self-hosted
+COPY --from=self-hosted-build /usr/local/bin/outhey /usr/local/bin/outhey
