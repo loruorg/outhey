@@ -23,6 +23,7 @@ pub mod member;
 
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
+use tp_domain::auth::Role;
 use tp_domain::ids::{UserId, WorkspaceGroupId, WorkspaceId};
 
 use crate::error::DbError;
@@ -158,29 +159,29 @@ pub async fn all_ids(conn: &mut PgConnection) -> Result<Vec<WorkspaceId>, DbErro
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
-/// Every workspace a user belongs to.
-///
-/// Runs before a workspace is selected, so it is filtered by membership rather
-/// than by the `app.workspace_id` GUC — which is exactly what the
-/// `workspace_member_visible` policy admits.
-///
-// outhey:cross-tenant-ok user-scoped: the join to `member` restricts the
-// result to the caller's own memberships, and the RLS policy enforces the same
-// restriction independently.
+#[derive(Debug, sqlx::FromRow)]
+pub struct AccessibleWorkspace {
+    #[sqlx(flatten)]
+    pub workspace: WorkspaceRow,
+    pub role: Role,
+    pub last_active_at: Option<DateTime<Utc>>,
+}
+
+/// The role and workspace must come from the same snapshot after a revocation.
+// outhey:cross-tenant-ok tp_workspace_access only returns the signed-in user's current grants.
 pub async fn list_for_user(
     conn: &mut PgConnection,
     user_id: UserId,
     limit: i64,
-) -> Result<Vec<WorkspaceRow>, DbError> {
-    sqlx::query_as::<_, WorkspaceRow>(
-        "select w.id, w.name, w.slug, w.timezone, w.language, w.group_id, w.owner_user_id, \
-                w.default_opportunity_value_amount, w.default_opportunity_currency, w.plan_key, \
-                w.scheduled_deletion_at, w.deletion_requested_at, w.suspended_at, \
-                w.created_at, w.updated_at \
-           from workspace w \
-           join member m on m.workspace_id = w.id \
-          where m.user_id = $1 and m.removed_at is null and w.deleted_at is null \
-          order by m.last_active_at desc nulls last, w.created_at \
+) -> Result<Vec<AccessibleWorkspace>, DbError> {
+    sqlx::query_as(
+        "select w.id, w.name, w.slug, w.timezone, w.language, w.group_id, w.owner_user_id,
+                w.default_opportunity_value_amount, w.default_opportunity_currency, w.plan_key,
+                w.scheduled_deletion_at, w.deletion_requested_at, w.suspended_at,
+                w.created_at, w.updated_at, a.role, a.last_active_at
+           from tp_workspace_access() a join workspace w on w.id = a.workspace_id
+          where tp_current_user() = $1
+          order by a.last_active_at desc nulls last, w.created_at, w.id
           limit $2",
     )
     .bind(user_id.as_uuid())

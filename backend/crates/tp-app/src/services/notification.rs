@@ -55,12 +55,12 @@ use tp_domain::ids::{IncidentId, UserId, WorkspaceId};
 use tp_mail::egress::{EgressDenial, Purpose};
 use tp_mail::mime::build::{Mailbox, OutboundMessage, mint_message_id};
 use tp_mail::smtp::auth::SmtpCredentials;
-use tp_mail::smtp::tls::TlsSettings;
 use tp_mail::smtp::transport::{Security, SmtpEndpoint, SmtpTransport};
 use uuid::Uuid;
 
 use crate::AppCtx;
 use crate::services::domain::egress_guard;
+use crate::services::mailbox::mail_tls;
 
 /// The timezone type a quiet-hours window is read in.
 ///
@@ -1194,7 +1194,8 @@ impl NotificationService {
         let guard = egress_guard(self.ctx.config()).map_err(
             |error| json!({ "code": "egress_unavailable", "message": error.to_string() }),
         )?;
-        let tls = TlsSettings::webpki()
+        let tls = mail_tls(self.ctx.config())
+            .await
             .map_err(|error| json!({ "code": "tls_unavailable", "message": error.to_string() }))?;
         let transport = SmtpTransport::new(guard, tls, Arc::clone(self.ctx.clock()));
 
@@ -1768,6 +1769,40 @@ pub fn local_day(at: DateTime<Utc>, zone: Tz) -> (i32, u32, u32) {
 )]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn campaign_and_notification_smtp_reject_the_same_invalid_ca_bundle_as_probes() {
+        use crate::jobs::send_email::send::{SendError, SendExecutor};
+
+        // A readable file with no certificates must prevent any network dial.
+        let mut config = crate::AppConfig::for_tests();
+        config.egress.offline_mode = true;
+        config.egress.extra_ca_bundle =
+            Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"));
+        config.mail.smtp_host = Some("localhost".into());
+        config.mail.from_address = Some("sender@example.test".into());
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/outhey")
+            .expect("a lazy pool does not connect");
+        let ctx = AppCtx::build(crate::CtxParts::new(
+            pool,
+            config,
+            tokio_util::sync::CancellationToken::new(),
+        ));
+        let error = mail_tls(ctx.config())
+            .await
+            .expect_err("no PEM certificates");
+        let reason = error.to_string();
+        assert!(reason.contains("TP_EXTRA_CA_BUNDLE"));
+        let campaign = SendExecutor::new(ctx.clone()).transport().await;
+        assert!(matches!(campaign, Err(SendError::Configuration(detail)) if detail == reason));
+        let notification = NotificationService::new(ctx)
+            .send_smtp("receiver@example.test", "Test", "Subject", "Body")
+            .await
+            .expect_err("the bundle is invalid");
+        assert_eq!(notification["code"], "tls_unavailable");
+        assert_eq!(notification["message"], reason);
+    }
 
     /// The sink test for `notification_delivery.error`.
     ///

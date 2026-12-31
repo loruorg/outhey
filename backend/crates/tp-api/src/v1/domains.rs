@@ -34,6 +34,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_domains, create_domain))
         .routes(routes!(get_domain, delete_domain))
         .routes(routes!(get_domain_records))
+        .routes(routes!(set_provider_dkim))
         .routes(routes!(check_domain))
         .routes(routes!(list_domain_failures))
 }
@@ -54,6 +55,8 @@ pub struct DomainView {
     pub purpose: String,
     /// Which generator produced the record set.
     pub provider_preset: String,
+    /// DKIM selectors supplied by the mail provider.
+    pub provider_dkim_selectors: Vec<String>,
     /// `unchecked` | `pass` | `warn` | `fail`.
     pub status: String,
     /// Whether continuous re-checking is on.
@@ -86,6 +89,7 @@ impl DomainView {
             registrable_domain: row.registrable_domain.clone(),
             purpose: row.purpose.clone(),
             provider_preset: row.provider_preset.clone(),
+            provider_dkim_selectors: row.provider_dkim_selectors.clone(),
             status: row.status.as_str().to_owned(),
             auto_check_enabled: row.auto_check_enabled,
             check_cadence: row.check_cadence.as_str().to_owned(),
@@ -242,6 +246,49 @@ async fn get_domain(
     Ok(Json(DomainView::new(&row)))
 }
 
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+struct ProviderSelectors {
+    /// Up to eight selector names without the domain. An empty list clears them.
+    #[schema(max_items = 8)]
+    selectors: Vec<String>,
+}
+
+/// Set the DKIM selectors to check on a sending domain.
+#[utoipa::path(
+    patch,
+    path = "/domains/{id}/dkim",
+    tag = "domains",
+    params(("id" = String, Path, description = "Sending domain ID")),
+    request_body = ProviderSelectors,
+    responses(
+        (status = 200, description = "Selectors saved. Run the DNS check to verify them.", body = DomainView),
+        (status = 404, description = "Sending domain not found"),
+        (status = 422, description = "Invalid selector list"),
+    ),
+)]
+async fn set_provider_dkim(
+    State(state): State<AppState>,
+    scoped: ScopedGuarded,
+    Path(id): Path<DomainId>,
+    ReqJson(body): ReqJson<ProviderSelectors>,
+) -> Result<Json<DomainView>, ApiError> {
+    scoped
+        .tenant
+        .require(scoped.principal(), Permission::DomainWrite)
+        .map_err(map_auth_error)?;
+    let row = DomainService::new(state.ctx.clone())
+        .set_provider_selectors(
+            &scoped.tenant.scope,
+            scoped.tenant.workspace_id,
+            id,
+            &body.selectors,
+        )
+        .await?
+        .ok_or_else(|| ApiError::new(ErrorCode::NotFound))?;
+    Ok(Json(DomainView::new(&row)))
+}
+
 /// Remove a domain.
 #[utoipa::path(
     delete,
@@ -332,6 +379,8 @@ pub struct RecordListResponse {
     /// The whole set as BIND zone lines, for an operator who would rather paste
     /// a file than click twelve copy buttons.
     pub zone_file: String,
+    /// Result of the last DKIM check for these selectors.
+    pub dkim_status: Option<String>,
 }
 
 /// The generated record set for one domain.
@@ -377,10 +426,15 @@ async fn get_domain_records(
         })
         .collect::<Vec<_>>()
         .join("\n");
+    let mut conn = scoped.tenant.scope.acquire(state.ctx.pool()).await?;
+    let dkim_status = repo::current_verdict(&mut conn, scoped.tenant.workspace_id, id, "dkim")
+        .await?
+        .map(|verdict| verdict.status);
     Ok(Json(RecordListResponse {
         object: "list",
         data,
         zone_file,
+        dkim_status,
     }))
 }
 

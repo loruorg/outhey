@@ -66,6 +66,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use tp_db::WorkspaceScope;
+use tp_db::repo::sweep::MailboxPosition;
 use tp_domain::ids::{MailboxId, WorkspaceId};
 
 use crate::AppCtx;
@@ -140,6 +141,7 @@ pub const SQL_MAILBOXES: &str = "select m.id, \
               on w.mailbox_id = m.id and w.workspace_id = m.workspace_id \
       where m.workspace_id = $1 and m.deleted_at is null \
         and m.status = 'active' and m.retired_at is null \
+        and ($3::uuid is null or m.id > $3) \
       order by m.id limit $2";
 
 /// Every query this tick runs, for the schema-drift test.
@@ -213,6 +215,7 @@ pub async fn plan(ctx: &AppCtx) -> Result<AllowancePlanReport, TickError> {
 
     let scope = WorkspaceScope::system();
     let mut conn = scope.acquire(ctx.pool()).await?;
+    let resume = MailboxPosition::load(&mut conn, SWEEP).await?;
     let after = tp_db::repo::sweep::cursor(&mut conn, SWEEP).await?;
     let mut workspaces = sqlx::query_as::<_, WorkspaceRow>(SQL_WORKSPACES)
         .bind(tp_db::repo::sweep::WORKSPACES_PER_SWEEP)
@@ -247,7 +250,7 @@ pub async fn plan(ctx: &AppCtx) -> Result<AllowancePlanReport, TickError> {
     // missing cursor, one level down.
     let last_of_page = workspaces.last().map(|row| row.id);
     let mut last_completed = None;
-    let mut cut_short = false;
+    let mut partial = None;
     // Attempts, not successes. Spending the budget only on mailboxes that
     // succeeded would let an estate where every recompute fails walk the whole
     // instance on every tick, which is the one case where the ceiling matters
@@ -266,22 +269,16 @@ pub async fn plan(ctx: &AppCtx) -> Result<AllowancePlanReport, TickError> {
         let scope = WorkspaceScope::system_for(workspace.id);
 
         let mut conn = scope.acquire(ctx.pool()).await?;
-        let mailboxes = sqlx::query_as::<_, MailboxRow>(SQL_MAILBOXES)
+        let mut mailboxes = sqlx::query_as::<_, MailboxRow>(SQL_MAILBOXES)
             .bind(workspace.id.as_uuid())
-            .bind(i64::try_from(budget).unwrap_or(i64::MAX))
+            .bind(i64::try_from(budget + 1).unwrap_or(i64::MAX))
+            .bind(resume.and_then(|position| position.after(workspace.id)))
             .fetch_all(&mut *conn)
             .await
             .map_err(|error| TickError::new("database_error", error.to_string()))?;
         drop(conn);
 
-        // The scan was capped at the remaining budget, so a full page means
-        // there may be more mailboxes here than this pass can take. Recorded
-        // now rather than on the next iteration, which never comes when this is
-        // the last workspace.
-        if mailboxes.len() >= budget {
-            report.more_to_come = true;
-            cut_short = true;
-        }
+        partial = MailboxPosition::trim(workspace.id, &mut mailboxes, budget, |row| row.id);
         attempted = attempted.saturating_add(mailboxes.len());
 
         for mailbox in mailboxes {
@@ -314,9 +311,11 @@ pub async fn plan(ctx: &AppCtx) -> Result<AllowancePlanReport, TickError> {
                 }
             }
         }
-        if !cut_short {
-            last_completed = Some(workspace.id);
+        if partial.is_some() {
+            report.more_to_come = true;
+            break;
         }
+        last_completed = Some(workspace.id);
     }
 
     // Where the next hour starts, by the same rule
@@ -330,7 +329,11 @@ pub async fn plan(ctx: &AppCtx) -> Result<AllowancePlanReport, TickError> {
         last_completed
     };
     let mut conn = scope.acquire(ctx.pool()).await?;
-    tp_db::repo::sweep::advance(&mut conn, SWEEP, next).await?;
+    if let Some(position) = partial {
+        position.save(&mut conn, SWEEP, last_completed).await?;
+    } else {
+        tp_db::repo::sweep::advance(&mut conn, SWEEP, next).await?;
+    }
 
     Ok(report)
 }

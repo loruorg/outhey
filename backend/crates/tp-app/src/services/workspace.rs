@@ -37,7 +37,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tp_db::repo::workspace::invite::{InviteFilter, InviteRefusal, InviteRow};
-use tp_db::repo::workspace::member::{MemberRow, MemberStatus};
+use tp_db::repo::workspace::member::MemberRow;
 use tp_db::repo::workspace::{SecurityPreferences, WorkspaceRow};
 use tp_db::repo::{
     api_key, session as session_repo, user as user_repo, workspace as workspace_repo,
@@ -338,12 +338,7 @@ impl WorkspaceService {
         drop(conn);
 
         // Not a member, suspended member, or no such workspace: one answer.
-        let Some((role, status)) = found else {
-            return Err(AuthError::NotFound);
-        };
-        if !matches!(status, MemberStatus::Active) {
-            return Err(AuthError::NotFound);
-        }
+        let role = found.ok_or(AuthError::NotFound)?;
 
         let scope = WorkspaceScope::authorized(workspace, actor);
         let mut conn = scope.acquire(self.ctx.pool()).await?;
@@ -369,8 +364,8 @@ impl WorkspaceService {
     ) -> Result<Tenant, AuthError> {
         let scope = WorkspaceScope::authorized(workspace, actor);
         let mut conn = scope.acquire(self.ctx.pool()).await?;
-        let exists = workspace_repo::find(&mut conn, workspace).await?;
-        if exists.is_none() {
+        let target = workspace_repo::find(&mut conn, workspace).await?;
+        if target.is_none_or(|row| row.suspended_at.is_some()) {
             return Err(AuthError::NotFound);
         }
         let preferences = workspace_repo::security_preferences(&mut conn, workspace).await?;
@@ -437,15 +432,9 @@ impl WorkspaceService {
             .acquire(self.ctx.pool())
             .await?;
         let rows = workspace_repo::list_for_user(&mut conn, user_id, limit).await?;
-        let memberships = workspace_repo::member::workspaces_of(&mut conn, user_id).await?;
         Ok(rows
             .into_iter()
-            .map(|row| {
-                let membership = memberships.iter().find(|(id, _, _)| *id == row.id);
-                let role = membership.map_or(Role::Viewer, |(_, role, _)| *role);
-                let last_active = membership.and_then(|(_, _, at)| *at);
-                (row, role, last_active)
-            })
+            .map(|row| (row.workspace, row.role, row.last_active_at))
             .collect())
     }
 

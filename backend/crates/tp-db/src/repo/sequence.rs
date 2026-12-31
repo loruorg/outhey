@@ -1085,26 +1085,19 @@ pub async fn record_variant_assignment(
     decided_by: Option<UserId>,
     now: DateTime<Utc>,
 ) -> Result<VariantAssignmentId, DbError> {
+    // Retire the old draw before the unique index sees the new one. The
+    // immediate self-reference must resolve by the end of this same statement.
     sqlx::query(
-        "update variant_assignment set superseded_at = $5, superseded_by_id = $6 \
-          where workspace_id = $1 and campaign_id = $2 and sequence_step_id = $3 \
-            and lead_id = $4 and superseded_at is null",
-    )
-    .bind(workspace.as_uuid())
-    .bind(campaign.as_uuid())
-    .bind(assignment.sequence_step_id.as_uuid())
-    .bind(assignment.lead_id.as_uuid())
-    .bind(now)
-    .bind(assignment.id.as_uuid())
-    .execute(&mut *conn)
-    .await?;
-
-    sqlx::query(
-        "insert into variant_assignment \
+        "with previous as ( \
+             update variant_assignment set superseded_at = $14, superseded_by_id = $1 \
+              where workspace_id = $2 and campaign_id = $3 and sequence_step_id = $4 \
+                and lead_id = $7 and superseded_at is null returning id \
+         ) insert into variant_assignment \
              (id, workspace_id, campaign_id, sequence_step_id, sequence_variant_id, \
               sequence_version_id, lead_id, variant_label, method, assignment_salt, \
               assignment_hash, bucket, decided_by_user_id, assigned_at) \
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+         select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 \
+           from (select count(*) from previous) as retired",
     )
     .bind(assignment.id.as_uuid())
     .bind(workspace.as_uuid())

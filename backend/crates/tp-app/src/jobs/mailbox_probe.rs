@@ -570,7 +570,7 @@ impl ProbeRunner {
             workspace,
             &row,
             verdict,
-            failing,
+            rejected_stage(&stages).or(failing),
             Some(outcome.outcome.as_str()),
             &serde_json::json!({
                 "probe_id": probe_id,
@@ -1595,6 +1595,16 @@ fn stage_passed(stages: &[StageResult], wanted: Stage) -> bool {
     stages.iter().any(|stage| stage.stage == wanted && stage.ok)
 }
 
+fn rejected_stage(stages: &[StageResult]) -> Option<Stage> {
+    stages
+        .iter()
+        .find_map(|stage| match (stage.stage, stage.error_code.as_deref()) {
+            (Stage::ImapAuth, Some("imap_auth_rejected"))
+            | (Stage::SmtpAuth, Some("smtp_auth_rejected")) => Some(stage.stage),
+            _ => None,
+        })
+}
+
 /// Read a verdict out of the recorded stages.
 fn verdict_from(stages: &[StageResult]) -> ProbeVerdict {
     let result = |wanted: Stage| stages.iter().find(|stage| stage.stage == wanted);
@@ -1607,17 +1617,7 @@ fn verdict_from(stages: &[StageResult]) -> ProbeVerdict {
     }
     // A server that ran the authentication and said no is a credential verdict.
     // Anything else — including a stage we could not run — is not.
-    let rejected = [Stage::ImapAuth, Stage::SmtpAuth]
-        .into_iter()
-        .any(|wanted| {
-            result(wanted).is_some_and(|stage| {
-                matches!(
-                    stage.error_code.as_deref(),
-                    Some("imap_auth_rejected" | "smtp_auth_rejected")
-                )
-            })
-        });
-    if rejected {
+    if rejected_stage(stages).is_some() {
         return ProbeVerdict::CredentialRejected;
     }
     let unreachable = [Stage::DnsResolve, Stage::TcpConnect, Stage::TlsHandshake]

@@ -393,6 +393,7 @@ export default function Team() {
             {text}
           </a>
         ))}
+        <a href="/app/agency">Agency</a>
       </nav>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}

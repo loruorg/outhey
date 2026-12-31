@@ -140,7 +140,7 @@ async fn list_workspaces(
     let session = auth.session()?;
     let billing = state.ctx.billing_enabled();
     let rows = WorkspaceService::new(state.ctx.clone())
-        .list_for_user(session.user_id, 200)
+        .list_for_session(session, 200)
         .await?;
     Ok(Json(WorkspaceListResponse {
         object: "list",

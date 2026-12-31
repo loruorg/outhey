@@ -29,8 +29,8 @@ use crate::jobs::registry::{JobEnvelope, JobError, JobHandler, Outcome};
 use crate::jobs::send_email::send::render_context;
 use crate::jobs::send_email::system_tenant;
 use crate::services::campaign::{
-    AudienceSample, CampaignError, CampaignService, ClearanceInputs, MailboxReadiness, SampleLead,
-    build_schedule, tunables,
+    AudienceSample, CampaignError, CampaignService, ClearanceInputs, DmarcReadiness,
+    MailboxReadiness, SampleLead, build_schedule, one_click_https, tunables,
 };
 use crate::services::workspace::Tenant;
 
@@ -135,6 +135,13 @@ pub async fn gather(
 
     let campaign_row = campaign_repo::require(&mut conn, workspace, campaign).await?;
     let policy = campaign_repo::require_policy(&mut conn, workspace, campaign).await?;
+    let one_click_https = one_click_https(
+        &mut conn,
+        workspace,
+        &policy,
+        ctx.config().public_url.scheme() == "https",
+    )
+    .await?;
 
     // The version being cleared: the live one if there is one, else the draft.
     // A campaign that has never published is cleared against what it would
@@ -209,6 +216,7 @@ pub async fn gather(
     Ok(ClearanceInputs {
         campaign: campaign_row,
         policy,
+        one_click_https,
         version,
         steps,
         variants,
@@ -339,7 +347,7 @@ async fn read_mailbox(
             connected: false,
             spf_passing: Some(false),
             dkim_verified: Some(false),
-            dmarc_present: Some(false),
+            dmarc: DmarcReadiness::Invalid,
             reply_ingestion_working: Some(false),
             warmup_days: 0,
             daily_limit: 0,
@@ -349,21 +357,20 @@ async fn read_mailbox(
     // The latest `dns_check` per record kind. `status` is the closed vocabulary
     // `0081_dns_checks.sql` fixes; only `pass` counts as verified, and
     // `unknown` / no row at all is `None`.
-    let spf_passing = latest_dns_verdict(conn, row.domain_id, "spf").await;
-    let dkim_verified = match latest_dns_verdict(conn, row.domain_id, "dkim").await {
-        // A provider-hosted key is published as a CNAME, so a missing direct
-        // TXT record is not evidence of a missing key.
-        Some(true) => Some(true),
-        other => match latest_dns_verdict(conn, row.domain_id, "dkim_cname").await {
-            Some(true) => Some(true),
-            None => other,
-            fallback => fallback.or(other),
-        },
+    let spf_passing = latest_dns_verdict(conn, workspace, row.domain_id, "spf").await?;
+    // TXT resolution follows a provider CNAME. Its target must return a usable key.
+    let dkim_verified = latest_dns_verdict(conn, workspace, row.domain_id, "dkim").await?;
+    let dmarc = if let Some(domain) = row.domain_id {
+        let current =
+            tp_db::repo::domain::current_verdict(conn, workspace, domain, "dmarc").await?;
+        DmarcReadiness::from_dns(current.as_ref())
+    } else {
+        DmarcReadiness::Unchecked
     };
-    let dmarc_present = latest_dns_verdict(conn, row.domain_id, "dmarc").await;
 
     // Reply ingestion is a readiness gate, not a DNS record.
-    let reply_ingestion_working = gate_verdict(conn, mailbox, "imap_smtp_authenticate").await;
+    let reply_ingestion_working =
+        tp_db::repo::mailbox::reply_ingestion_ready(conn, workspace, mailbox).await?;
 
     let warmup_days = sqlx::query_scalar::<_, i64>(
         "select count(distinct local_day) from mailbox_daily \
@@ -385,7 +392,7 @@ async fn read_mailbox(
         connected: row.connected,
         spf_passing,
         dkim_verified,
-        dmarc_present,
+        dmarc,
         reply_ingestion_working,
         warmup_days: i32::try_from(warmup_days).unwrap_or(i32::MAX),
         daily_limit: row.daily_limit,
@@ -398,52 +405,21 @@ async fn read_mailbox(
 /// pre-flight reports as degraded rather than as a failure.
 async fn latest_dns_verdict(
     conn: &mut sqlx::PgConnection,
+    workspace: tp_domain::ids::WorkspaceId,
     domain: Option<tp_domain::ids::DomainId>,
     record_kind: &str,
-) -> Option<bool> {
-    let domain = domain?;
-    let status = sqlx::query_scalar::<_, String>(
-        "select status from dns_check \
-          where domain_id = $1 and record_kind = $2 \
-          order by checked_at desc limit 1",
+) -> Result<Option<bool>, tp_db::DbError> {
+    let Some(domain) = domain else {
+        return Ok(None);
+    };
+    let status = tp_db::repo::domain::current_verdict(conn, workspace, domain, record_kind).await?;
+    Ok(
+        match status.as_ref().map(|verdict| verdict.status.as_str()) {
+            Some("pass") => Some(true),
+            Some("fail" | "warn") => Some(false),
+            _ => None,
+        },
     )
-    .bind(domain.as_uuid())
-    .bind(record_kind)
-    .fetch_optional(conn)
-    .await
-    .ok()
-    .flatten()?;
-    match status.as_str() {
-        "pass" => Some(true),
-        "fail" | "warn" => Some(false),
-        // 'info', 'unknown' and 'not_applicable' are all "this did not measure
-        // the thing", and none of them is evidence either way.
-        _ => None,
-    }
-}
-
-/// The most recent outcome of one readiness gate on one mailbox.
-async fn gate_verdict(
-    conn: &mut sqlx::PgConnection,
-    mailbox: MailboxId,
-    gate_key: &str,
-) -> Option<bool> {
-    let outcome = sqlx::query_scalar::<_, String>(
-        "select outcome from mailbox_readiness_state where mailbox_id = $1 and gate_key = $2",
-    )
-    .bind(mailbox.as_uuid())
-    .bind(gate_key)
-    .fetch_optional(conn)
-    .await
-    .ok()
-    .flatten()?;
-    match outcome.as_str() {
-        "pass" => Some(true),
-        "fail" => Some(false),
-        // 'unverified', 'no_data' and 'not_applicable' are absences, not
-        // failures.
-        _ => None,
-    }
 }
 
 /// The identity half of a mailbox, which is the part that is always readable.
@@ -518,7 +494,7 @@ mod tests {
             connected: false,
             spf_passing: Some(false),
             dkim_verified: Some(false),
-            dmarc_present: Some(false),
+            dmarc: DmarcReadiness::Invalid,
             reply_ingestion_working: Some(false),
             warmup_days: 0,
             daily_limit: 0,
@@ -543,7 +519,7 @@ mod tests {
             connected: true,
             spf_passing: None,
             dkim_verified: None,
-            dmarc_present: None,
+            dmarc: DmarcReadiness::Unchecked,
             reply_ingestion_working: None,
             warmup_days: 0,
             daily_limit: 50,

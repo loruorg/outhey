@@ -430,7 +430,15 @@ async fn put_provider(
     check_slug(&slug)?;
 
     let base_url =
-        if kind == "crm" {
+        if kind == "crm" && matches!(slug.as_str(), "clay" | "companyenrich") {
+            Some(
+                tp_app::services::contact_tools::configure(
+                    &slug,
+                    body.api_key.as_deref().unwrap_or_default(),
+                )?
+                .to_owned(),
+            )
+        } else if kind == "crm" {
             if body.api_key.as_deref().is_none_or(|token| {
                 token.is_empty() || !token.bytes().all(|b| b.is_ascii_graphic())
             }) {

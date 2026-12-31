@@ -210,6 +210,8 @@ pub struct DomainRow {
     pub purpose: String,
     /// Which generator produced the record set.
     pub provider_preset: String,
+    /// Names to check at the provider, independent of any locally held signing keys.
+    pub provider_dkim_selectors: Vec<String>,
     /// The tenant this domain belongs to, when it belongs to one.
     pub provider_tenant_id: Option<ProviderTenantId>,
     /// `cloudflare` | `route53` | `rfc2136`, or `None` for manual DNS.
@@ -254,7 +256,7 @@ pub struct DomainRow {
 macro_rules! domain_columns {
     () => {
         "id, workspace_id, domain, registrable_domain, purpose, provider_preset, \
-         provider_tenant_id, dns_host, status, auto_check_enabled, check_cadence, \
+         provider_dkim_selectors, provider_tenant_id, dns_host, status, auto_check_enabled, check_cadence, \
          check_cadence_until, next_check_at, last_check_run_id, last_checked_at, \
          dmarc_ladder_stage, dmarc_ladder_target, dmarc_ladder_gate_days, \
          dmarc_ladder_gate_required, dmarc_ladder_blocked_reason, spf_qualifier, \
@@ -681,6 +683,81 @@ pub async fn retire_expectations_except(
 
 // ── DKIM keys ───────────────────────────────────────────────────────────────
 
+/// A warning can describe an existing DMARC policy. Keep the policy with its status.
+#[derive(sqlx::FromRow, Debug)]
+pub struct DnsVerdict {
+    /// The unmodified check status.
+    pub status: String,
+    /// The DMARC policy, when present.
+    pub policy: Option<String>,
+}
+
+/// Use the last completed sweep for the current domain settings only.
+/// A DKIM pass needs evidence from a resolver for every selector.
+pub async fn current_verdict(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    domain: DomainId,
+    kind: &str,
+) -> Result<Option<DnsVerdict>, DbError> {
+    sqlx::query_as(
+        "select c.status, lower(c.parse_tree->>'policy') as policy from dns_check c
+          join domain d on d.id = c.domain_id and d.workspace_id = c.workspace_id
+           and d.last_check_run_id = c.run_id
+         where d.workspace_id = $1 and d.id = $2 and c.record_kind = $3
+           and d.deleted_at is null
+           and ($3 <> 'dkim' or c.status <> 'pass' or
+                (c.resolver_count > 0 and c.resolver_agreement = c.resolver_count
+                 and jsonb_array_length(c.parse_tree->'selectors') > 0))
+         order by c.checked_at desc limit 1",
+    )
+    .bind(workspace.as_uuid())
+    .bind(domain.as_uuid())
+    .bind(kind)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Changing selectors invalidates the last sweep, including for preflight.
+/// Never reuse a passing verdict from a previous provider configuration.
+pub async fn set_provider_selectors(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    id: DomainId,
+    selectors: &[String],
+) -> Result<Option<DomainRow>, DbError> {
+    sqlx::query_as::<_, DomainRow>(concat!(
+        "update domain set provider_dkim_selectors = $3, last_check_run_id = null,
+          last_checked_at = null, status = 'unchecked', verified_at = null,
+          next_check_at = now(), updated_at = now()
+         where workspace_id = $1 and id = $2 and deleted_at is null and purpose = 'sending'
+         returning ",
+        domain_columns!()
+    ))
+    .bind(workspace.as_uuid())
+    .bind(id.as_uuid())
+    .bind(selectors)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// A check must not overwrite a newer DNS sweep or a change made during DNS I/O.
+pub async fn lock_sweep(conn: &mut PgConnection, row: &DomainRow) -> Result<bool, DbError> {
+    let id = sqlx::query_scalar::<_, DomainId>(
+        "select id from domain where workspace_id = $1 and id = $2 and deleted_at is null
+          and provider_dkim_selectors = $3 and last_check_run_id is not distinct from $4 for update"
+    )
+    .bind(row.workspace_id.as_uuid())
+    .bind(row.id.as_uuid())
+    .bind(&row.provider_dkim_selectors)
+    .bind(row.last_check_run_id.map(|id| id.as_uuid()))
+    .fetch_optional(conn)
+    .await?;
+    Ok(id.is_some())
+}
+
 /// One row of `domain_dkim_key`, **without** the private half.
 ///
 /// The private half is never selected by a list or detail read. It has exactly
@@ -840,6 +917,59 @@ pub async fn insert_dkim_key(
     .fetch_one(conn)
     .await
     .map_err(DbError::from)
+}
+
+/// Only provider observations may change in place. A DNS response must never
+/// replace local signing material or promote a key to the active signing slot.
+pub async fn note_provider_key(
+    conn: &mut PgConnection,
+    key: &NewDkimKey,
+    at: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let found = sqlx::query(
+        "update domain_dkim_key set public_key = $4, public_txt = $5, split_txt = $6,
+          algorithm = $7, bits = $8, verified_at = $9, updated_at = $9
+         where workspace_id = $1 and domain_id = $2 and selector = $3
+           and key_origin = 'provider_managed' and rotation_state = 'verified'",
+    )
+    .bind(key.workspace_id.as_uuid())
+    .bind(key.domain_id.as_uuid())
+    .bind(&key.selector)
+    .bind(&key.public_key)
+    .bind(&key.public_txt)
+    .bind(&key.split_txt)
+    .bind(&key.algorithm)
+    .bind(key.bits)
+    .bind(at)
+    .execute(&mut *conn)
+    .await?;
+    if found.rows_affected() == 0 {
+        let saved = insert_dkim_key(conn, key).await?;
+        advance_dkim_state(conn, key.workspace_id, saved.id, "published_pending", at).await?;
+        advance_dkim_state(conn, key.workspace_id, saved.id, "verified", at).await?;
+    }
+    Ok(())
+}
+
+/// A provider observation is current only while its key is still verified.
+/// Earlier DNS runs retain their own evidence after a rotation or removal.
+pub async fn clear_provider_observations(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    domain: DomainId,
+    keep: &[String],
+) -> Result<(), DbError> {
+    sqlx::query(
+        "delete from domain_dkim_key where workspace_id = $1 and domain_id = $2
+          and key_origin = 'provider_managed' and rotation_state = 'verified'
+          and not (selector = any($3))",
+    )
+    .bind(workspace.as_uuid())
+    .bind(domain.as_uuid())
+    .bind(keep)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Every DKIM key for a domain, public halves only.

@@ -264,6 +264,7 @@ export interface Domain {
   registrable_domain: string
   purpose: string
   provider_preset: string
+  provider_dkim_selectors: string[]
   /** `unchecked` | `pass` | `warn` | `fail`. */
   status: string
   auto_check_enabled: boolean
@@ -301,6 +302,7 @@ export interface DnsRecord {
 export interface DnsRecordList {
   data: DnsRecord[]
   zone_file: string
+  dkim_status: string | null
 }
 
 export interface Finding {

@@ -84,3 +84,17 @@ Use **Replace token** when it expires.
 Both records must exist. Contacts must have the same primary email. Outhey skips blank fields and copies deal amounts only when both records specify the same supported currency. Owners, stages and statuses stay in place.
 
 Each transfer runs once. **Remove link** clears the saved ID without deleting either record.
+
+## Send leads to Clay
+
+Add a [webhook source](https://university.clay.com/docs/webhook-integration-guide) to your Clay table. In Integrations, open Clay and paste its webhook URL. If the source requires a token, enter it too. Outhey encrypts both values.
+
+Select up to ten leads in Leads and click Clay. Check the fields for each contact before you choose **Send to Clay**. Each accepted request can add a row and start a workflow. If a transfer stops, check the rows already in Clay before you send more.
+
+## Look up a company
+
+Save your CompanyEnrich API token in Integrations. Select one lead with a company domain and click CompanyEnrich. Check the domain before choosing **Look up company**. Outhey sends only that domain. [CompanyEnrich charges one credit for a match](https://docs.companyenrich.com/docs/company-enrichment-api).
+
+Review the company name, industry and website. **Apply changes** fills empty fields from the saved result. It makes no second lookup.
+
+Both tools skip suppressed and deleted leads. Disconnecting a provider in Integrations leaves existing records in place.

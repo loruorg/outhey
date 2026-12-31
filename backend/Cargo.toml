@@ -44,6 +44,8 @@ print_stdout     = "deny"     # use tracing; stdout is reserved for CLI output
 print_stderr     = "deny"
 
 [workspace.dependencies]
+rsa = { version = "0.9.10", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3.0.0", default-features = false }
 rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 # ── internal ────────────────────────────────────────────────────────────────
 tp-domain = { path = "crates/tp-domain" }

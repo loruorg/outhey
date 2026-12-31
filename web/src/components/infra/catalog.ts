@@ -78,8 +78,7 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
   },
   auth_pass_rate: {
     label: 'Authentication pass rate',
-    source:
-      'DMARC aggregate report rows plus Authentication-Results on warmup mail we received back.',
+    source: 'DMARC aggregate report rows plus Authentication-Results on warmup mail we received back.',
     window: 'trailing 7 days',
     unit: 'ratio',
     direction: 'higher_is_better',
@@ -92,8 +91,7 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
   },
   warmup_inbox_placement_rate: {
     label: 'Warmup inbox placement',
-    source:
-      'Where our own warmup mail landed in the mailboxes of our own pool: inbox, spam or missing.',
+    source: 'Where our own warmup mail landed in the mailboxes of our own pool: inbox, spam or missing.',
     window: 'trailing 7 days',
     unit: 'ratio',
     direction: 'higher_is_better',
@@ -386,8 +384,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'spf.lookup_limit_near': {
     title: 'SPF near the lookup limit',
-    meaning:
-      '8 or 9 of the 10 permitted DNS-term lookups are used; one more include will break SPF.',
+    meaning: '8 or 9 of the 10 permitted DNS-term lookups are used; one more include will break SPF.',
     fix: 'Flatten or remove an include before adding another sender.',
     severity: 'warn',
   },
@@ -411,34 +408,47 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dkim.pass': {
     title: 'DKIM key published',
-    meaning: 'The selector resolves to a parseable public key.',
+    meaning: 'The selector resolves to a valid public key.',
     severity: 'pass',
   },
+  'dkim.no_selector_configured': {
+    title: 'DKIM selector required',
+    meaning: 'Enter the selector from your mail provider to check the public key.',
+    severity: 'fail',
+  },
+  'dkim.lookup_unconfirmed': {
+    title: 'DKIM check incomplete',
+    meaning: 'DNS servers did not return a consistent answer.',
+    fix: 'Check the selector and try again after DNS updates.',
+    severity: 'warn',
+  },
   'dkim.selector_not_published': {
-    title: 'DKIM selector not published',
-    meaning:
-      'The configured selector has no TXT record, so every signature this domain makes will fail verification.',
-    fix: 'Publish the generated TXT record at the selector host.',
+    title: 'No DKIM key found',
+    meaning: 'The selector has no public key in DNS.',
+    fix: 'Check the TXT or CNAME record against your provider’s instructions.',
     severity: 'fail',
   },
   'dkim.key_truncated': {
-    title: 'DKIM key does not parse as a public key',
-    meaning:
-      'The published p= value is not a valid SPKI DER structure. This is almost always a truncated long TXT value.',
-    fix: 'Republish the key. Your DNS provider may require the value split into 255-octet quoted strings.',
+    title: 'Invalid DKIM key',
+    meaning: 'This selector needs one complete public key for email.',
+    fix: 'Compare the DNS record with the one your provider supplied.',
     severity: 'fail',
   },
+  'dkim.key_too_small': {
+    title: 'Short DKIM key',
+    meaning: 'The RSA key has fewer than 2048 bits.',
+    fix: 'Ask your provider for a 2048-bit key.',
+    severity: 'warn',
+  },
   'dkim.revoked_empty_p': {
-    title: 'DKIM key revoked (empty p=)',
-    meaning:
-      'The published record has an empty p= tag, which means the key is revoked; signatures with this selector will fail.',
-    fix: 'Publish the current public key, or rotate to a new selector.',
+    title: 'DKIM key revoked',
+    meaning: 'An empty p= tag means the provider revoked this key.',
+    fix: 'Enter the current selector or publish the new key.',
     severity: 'fail',
   },
   'dkim.testing_mode': {
     title: 'DKIM in testing mode (t=y)',
-    meaning:
-      'Receivers are told to treat this domain as testing and may ignore signature failures.',
+    meaning: 'Receivers are told to treat this domain as testing and may ignore signature failures.',
     fix: 'Remove the t=y tag once signing is verified.',
     severity: 'warn',
   },
@@ -455,8 +465,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dmarc.missing': {
     title: 'No DMARC record',
-    meaning:
-      'This domain publishes no DMARC policy, which bulk-sender requirements now require.',
+    meaning: 'This domain publishes no DMARC policy, which bulk-sender requirements now require.',
     fix: 'Publish _dmarc TXT with at least v=DMARC1; p=none; rua=mailto:...',
     severity: 'fail',
   },
@@ -468,8 +477,8 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dmarc.policy_none': {
     title: 'DMARC policy is p=none',
-    meaning: 'Nothing is enforced. p=none is the correct starting point but not a destination.',
-    fix: 'Advance the policy ladder once aggregate reports show all your legitimate sources aligned.',
+    meaning: 'Receivers can send reports without blocking messages that fail DMARC.',
+    fix: 'Check the reports for all your senders before you change the policy.',
     severity: 'warn',
   },
   'dmarc.no_rua': {

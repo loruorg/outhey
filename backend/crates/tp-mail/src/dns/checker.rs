@@ -245,11 +245,10 @@ impl DnsChecker {
             spf: RecordFetch::from_consensus(spf, Some("v=spf1")),
             dkim: dkim
                 .into_iter()
+                // RFC 6376 allows a public key with no version tag. Multiple
+                // separate TXT answers must not be hidden by a prefix filter.
                 .map(|(selector, consensus)| {
-                    (
-                        selector,
-                        RecordFetch::from_consensus(consensus, Some("v=DKIM1")),
-                    )
+                    (selector, RecordFetch::from_consensus(consensus, None))
                 })
                 .collect(),
             dmarc: RecordFetch::from_consensus(dmarc, Some("v=DMARC1")),

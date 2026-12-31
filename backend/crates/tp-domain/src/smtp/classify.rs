@@ -310,14 +310,10 @@ pub const AUTH_PATTERNS: &[&str] = &[
 /// Greylisting gets its own retry schedule — a fixed 15 minutes — because the
 /// exponential schedule retries either too fast (failing the greylist test) or
 /// too slow (wasting the send window).
-pub const GREYLIST_PATTERNS: &[&str] = &[
-    "greylist",
-    "greylisted",
-    "grey-listed",
-    "deferred due to policy",
-    "try again later, greylisting in effect",
-    "temporarily deferred",
-];
+pub const GREYLIST_PATTERNS: &[&str] = &["greylist", "grey-list", "graylist", "gray-list"];
+
+// A generic deferral is evidence only when the server gave no specific policy code.
+const DEFERRAL_PATTERNS: &[&str] = &["deferred due to policy", "temporarily deferred"];
 
 /// Text naming a mailbox that is full.
 pub const MAILBOX_FULL_PATTERNS: &[&str] = &[
@@ -405,7 +401,8 @@ pub fn classify_enhanced(status: EnhancedStatus) -> Option<Classification> {
 ///
 /// # Ordering
 ///
-/// 1. A well-formed enhanced code that is *not* `5.7.1` wins outright.
+/// 1. Use the enhanced code when possible. Explicit greylisting resolves
+///    ambiguous temporary policy replies (`4.7.0` and `4.7.1`).
 /// 2. Sender-block, rate-limit and auth text are checked **before** any generic
 ///    `5xx → hard` rule. These are sender-side problems; suppressing the lead
 ///    for one would corrupt the list and hide the real fault.
@@ -428,11 +425,26 @@ pub fn classify(
     let lower = diagnostic.to_lowercase();
     let enhanced = enhanced.or_else(|| EnhancedStatus::find_in(diagnostic));
     let reply_code = reply_code.or_else(|| ReplyCode::find_in(diagnostic));
+    let greylist = matches_any(&lower, GREYLIST_PATTERNS);
 
     // Step 1 — enhanced code is authoritative when present and well-formed.
     if let Some(status) = enhanced
         && let Some(class) = classify_enhanced(status)
     {
+        // A policy code alone cannot distinguish greylisting from a rate limit.
+        if status.is_transient()
+            && status.subject() == 7
+            && matches!(status.detail(), 0 | 1)
+            && reply_code.is_none_or(ReplyCode::is_transient)
+            && let Some(hit) = greylist
+        {
+            return Verdict::new(
+                Classification::Soft,
+                format!("text: {hit} (greylisting)"),
+                enhanced,
+                reply_code,
+            );
+        }
         // One refinement the table cannot express: `5.2.2 mailbox full`
         // reported at `RCPT TO` on a domain that also says "inactive" is
         // Gmail's `552 5.2.2` abandoned-mailbox case, which §10.1 lists as
@@ -468,8 +480,9 @@ pub fn classify(
     // exactly as before — the §6.3 ordering test above still holds, because
     // "unusual rate of unsolicited mail … please try again later" names no
     // greylisting.
+    let greylist = greylist.or_else(|| matches_any(&lower, DEFERRAL_PATTERNS));
     if let Some(hit) = matches_any(&lower, RATE_LIMIT_PATTERNS)
-        && matches_any(&lower, GREYLIST_PATTERNS).is_none()
+        && greylist.is_none()
     {
         return Verdict::new(
             Classification::Throttle,
@@ -486,7 +499,7 @@ pub fn classify(
             reply_code,
         );
     }
-    if let Some(hit) = matches_any(&lower, GREYLIST_PATTERNS) {
+    if let Some(hit) = greylist {
         return Verdict::new(
             Classification::Soft,
             format!("text: {hit} (greylisting)"),
@@ -607,7 +620,10 @@ pub fn classify(
 #[must_use]
 pub fn is_greylisting(reply_code: Option<ReplyCode>, diagnostic: &str) -> bool {
     let transient = reply_code.is_none_or(ReplyCode::is_transient);
-    transient && matches_any(&diagnostic.to_lowercase(), GREYLIST_PATTERNS).is_some()
+    let lower = diagnostic.to_lowercase();
+    transient
+        && (matches_any(&lower, GREYLIST_PATTERNS).is_some()
+            || matches_any(&lower, DEFERRAL_PATTERNS).is_some())
 }
 
 #[cfg(test)]
@@ -772,6 +788,27 @@ mod tests {
             Stage::RcptTo,
         );
         assert_eq!(v.classification, Classification::Hard);
+    }
+
+    #[test]
+    fn explicit_greylisting_resolves_only_temporary_policy_codes() {
+        for text in ["4.7.1 Greylisted", "4.7.0 Gray-listed, try again later"] {
+            let verdict = classify(code(451), None, text, Stage::RcptTo);
+            assert_eq!(verdict.classification, Classification::Soft);
+            assert!(verdict.reason.ends_with("(greylisting)"));
+        }
+        for text in [
+            "4.7.1 Rate limited, try again later",
+            "4.7.0 Temporarily deferred",
+            "4.7.28 Greylisted",
+        ] {
+            let verdict = classify(code(451), None, text, Stage::RcptTo);
+            assert_eq!(verdict.classification, Classification::Throttle);
+        }
+        let auth = classify(code(451), enh("4.7.26"), "Greylisted", Stage::RcptTo);
+        assert_eq!(auth.classification, Classification::AuthFailure);
+        let hard = classify(code(550), enh("5.1.1"), "Greylisted", Stage::RcptTo);
+        assert_eq!(hard.classification, Classification::Hard);
     }
 
     #[test]

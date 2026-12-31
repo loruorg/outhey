@@ -153,8 +153,7 @@ use tp_mail::lettre::address::Envelope;
 use tp_mail::mime::{Mailbox, OneClickUnsubscribe, OutboundMessage, mint_message_id};
 use tp_mail::smtp::transcript::SmtpTranscript;
 use tp_mail::smtp::{
-    PoolLimits, Security, SendOutcome, SmtpCredentials, SmtpEndpoint, SmtpPool, SmtpTransport,
-    TlsSettings, auth,
+    PoolLimits, Security, SendOutcome, SmtpCredentials, SmtpEndpoint, SmtpPool, SmtpTransport, auth,
 };
 
 use crate::AppCtx;
@@ -162,6 +161,7 @@ use crate::jobs::mailbox_probe::{KeyringOpener, SecretOpener, UnavailableOpener}
 use crate::jobs::send_email::campaign_tick::send_job;
 use crate::services::campaign::parse_tz;
 use crate::services::domain::egress_guard;
+use crate::services::mailbox::mail_tls;
 use crate::services::sending::{Deferral, SendingService, SentAttribution};
 // The merge-tag catalogue. `render_context` fills exactly the names this module
 // validates a template against; see `BUILTIN_READERS`.
@@ -1237,7 +1237,7 @@ impl SendExecutor {
         // the schema permits `claimed → deferred`, which puts the send back in
         // the queue instead of dead-lettering it. Once the row is `sending`
         // the only legal exits are sent, failed and indeterminate.
-        let transport = match self.transport() {
+        let transport = match self.transport().await {
             Ok(transport) => transport,
             Err(error) => {
                 // `?` here would skip the release. Nothing was dialled and the
@@ -1762,7 +1762,7 @@ impl SendExecutor {
         // Collected rather than acted on inside the loop: suppression opens its
         // own transaction, and holding a connection across it would pin two.
         let mut suppress: Vec<(String, BounceId, Option<String>)> = Vec::new();
-        let mut lead_may_retry = false;
+        let mut retry_delay = None;
 
         for refusal in refusals {
             let new = NewBounce {
@@ -1773,7 +1773,7 @@ impl SendExecutor {
                 // lead. A `Cc` or `Bcc` the campaign policy added is somebody
                 // else, and attributing its bounce to the lead would put a
                 // bounce on a person the receiver never mentioned.
-                lead_id: assembled.row.lead_id.filter(|_| refusal.is_lead),
+                lead_id: refusal.attributed_lead(assembled.row.lead_id),
                 mailbox_id: request.mailbox_id,
                 recipient_email: &refusal.recipient,
                 source: bounce_repo::SOURCE_SMTP_REPLY,
@@ -1793,7 +1793,7 @@ impl SendExecutor {
             // The event's lead is the bounce row's lead, and for the same
             // reason: only an address that is unambiguously this send's own.
             let mut who = *attribution;
-            who.lead_id = assembled.row.lead_id.filter(|_| refusal.is_lead);
+            who.lead_id = new.lead_id;
 
             match self
                 .write_bounce(tenant, &new, &who, claim.send_id, occurred_at)
@@ -1816,8 +1816,8 @@ impl SendExecutor {
                             refusal.enhanced_code.clone(),
                         ));
                     }
-                    if refusal.is_lead && refusal.schema.retryable {
-                        lead_may_retry = true;
+                    if let Some(delay) = refusal.retry_delay_secs(claim.attempt_no) {
+                        retry_delay = Some(delay);
                     }
                 }
                 Err(error) => {
@@ -1843,8 +1843,8 @@ impl SendExecutor {
             );
         }
 
-        if lead_may_retry && let Some(campaign) = assembled.row.campaign_id {
-            self.defer_soft_bounce(tenant, claim, request, campaign)
+        if let (Some(delay), Some(campaign)) = (retry_delay, assembled.row.campaign_id) {
+            self.defer_soft_bounce(tenant, claim, request, campaign, delay)
                 .await;
         }
 
@@ -2000,22 +2000,8 @@ impl SendExecutor {
         claim: &send_repo::Claim,
         request: &Delivery,
         campaign: CampaignId,
+        delay: u64,
     ) {
-        // `Claim::attempt_no` counts attempts made and is 1 on the first;
-        // `soft_retry_delay_secs` is indexed by retries already scheduled and
-        // is 0 for the first. Off by one in either direction is a wrong delay,
-        // not a wrong send, but the schedule is the product's promise.
-        let index = usize::try_from(claim.attempt_no.saturating_sub(1)).unwrap_or(usize::MAX);
-        let Some(delay) = soft_retry_delay_secs(index) else {
-            tracing::info!(
-                send_id = %claim.send_id,
-                attempt = claim.attempt_no,
-                "the soft-bounce retry schedule is exhausted; the send stays failed and the \
-                 lead is NOT suppressed — a soft bounce that never cleared is a transport \
-                 problem, not a bad address"
-            );
-            return;
-        };
         let Some(retry_at) = self.now().checked_add_signed(chrono::Duration::seconds(
             i64::try_from(delay).unwrap_or(i64::MAX),
         )) else {
@@ -2469,12 +2455,12 @@ impl SendExecutor {
     // ── configuration ───────────────────────────────────────────────────────
 
     /// A transport over the guarded egress layer. Every dial goes through it.
-    pub(crate) fn transport(&self) -> Result<SmtpTransport, SendError> {
+    pub(crate) async fn transport(&self) -> Result<SmtpTransport, SendError> {
         let guard = egress_guard(self.ctx.config())
             .map_err(|error| SendError::Configuration(error.to_string()))?;
-        let tls = TlsSettings::webpki().map_err(|error| {
-            SendError::Configuration(format!("no usable TLS root store: {error}"))
-        })?;
+        let tls = mail_tls(self.ctx.config())
+            .await
+            .map_err(|error| SendError::Configuration(error.to_string()))?;
         Ok(SmtpTransport::new(guard, tls, Arc::clone(self.ctx.clock())))
     }
 
@@ -3287,6 +3273,23 @@ pub struct InBandRefusal {
     pub diagnostic_text: String,
 }
 
+impl InBandRefusal {
+    fn attributed_lead(&self, lead_id: Option<LeadId>) -> Option<LeadId> {
+        lead_id.filter(|_| self.is_lead)
+    }
+
+    /// Delay after a refused attempt. The database also checks the send's attempt limit.
+    #[must_use]
+    pub fn retry_delay_secs(&self, attempt_no: i32) -> Option<u64> {
+        if !self.is_lead || !self.schema.retryable {
+            return None;
+        }
+        // The first claim is attempt 1. The first retry has index 0.
+        let index = usize::try_from(attempt_no).ok()?.checked_sub(1)?;
+        soft_retry_delay_secs(index)
+    }
+}
+
 /// Every **definite** in-band refusal in one conversation's outcome.
 ///
 /// # What makes a refusal definite
@@ -3468,6 +3471,29 @@ mod tests {
             verdict: None,
             accepted_recipients: Vec::new(),
             rejected: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_the_refused_lead_can_supply_a_bounce_lead_id() {
+        use tp_domain::smtp::classify::classify;
+        use tp_domain::smtp::status::ReplyCode;
+
+        let lead_id = LeadId::new();
+        let lead = "lead@example.test";
+        let text = "5.1.1 user unknown";
+        let status = EnhancedStatus::find_in(text);
+        let verdict = classify(ReplyCode::new(550), status, text, Stage::RcptTo);
+        for (recipient, expected) in [
+            (" Lead@EXAMPLE.test ", Some(lead_id)),
+            ("cc@example.test", None),
+            ("bcc@example.test", None),
+            ("lead@another.test", None),
+        ] {
+            let refusal = in_band_refusal(recipient, lead, Some(550), status, text, &verdict)
+                .expect("a 550 user unknown reply identifies a refused recipient");
+            assert_eq!(refusal.attributed_lead(Some(lead_id)), expected);
+            assert_eq!(refusal.attributed_lead(None), None);
         }
     }
 

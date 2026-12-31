@@ -1194,6 +1194,8 @@ pub struct ClearanceInputs {
     pub campaign: campaign_repo::CampaignRow,
     /// Its policy.
     pub policy: campaign_repo::CampaignPolicyRow,
+    /// The selected tracking host or the instance can serve one-click unsubscribe over HTTPS.
+    pub one_click_https: bool,
     /// The version being cleared.
     pub version: sequence_repo::SequenceVersionRow,
     /// Its steps.
@@ -1274,6 +1276,59 @@ pub struct SampleLead {
     pub variables: BTreeMap<String, String>,
 }
 
+/// DMARC publication and enforcement are separate questions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DmarcReadiness {
+    /// No current measurement.
+    Unchecked,
+    /// No usable record.
+    Invalid,
+    /// A valid record explicitly requests monitoring only.
+    Monitoring,
+    /// The policy is valid, with a separate DNS warning.
+    Advisory,
+    /// The DNS check passed.
+    Verified,
+}
+
+impl DmarcReadiness {
+    pub(crate) fn from_dns(result: Option<&tp_db::repo::domain::DnsVerdict>) -> Self {
+        let Some(result) = result else {
+            return Self::Unchecked;
+        };
+        match (result.status.as_str(), result.policy.as_deref()) {
+            ("pass" | "warn", Some("none")) => Self::Monitoring,
+            ("warn", Some("quarantine" | "reject")) => Self::Advisory,
+            ("pass", Some("quarantine" | "reject")) => Self::Verified,
+            ("fail" | "warn" | "pass", _) => Self::Invalid,
+            _ => Self::Unchecked,
+        }
+    }
+
+    fn check(self, email: &str) -> CheckResult {
+        const CODE: &str = "dmarc_present";
+        const GROUP: &str = "sending_identity";
+        const FIX: &str = "domain.dns.dmarc";
+        match self {
+            Self::Verified => {
+                CheckResult::pass(CODE, GROUP, format!("DMARC is published for {email}."))
+            },
+            Self::Monitoring => CheckResult::warning(CODE, GROUP,
+                "DMARC is published with p=none. The policy does not request quarantine or rejection."
+            ).with_fix(FIX),
+            Self::Advisory => CheckResult::warning(CODE, GROUP,
+                "DMARC is published. Review the DNS warnings in Domains."
+            ).with_fix(FIX),
+            Self::Invalid => CheckResult::warning(CODE, GROUP,
+                format!("No valid DMARC record for {email}. Check the policy in Domains.")
+            ).with_fix(FIX),
+            Self::Unchecked => CheckResult::degraded(CODE, GROUP,
+                format!("Run a DNS check to confirm DMARC for {email}.")
+            ).with_fix(FIX),
+        }
+    }
+}
+
 /// One mailbox as the pre-flight sees it.
 ///
 /// Assembled by the caller from WP-06's tables; this module never reaches into
@@ -1305,8 +1360,8 @@ pub struct MailboxReadiness {
     pub spf_passing: Option<bool>,
     /// A DKIM key is published and verified. `None` when no check has run.
     pub dkim_verified: Option<bool>,
-    /// A DMARC record exists. `None` when no check has run.
-    pub dmarc_present: Option<bool>,
+    /// The published DMARC policy and any DNS warnings.
+    pub dmarc: DmarcReadiness,
     /// Reply ingestion is working, so stop-on-reply can actually fire. `None`
     /// when the readiness gate has no measurement yet.
     pub reply_ingestion_working: Option<bool>,
@@ -1475,11 +1530,30 @@ async fn hold_pending_sends(
     Ok(held.rows_affected())
 }
 
+/// An active tracking domain overrides the instance origin in the sender.
+pub(crate) async fn one_click_https(
+    conn: &mut sqlx::PgConnection,
+    workspace: WorkspaceId,
+    policy: &campaign_repo::CampaignPolicyRow,
+    public_https: bool,
+) -> std::result::Result<bool, DbError> {
+    if public_https || !policy.insert_unsubscribe_header {
+        return Ok(true);
+    }
+    let Some(domain) = policy.tracking_domain_id else {
+        return Ok(false);
+    };
+    Ok(tp_db::repo::tracking_domain::find(conn, workspace, domain)
+        .await?
+        .is_some_and(|row| row.state == "active"))
+}
+
 async fn verify_launch(
     conn: &mut sqlx::PgConnection,
     workspace: WorkspaceId,
     campaign: &campaign_repo::CampaignRow,
     now: DateTime<Utc>,
+    public_https: bool,
 ) -> std::result::Result<campaign_repo::ClearanceRunRow, DbError> {
     let id = campaign.id;
     let run = campaign_repo::latest_clearance_run(conn, workspace, id)
@@ -1500,6 +1574,15 @@ async fn verify_launch(
         return Err(DbError::Check {
             constraint: "clearance_run_cleared_has_no_blockers".to_owned(),
         });
+    }
+    // A tracking certificate can lose its active state after the last check.
+    if !public_https {
+        let policy = campaign_repo::require_policy(conn, workspace, id).await?;
+        if !one_click_https(conn, workspace, &policy, public_https).await? {
+            return Err(DbError::Conflict {
+                constraint: "clearance_inputs_changed".to_owned(),
+            });
+        }
     }
     Ok(run)
 }
@@ -1600,19 +1683,7 @@ pub fn evaluate_clearance(inputs: &ClearanceInputs, now: DateTime<Utc>) -> Clear
             format!("DKIM has not been checked for {} yet.", mailbox.email),
             "domain.dns.dkim",
         )));
-        checks.push(subject(tri_state(
-            mailbox.dmarc_present,
-            "dmarc_present",
-            "sending_identity",
-            false,
-            format!("A DMARC record exists for {}.", mailbox.email),
-            format!(
-                "No DMARC record for {}. Bulk receivers increasingly require one.",
-                mailbox.email
-            ),
-            format!("DMARC has not been checked for {} yet.", mailbox.email),
-            "domain.dns.dmarc",
-        )));
+        checks.push(subject(mailbox.dmarc.check(&mailbox.email)));
         checks.push(subject(tri_state(
             mailbox.reply_ingestion_working,
             "reply_ingestion_working",
@@ -1867,7 +1938,14 @@ pub fn evaluate_clearance(inputs: &ClearanceInputs, now: DateTime<Utc>) -> Clear
         )
         .with_fix("campaign.policy.insert_unsubscribe_header")
     });
-    checks.push(if inputs.policy.insert_unsubscribe_header {
+    checks.push(if inputs.policy.insert_unsubscribe_header && !inputs.one_click_https && !email_steps.is_empty() {
+        CheckResult::blocking(
+            "unsubscribe_header_required",
+            "content",
+            "One-click unsubscribe requires HTTPS. Set TP_PUBLIC_URL to an HTTPS address or select an active tracking domain.",
+        )
+        .with_fix("campaign.policy.tracking_domain_id")
+    } else if inputs.policy.insert_unsubscribe_header {
         CheckResult::pass(
             "unsubscribe_header_required",
             "content",
@@ -3173,6 +3251,7 @@ impl CampaignService {
         let workspace = tenant.workspace_id;
         let now = self.now();
         let presented = presented_hash.map(<[u8]>::to_vec);
+        let public_https = self.ctx.config().public_url.scheme() == "https";
 
         let row = tp_db::scoped_transaction(self.ctx.pool(), &tenant.scope, move |conn| {
             let presented = presented.clone();
@@ -3186,7 +3265,7 @@ impl CampaignService {
                         constraint: "campaign_completed_is_terminal".to_owned(),
                     });
                 }
-                let run = verify_launch(conn, workspace, &campaign, now).await?;
+                let run = verify_launch(conn, workspace, &campaign, now, public_https).await?;
                 if let Some(expected) = presented
                     && expected != run.clearance_hash
                 {
@@ -3333,6 +3412,7 @@ impl CampaignService {
     ) -> Result<campaign_repo::CampaignRow> {
         let workspace = tenant.workspace_id;
         let now = self.now();
+        let public_https = self.ctx.config().public_url.scheme() == "https";
         let row = tp_db::scoped_transaction(self.ctx.pool(), &tenant.scope, move |conn| {
             Box::pin(async move {
                 let campaign = campaign_repo::lock(conn, workspace, id).await?;
@@ -3344,7 +3424,7 @@ impl CampaignService {
                         constraint: "campaign_resume_requires_paused".to_owned(),
                     });
                 }
-                verify_launch(conn, workspace, &campaign, now).await?;
+                verify_launch(conn, workspace, &campaign, now, public_https).await?;
                 let row = campaign_repo::set_status(
                     conn,
                     workspace,
@@ -5182,6 +5262,31 @@ mod tests {
 
     // ── Capacity forecast ───────────────────────────────────────────────────
 
+    #[test]
+    fn a_monitoring_policy_is_present_with_a_nonblocking_warning() {
+        use tp_db::repo::domain::DnsVerdict;
+        let fixture = |status: &str, policy: Option<&str>| {
+            DmarcReadiness::from_dns(Some(&DnsVerdict {
+                status: status.to_owned(),
+                policy: policy.map(str::to_owned),
+            }))
+        };
+        let check = fixture("warn", Some("none")).check("test@example.org");
+        assert_eq!(check.code, "dmarc_present");
+        assert_eq!(check.severity, "warning");
+        assert!(check.message.contains("published with p=none"));
+        assert!(!check.blocks());
+        assert_eq!(
+            fixture("warn", Some("quarantine")),
+            DmarcReadiness::Advisory
+        );
+        assert_eq!(fixture("pass", Some("reject")), DmarcReadiness::Verified);
+        assert_eq!(fixture("fail", None), DmarcReadiness::Invalid);
+        assert_eq!(fixture("warn", Some("typo")), DmarcReadiness::Invalid);
+        assert_eq!(fixture("unknown", None), DmarcReadiness::Unchecked);
+        assert_eq!(DmarcReadiness::from_dns(None), DmarcReadiness::Unchecked);
+    }
+
     fn mailbox(daily_limit: i32, connected: bool) -> MailboxReadiness {
         MailboxReadiness {
             id: MailboxId::new(),
@@ -5191,7 +5296,7 @@ mod tests {
             connected,
             spf_passing: Some(true),
             dkim_verified: Some(true),
-            dmarc_present: Some(true),
+            dmarc: DmarcReadiness::Verified,
             reply_ingestion_working: Some(true),
             warmup_days: 14,
             daily_limit,

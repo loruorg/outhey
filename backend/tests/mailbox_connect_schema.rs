@@ -35,7 +35,7 @@ use tp_app::services::mailbox::{
     MailboxService, ProbeVerdict, apply_probe_verdict, bulk, discovery,
 };
 use tp_db::WorkspaceScope;
-use tp_db::repo::mailbox::MailboxStatus;
+use tp_db::repo::mailbox::{MailboxStatus, ProbeStage, reply_ingestion_ready};
 use tp_domain::ids::{MailboxId, WorkspaceId};
 
 async fn pending_mailbox(
@@ -98,6 +98,11 @@ async fn only_one_operator_can_pause_an_active_mailbox() -> Result<(), Box<dyn s
     tx.commit().await?;
     let active = service.get(&scope, workspace, mailbox).await?;
     assert!(active.status_reason.is_none());
+    assert!(active.connected_at.is_some());
+    assert_eq!(
+        reply_ingestion_ready(&mut *scope.acquire(ctx.pool()).await?, workspace, mailbox).await?,
+        None
+    );
     let (first, second) = tokio::join!(
         service.pause(&scope, workspace, mailbox, None, actor),
         service.pause(&scope, workspace, mailbox, None, actor),
@@ -139,6 +144,9 @@ async fn retesting_a_mailbox_records_the_failed_connection_once()
 -> Result<(), Box<dyn std::error::Error>> {
     let ctx = common::TestCtx::on(common::require_database_url())
         .with_system_clock()
+        .with_config(|config| {
+            config.egress.dns_resolvers = vec![std::net::SocketAddr::from(([127, 0, 0, 1], 53))];
+        })
         .build();
     let owner = common::register_owner(&ctx, "connection-test").await;
     let workspace = owner.workspace_id;
@@ -176,20 +184,30 @@ async fn retesting_a_mailbox_records_the_failed_connection_once()
     .fetch_all(&mut *scope.acquire(ctx.pool()).await?)
     .await?;
     assert_eq!(probes, vec![("connect".to_owned(), false)]);
-    let status = sqlx::query_as::<_, (String, Option<String>)>(
-        "select status::text, status_reason from mailbox where workspace_id = $1 and id = $2",
-    )
-    .bind(workspace)
-    .bind(mailbox)
-    .fetch_one(&mut *scope.acquire(ctx.pool()).await?)
-    .await?;
     assert_eq!(
-        status,
-        (
-            "connection_error".to_owned(),
-            Some("imap_unreachable".to_owned())
-        )
+        reply_ingestion_ready(&mut *scope.acquire(ctx.pool()).await?, workspace, mailbox).await?,
+        Some(false)
     );
+    let service = MailboxService::new(ctx.clone());
+    let failed = service.get(&scope, workspace, mailbox).await?;
+    assert_eq!(failed.status, MailboxStatus::ConnectionError);
+    assert_eq!(failed.status_reason.as_deref(), Some("imap_unreachable"));
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let changed = apply_probe_verdict(
+        &mut tx,
+        workspace,
+        &failed,
+        ProbeVerdict::CredentialRejected,
+        Some(ProbeStage::SmtpAuth),
+        None,
+        &serde_json::json!({}),
+        ctx.now(),
+    )
+    .await?;
+    assert_eq!(changed, None);
+    tx.commit().await?;
+    let rejected = service.get(&scope, workspace, mailbox).await?;
+    assert_eq!(rejected.status_reason.as_deref(), Some("smtp_auth_failed"));
     Ok(())
 }
 

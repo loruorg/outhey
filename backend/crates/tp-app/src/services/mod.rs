@@ -27,6 +27,7 @@ pub mod billing_prices;
 pub mod bootstrap;
 pub mod campaign;
 pub mod capacity;
+pub mod contact_tools;
 pub mod crm;
 pub mod crm_sync;
 pub mod domain;

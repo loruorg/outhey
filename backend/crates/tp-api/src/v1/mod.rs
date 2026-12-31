@@ -48,6 +48,7 @@ pub mod briefs;
 pub mod campaigns;
 pub mod capacity;
 pub mod config;
+pub mod contact_tools;
 pub mod crm;
 pub mod crm_sync;
 pub mod custom_fields;
@@ -137,6 +138,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(placement::routes())
         .merge(presence::routes())
         .merge(crm::routes())
+        .merge(contact_tools::routes())
         .merge(crm_sync::routes())
         .merge(automations::routes())
         .merge(signals::routes())

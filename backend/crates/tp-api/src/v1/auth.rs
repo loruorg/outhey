@@ -395,7 +395,7 @@ async fn session_view(
     } else {
         (
             WorkspaceService::new(ctx.clone())
-                .list_for_session(session, 100)
+                .list_for_session(session, 200)
                 .await?,
             session.active_workspace_id,
         )
@@ -472,9 +472,9 @@ async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, A
 
 #[utoipa::path(
     post,
-    path = "/auth/workspace/{workspace_id}",
+    path = "/auth/workspace/{target_workspace_id}",
     tag = "auth",
-    params(("workspace_id" = String, Path, description = "Workspace to open")),
+    params(("target_workspace_id" = String, Path, description = "Workspace to open")),
     responses(
         (status = 204, description = "Workspace selected"),
         (status = 404, description = "No active membership"),
@@ -482,10 +482,19 @@ async fn options(State(state): State<AppState>) -> Result<Json<SignInOptions>, A
 )]
 async fn select_workspace(
     State(state): State<AppState>,
-    scoped: crate::middleware::tenancy::ScopedGuarded,
+    auth: Guarded,
+    axum::extract::Path(target_workspace_id): axum::extract::Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let session = auth.session()?;
+    let target = target_workspace_id
+        .parse::<WorkspaceId>()
+        .map_err(|_| ApiError::new(ErrorCode::NotFound))?;
+    // The current tab can still send the previous workspace in its header.
+    let tenant = WorkspaceService::new(state.ctx.clone())
+        .resolve(&auth.principal, Some(target))
+        .await?;
     IdentityService::new(state.ctx)
-        .set_active_workspace(scoped.auth.session()?, scoped.tenant.workspace_id)
+        .set_active_workspace(session, tenant.workspace_id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

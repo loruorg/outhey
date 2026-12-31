@@ -983,11 +983,14 @@ impl WarmupService {
             .begin(self.ctx.pool())
             .await
             .map_err(map_db("warmup settings"))?;
+        // The settings upsert locks the current row. A partial change must be
+        // checked against the values that the same transaction will keep.
+        let current = repo::settings(&mut tx, workspace, mailbox)
+            .await
+            .map_err(map_db("warmup settings"))?;
+        validate_volume(patch, current.ramp_start, current.daily_limit)?;
         if let Some(pool) = patch.pool_id {
             require_pool(&mut tx, workspace, pool).await?;
-            let current = repo::settings(&mut tx, workspace, mailbox)
-                .await
-                .map_err(map_db("warmup settings"))?;
             if current.enabled && current.pool_id != Some(pool) {
                 return Err(DomainError::whole_request(
                     "pool_change",
@@ -995,7 +998,7 @@ impl WarmupService {
                 ));
             }
         }
-        let row = repo::patch_settings(&mut tx, workspace, mailbox, patch)
+        let row = repo::patch_settings(&mut tx, workspace, current, patch)
             .await
             .map_err(map_db("warmup settings"))?;
         commit(tx).await.map_err(map_db("warmup settings"))?;
@@ -1482,6 +1485,25 @@ impl WarmupService {
     }
 }
 
+fn validate_volume(patch: &repo::SettingPatch, start: i32, limit: i32) -> Result<(), DomainError> {
+    let first_day = patch.ramp_start.unwrap_or(start);
+    let daily = patch.daily_limit.unwrap_or(limit);
+    if first_day > daily {
+        return Err(DomainError::field(
+            if patch.ramp_start.is_some() {
+                "/ramp_start"
+            } else {
+                "/daily_limit"
+            },
+            "out_of_range",
+            format!(
+                "The first day is set to {first_day} emails. Reduce it to {daily} or raise the daily limit."
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Is this a Saturday or a Sunday?
 #[must_use]
 pub fn is_weekend(date: NaiveDate) -> bool {
@@ -1518,6 +1540,28 @@ fn map_db(resource: &'static str) -> impl Fn(tp_db::DbError) -> DomainError {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_checks_use_the_unchanged_half_of_a_partial_patch() {
+        let mut patch = repo::SettingPatch {
+            daily_limit: Some(1),
+            ..Default::default()
+        };
+        let error = validate_volume(&patch, 2, 10).expect_err("first day exceeds limit");
+        assert_eq!(
+            error.field_errors()[0].pointer.as_deref(),
+            Some("/daily_limit")
+        );
+        patch.ramp_start = Some(1);
+        assert!(validate_volume(&patch, 2, 10).is_ok());
+        patch.daily_limit = None;
+        patch.ramp_start = Some(11);
+        let error = validate_volume(&patch, 2, 10).expect_err("limit is unchanged");
+        assert_eq!(
+            error.field_errors()[0].pointer.as_deref(),
+            Some("/ramp_start")
+        );
+    }
 
     fn shape() -> curve::Shape {
         curve::Shape {

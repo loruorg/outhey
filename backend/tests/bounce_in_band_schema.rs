@@ -53,8 +53,7 @@ const IN_BAND_CORPUS: &[(u16, &str, Stage)] = &[
     (550, "5.1.2 host unknown", Stage::RcptTo),
     (550, "no such user here", Stage::RcptTo),
     (452, "4.2.2 mailbox is full", Stage::RcptTo),
-    // Not "try again later": that phrase is a rate-limit token the classifier
-    // tests before the greylist list, and it would make this entry a throttle.
+    (451, "4.7.1 Greylisted", Stage::RcptTo),
     (450, "greylisted, please retry in 15 minutes", Stage::RcptTo),
     (552, "5.3.4 message file too big", Stage::Data),
     (

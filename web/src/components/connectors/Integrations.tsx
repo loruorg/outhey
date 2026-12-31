@@ -1,4 +1,5 @@
 import CrmConnections from './CrmConnections'
+import { ContactConnections } from './ContactTools'
 import { destinations, provider, type Destination } from './destinations'
 import {
   ArrowUpRight,
@@ -380,6 +381,7 @@ export default function Integrations() {
               )
             })}
             <CrmConnections />
+            <ContactConnections />
             <a href="/app/social" className="connect-link">
               <Send size={21} />
               <span>

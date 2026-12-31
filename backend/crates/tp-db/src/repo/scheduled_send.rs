@@ -1077,7 +1077,8 @@ pub async fn find_campaign_lead(
     .map_err(DbError::from)
 }
 
-/// The leads whose next step is due, in enrolment order.
+/// Filter paused entrants and outstanding sends before the page limit. A full
+/// page of deferred sends must not hide other leads whose next step is due.
 pub async fn due_leads(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -1088,9 +1089,16 @@ pub async fn due_leads(
     sqlx::query_as::<_, CampaignLeadRow>(concat!(
         "select ",
         campaign_lead_columns!(),
-        " from campaign_lead \
+        " from campaign_lead cl \
           where workspace_id = $1 and campaign_id = $2 \
             and state in ('pending','in_sequence') \
+            and exists (select 1 from campaign c where c.workspace_id = $1 and c.id = $2 \
+                and c.deleted_at is null and c.stop_requested_at is null \
+                and (c.status = 'active' or (c.status = 'paused' \
+                  and c.pause_mode = 'new_leads_only' and cl.state = 'in_sequence'))) \
+            and not exists (select 1 from scheduled_send s where s.workspace_id = $1 \
+                and s.campaign_id = $2 and s.lead_id = cl.lead_id \
+                and s.status in ('planned','deferred','claimed','sending')) \
             and (next_send_at is null or next_send_at <= $3) \
           order by next_send_at nulls first, entered_at limit $4"
     ))

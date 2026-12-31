@@ -23,8 +23,8 @@ use std::collections::BTreeSet;
 
 use chrono::{DateTime, NaiveTime, Utc};
 use tp_app::services::campaign::{
-    AudienceSample, ClearanceInputs, MailboxReadiness, SampleLead, Schedule, SendWindow,
-    daily_capacity, evaluate_clearance, parse_tz,
+    AudienceSample, ClearanceInputs, DmarcReadiness, MailboxReadiness, SampleLead, Schedule,
+    SendWindow, daily_capacity, evaluate_clearance, parse_tz,
 };
 use tp_db::repo::campaign::{CampaignPolicyRow, CampaignRow, VariableCoverageRow};
 use tp_db::repo::sequence::{
@@ -230,7 +230,7 @@ fn healthy_mailbox_on(esp: &str) -> MailboxReadiness {
         connected: true,
         spf_passing: Some(true),
         dkim_verified: Some(true),
-        dmarc_present: Some(true),
+        dmarc: DmarcReadiness::Verified,
         reply_ingestion_working: Some(true),
         warmup_days: 21,
         daily_limit: 50,
@@ -299,6 +299,7 @@ fn ready() -> ClearanceInputs {
     ClearanceInputs {
         campaign: campaign(),
         policy: policy(),
+        one_click_https: true,
         version: version(),
         steps: vec![email_step(step, 1)],
         variants: vec![variant(
@@ -434,10 +435,28 @@ fn broken_reply_ingestion_blocks_because_stop_on_reply_cannot_fire() {
 }
 
 #[test]
+fn a_monitoring_policy_is_published_and_does_not_block_launch() {
+    let mut inputs = ready();
+    for mailbox in &mut inputs.mailboxes {
+        mailbox.dmarc = DmarcReadiness::Monitoring;
+    }
+    let outcome = evaluate_clearance(&inputs, now());
+    let finding = outcome
+        .checks
+        .iter()
+        .find(|check| check.code == "dmarc_present")
+        .expect("DMARC check");
+    assert_eq!(outcome.status, "cleared");
+    assert_eq!(finding.severity, "warning");
+    assert!(finding.message.contains("published with p=none"));
+    assert!(!finding.message.contains("No DMARC"));
+}
+
+#[test]
 fn a_missing_dmarc_record_warns_but_does_not_block() {
     let mut inputs = ready();
     for mailbox in &mut inputs.mailboxes {
-        mailbox.dmarc_present = Some(false);
+        mailbox.dmarc = DmarcReadiness::Invalid;
     }
     let outcome = evaluate_clearance(&inputs, now());
     assert_eq!(outcome.status, "cleared", "a warning must not block launch");
@@ -766,6 +785,30 @@ fn removing_every_unsubscribe_mechanism_blocks_the_launch() {
 }
 
 #[test]
+fn one_click_headers_require_https_but_body_links_alone_do_not() {
+    let mut inputs = ready();
+    inputs.one_click_https = false;
+    let outcome = evaluate_clearance(&inputs, now());
+    assert_eq!(outcome.status, "blocked");
+    assert!(outcome.checks.iter().any(|check| {
+        check.code == "unsubscribe_header_required"
+            && check.severity == "blocking"
+            && check.message.contains("TP_PUBLIC_URL")
+    }));
+    inputs.policy.insert_unsubscribe_header = false;
+    inputs.policy.insert_unsubscribe_link = true;
+    assert_eq!(evaluate_clearance(&inputs, now()).status, "cleared");
+    inputs.policy.insert_unsubscribe_header = true;
+    inputs.one_click_https = true;
+    assert_eq!(evaluate_clearance(&inputs, now()).status, "cleared");
+    inputs.one_click_https = false;
+    inputs.steps.clear();
+    assert!(
+        !codes_failing(&evaluate_clearance(&inputs, now())).contains("unsubscribe_header_required")
+    );
+}
+
+#[test]
 fn turning_off_only_the_header_warns() {
     let mut inputs = ready();
     inputs.policy.insert_unsubscribe_header = false;
@@ -955,7 +998,7 @@ fn blockers_are_listed_first_so_the_ui_can_expand_the_first_one() {
     let mut inputs = ready();
     inputs.audience_size = 0;
     for mailbox in &mut inputs.mailboxes {
-        mailbox.dmarc_present = Some(false);
+        mailbox.dmarc = DmarcReadiness::Invalid;
     }
     let outcome = evaluate_clearance(&inputs, now());
     let first = outcome.checks.first().expect("at least one finding");
@@ -1025,7 +1068,7 @@ fn an_unmeasured_authentication_signal_degrades_rather_than_failing() {
 fn an_unmeasured_dmarc_record_still_only_degrades() {
     let mut inputs = ready();
     for mailbox in &mut inputs.mailboxes {
-        mailbox.dmarc_present = None;
+        mailbox.dmarc = DmarcReadiness::Unchecked;
     }
     let outcome = evaluate_clearance(&inputs, now());
     assert!(outcome.tally.degraded > 0);

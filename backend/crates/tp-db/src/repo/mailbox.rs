@@ -785,6 +785,8 @@ pub async fn set_status(
 ) -> Result<Option<MailboxRow>, DbError> {
     sqlx::query_as::<_, MailboxRow>(concat!(
         "update mailbox set status = $3::mailbox_status, status_reason = $4, \
+                connected_at = case when $3::mailbox_status = 'active' and status <> 'paused' \
+                                    then coalesce(connected_at, $6) else connected_at end, \
                 status_detail = $5, status_changed_at = $6, updated_at = now() \
           where workspace_id = $1 and id = $2 and deleted_at is null \
          returning ",
@@ -1428,12 +1430,12 @@ pub async fn finish_probe(
     outcome: &ProbeOutcome,
     at: DateTime<Utc>,
 ) -> Result<(), DbError> {
-    sqlx::query(
+    let mailbox = sqlx::query_scalar::<_, uuid::Uuid>(
         "update mailbox_probe set outcome = $3, failing_stage = $4, probe_send = $5, \
                 external_receiver = $6, seed_mailbox_id = $7, \
                 authentication_results = $8, received_chain = $9, warnings = $10, \
                 finished_at = $11 \
-          where workspace_id = $1 and id = $2",
+          where workspace_id = $1 and id = $2 returning mailbox_id",
     )
     .bind(workspace.as_uuid())
     .bind(probe.as_uuid())
@@ -1446,9 +1448,40 @@ pub async fn finish_probe(
     .bind(&outcome.received_chain)
     .bind(&outcome.warnings)
     .bind(at)
-    .execute(conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    if let Some(id) = mailbox {
+        sqlx::query("select refresh_mailbox_auth_readiness($1,$2)")
+            .bind(workspace.as_uuid())
+            .bind(id)
+            .execute(conn)
+            .await?;
+    }
     Ok(())
+}
+
+/// A restored mailbox may have probe history without a materialized gate.
+/// Missing or incomplete evidence is never sufficient to start a campaign.
+pub async fn reply_ingestion_ready(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    mailbox: MailboxId,
+) -> Result<Option<bool>, DbError> {
+    let outcome = sqlx::query_scalar::<_, Option<String>>(
+        "select coalesce(
+            (select outcome from mailbox_readiness_state
+              where workspace_id = $1 and mailbox_id = $2 and gate_key = 'imap_smtp_authenticate'),
+            refresh_mailbox_auth_readiness($1,$2))",
+    )
+    .bind(workspace.as_uuid())
+    .bind(mailbox.as_uuid())
+    .fetch_one(conn)
+    .await?;
+    Ok(match outcome.as_deref() {
+        Some("pass") => Some(true),
+        Some("fail") => Some(false),
+        _ => None,
+    })
 }
 
 /// A mailbox's probes, newest first.

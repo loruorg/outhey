@@ -79,6 +79,8 @@ const WIRED: &[(&str, &str)] = &[
         "/api/v1/campaigns/0190f2a1-4c3e-7f0a-9b21-6d5c4e3f2a10/activate",
     ),
     ("POST", "/api/v1/leads/import"),
+    ("POST", "/api/v1/discover/reveal"),
+    ("POST", "/api/v1/contact_tools"),
     // The recovery half of the import contract: re-importing a batch's rejected
     // rows stages a whole child batch, so a retried request without a key
     // leaves two recovery batches for one recovery.
@@ -165,8 +167,9 @@ const WIRED: &[(&str, &str)] = &[
         "DELETE",
         "/api/v1/campaigns/0190f2a1-4c3e-7f0a-9b21-6d5c4e3f2a10/audience",
     ),
-    // A stage move is the only CRM write that appends to an audit trail, and
-    // nothing de-duplicates it: `CrmService::move_to_stage` does not compare
+    ("POST", "/api/v1/crm/activities"),
+    // A duplicate stage move appends a second entry to the audit trail.
+    // `CrmService::move_to_stage` does not compare
     // the deal's current stage with the requested one, so a keyless retry
     // writes a second `deal_stage_history` interval and fires
     // `deal_stage_changed` — and `deal_won` — a second time at whatever
@@ -194,6 +197,8 @@ const DOCUMENTED: &[(&str, &str)] = &[
     ("post", "/gdpr/subject_requests"),
     ("post", "/campaigns/{campaign_id}/activate"),
     ("post", "/leads/import"),
+    ("post", "/discover/reveal"),
+    ("post", "/contact_tools"),
     ("post", "/imports/{id}/reimport"),
     ("post", "/jobs/{id}/retry"),
     ("post", "/leads/imports/{id}/confirm"),
@@ -221,6 +226,7 @@ const DOCUMENTED: &[(&str, &str)] = &[
     ("post", "/placement/tests"),
     ("post", "/campaigns/{campaign_id}/audience"),
     ("delete", "/campaigns/{campaign_id}/audience"),
+    ("post", "/crm/activities"),
     ("post", "/crm/deals/{id}/move"),
     ("post", "/crm/deals/bulk"),
 ];

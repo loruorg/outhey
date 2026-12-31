@@ -225,7 +225,7 @@ async fn my_workspaces(
 ) -> Result<Json<MyWorkspaceListResponse>, ApiError> {
     let session = auth.session()?;
     let rows = WorkspaceService::new(state.ctx.clone())
-        .list_for_user(session.user_id, 200)
+        .list_for_session(session, 200)
         .await?;
     Ok(Json(MyWorkspaceListResponse {
         object: "list",

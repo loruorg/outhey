@@ -93,13 +93,7 @@ re-executes.",
     servers((url = "/api/v1", description = "This instance")),
     modifiers(&SecurityAddon),
     components(schemas(Problem, FieldProblem, ListEnvelope)),
-    // Every tag here is carried by at least one mounted operation, and every
-    // tag an operation carries is here. `tags_and_operations_agree` below
-    // enforces both directions against the real router. A tag with no
-    // operations is not a harmless placeholder — it advertises a surface this
-    // instance does not serve, which is exactly what PRODUCT.md's honesty rules
-    // forbid. Tags for surfaces that are still stubs (`ai`, `automations`,
-    // `warmup`) are added when their first route is mounted, not before.
+    // `tags_and_operations_agree` checks this index against the mounted operations.
     tags(
         (name = "system", description = "Instance information, health and diagnostics."),
         (name = "auth", description = "Sessions, single sign-on, password reset, MFA."),
@@ -111,7 +105,12 @@ re-executes.",
         (name = "domains", description = "Sending domains, DNS records, tracking domains, deliverability reports."),
         (name = "capacity", description = "How much this estate can send, and what it would take to send more. Reads real per-mailbox limits; a date it gives you is a ceiling, not a prediction."),
         (name = "campaigns", description = "Campaigns, sequences, steps, variants, conditions, schedules and subsequences."),
-        (name = "leads", description = "Leads and their imports."),
+        (name = "leads", description = "Lead records, imports, and forms."),
+        (name = "search", description = "Search the current workspace for leads, campaigns, and conversations."),
+        (name = "discover", description = "Find contacts through Apollo and request their email addresses."),
+        (name = "enrichment", description = "Request CRM data for existing leads and review recent lookups."),
+        (name = "integrations", description = "Sync CRM records, send contacts to Clay, and review company data before applying changes."),
+        (name = "social", description = "Connect ViceVox, select social accounts, and publish or schedule posts."),
         (name = "lead_lists", description = "Static lists of leads."),
         (name = "segments", description = "Saved filters over leads, and their preview counts."),
         (name = "custom_fields", description = "Lead custom-field definitions. Values live on the lead object."),
@@ -120,7 +119,7 @@ re-executes.",
         (name = "automations", description = "Reply rules, previews and run history."),
         (name = "inbox", description = "Threads, messages, triage, replies and delivery evidence."),
         (name = "agents", description = "Configured AI agents. Nothing runs without a provider you configured."),
-        (name = "crm", description = "Pipelines and deals. A pipeline for outbound conversations, not a CRM — hand off to your real CRM with this API and the deal_* webhooks."),
+        (name = "crm", description = "Manage pipelines, deals, and follow-up activities."),
         (name = "analytics", description = "The metric registry, reports and exports."),
         (name = "reports", description = "Saved and scheduled reports."),
         (name = "exports", description = "Asynchronous data exports and their download links."),

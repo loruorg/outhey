@@ -9,6 +9,7 @@ export interface BuiltSection {
 
 export const BUILT: readonly BuiltSection[] = [
   {id:'team',title:'Team and workspace',href:'/app/team',summary:'Edit your workspace, invite members, and set access levels.'},
+  {id:'agency',title:'Agency',href:'/app/agency',summary:'Group client workspaces and manage staff access.'},
   {id:'security',title:'Account security',href:'/app/settings/security',summary:'Manage two-factor authentication and signed-in devices.'},
   {id:'integrations',title:'Integrations',href:'/app/integrations',summary:'Manage API keys and webhook subscriptions.'},
   {id:'social',title:'Social posts',href:'/app/social',summary:'Connect ViceVox and schedule a post.'},

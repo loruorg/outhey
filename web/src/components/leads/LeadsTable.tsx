@@ -11,6 +11,7 @@ import SegmentBar from './SegmentBar'
 import VerificationLegend from './VerificationLegend'
 import ExplainPanel from './ExplainPanel'
 import EnrichmentPanel from './EnrichmentPanel'
+import { ContactTools } from '../connectors/ContactTools'
 
 /**
  * The leads grid.
@@ -706,6 +707,7 @@ export default function LeadsTable({ onImport }: Props) {
       {selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stock-rule bg-stock-sunk px-6 py-2">
           <span className="record text-body">{count(selected.size)} selected</span>
+          <ContactTools ids={selectedIds} disabled={busy} onSaved={() => void loadFirstPage(query)} />
 
           <span className="record flex items-center gap-2 text-body-quiet">
             <select

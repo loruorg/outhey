@@ -8,6 +8,7 @@
 //! `crate::mime::parse` extracts.
 
 pub mod keygen;
+pub mod published;
 pub mod sign;
 
 pub use keygen::{

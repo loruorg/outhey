@@ -834,3 +834,74 @@ async fn a_group_bound_key_opens_its_own_group_and_no_other() {
          arm of `find` is matching on something other than the credential: {body}"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn staff_switcher_and_request_access_follow_the_same_grant() {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let owner = Agency::register(ctx.clone()).await;
+    let staff = Agency::register(ctx).await;
+    let client = owner.new_workspace("Assigned").await;
+    let other = owner.new_workspace("Unassigned").await;
+    let group = owner.build_group(client).await;
+    let base = format!("/api/v1/workspace_groups/{group}");
+    let (status, _) = owner
+        .call(owner.session_request(
+            "POST",
+            &format!("{base}/workspaces"),
+            owner.admin_workspace,
+            &serde_json::json!({"workspace_id":other}).to_string(),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, grant) = owner
+        .call(
+            owner.session_request(
+                "POST",
+                &format!("{base}/members"),
+                owner.admin_workspace,
+                &serde_json::json!({
+                    "user_id":staff.user_id, "role":"editor", "workspace_ids":[client]
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let grant_id = grant["id"].as_str().expect("grant id");
+    for active in [true, false] {
+        if !active {
+            let (status, _) = owner
+                .call(owner.session_request(
+                    "DELETE",
+                    &format!("{base}/members/{grant_id}"),
+                    owner.admin_workspace,
+                    "",
+                ))
+                .await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+        }
+        let (status, list) = staff
+            .call(staff.session_request("GET", "/api/v1/workspaces", staff.admin_workspace, ""))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let rows = list["data"].as_array().expect("workspace list");
+        let role = rows
+            .iter()
+            .find(|row| row["id"] == client.to_string())
+            .and_then(|row| row["role"].as_str());
+        assert_eq!(role, active.then_some("editor"));
+        assert!(!rows.iter().any(|row| row["id"] == other.to_string()));
+        for workspace in [client, other] {
+            let (status, _) = staff
+                .call(staff.session_request("GET", "/api/v1/mailboxes", workspace, ""))
+                .await;
+            let expected = if active && workspace == client {
+                StatusCode::OK
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            assert_eq!(status, expected);
+        }
+    }
+}

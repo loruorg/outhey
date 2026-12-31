@@ -460,6 +460,7 @@ async fn every_read_the_sweep_issues_runs_against_the_real_schema() {
     sqlx::query(mailbox_allowance::SQL_MAILBOXES)
         .bind(workspace.as_uuid())
         .bind(1_i64)
+        .bind(Option::<uuid::Uuid>::None)
         .fetch_all(ctx.pool())
         .await
         .expect("the mailbox scan resolves");
@@ -469,4 +470,64 @@ async fn every_read_the_sweep_issues_runs_against_the_real_schema() {
     assert_eq!(mailbox_allowance::SQL_ALL.len(), 2);
     assert!(mailbox_allowance::SQL_ALL.contains(&mailbox_allowance::SQL_WORKSPACES));
     assert!(mailbox_allowance::SQL_ALL.contains(&mailbox_allowance::SQL_MAILBOXES));
+}
+
+#[test]
+fn a_full_mailbox_batch_only_pauses_when_another_mailbox_exists() {
+    use tp_db::repo::sweep::MailboxPosition;
+    let workspace = WorkspaceId::new();
+    let mut rows = vec![MailboxId::new(), MailboxId::new()];
+    assert!(MailboxPosition::trim(workspace, &mut rows, 2, |id| *id).is_none());
+    rows.push(MailboxId::new());
+    let partial = MailboxPosition::trim(workspace, &mut rows, 2, |id| *id).expect("unfinished");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(partial.after(workspace), rows.last().copied());
+    assert_eq!(partial.after(WorkspaceId::new()), None);
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
+async fn both_mailbox_sweeps_resume_inside_an_unfinished_workspace()
+-> Result<(), Box<dyn std::error::Error>> {
+    use tp_db::repo::{sweep, warmup};
+    use tp_domain::ids::WarmupPoolId;
+    const SWEEP: &str = "test_partial_mailbox_sweep";
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let owner = common::register_owner(&ctx, "mailpage").await;
+    let workspace = owner.workspace_id;
+    let first = active_mailbox(ctx.pool(), workspace).await;
+    let second = active_mailbox(ctx.pool(), workspace).await;
+    let mut tx = WorkspaceScope::system_for(workspace)
+        .begin(ctx.pool())
+        .await?;
+    let pool = WarmupPoolId::new();
+    warmup::insert_pool(&mut tx, pool, workspace, "Pairing", "workspace", true, None).await?;
+    for mailbox in [first, second] {
+        warmup::enable(&mut tx, workspace, mailbox, pool, ctx.now()).await?;
+    }
+    let mut page = warmup::enabled_mailboxes(&mut tx, workspace, None, 2).await?;
+    let position = sweep::MailboxPosition::trim(workspace, &mut page, 1, |row| row.1)
+        .expect("one more mailbox");
+    position.save(&mut tx, SWEEP, None).await?;
+    let after = sweep::MailboxPosition::load(&mut tx, SWEEP)
+        .await?
+        .and_then(|saved| saved.after(workspace));
+    assert_eq!(after, Some(first.min(second)));
+    let remaining = warmup::enabled_mailboxes(&mut tx, workspace, after, 2).await?;
+    assert_eq!(remaining, [(workspace, first.max(second), pool)]);
+    let allowance = sqlx::query_scalar::<_, MailboxId>(mailbox_allowance::SQL_MAILBOXES)
+        .bind(workspace)
+        .bind(2_i64)
+        .bind(after)
+        .fetch_all(&mut *tx)
+        .await?;
+    assert_eq!(allowance, [first.max(second)]);
+    sweep::advance(&mut tx, SWEEP, Some(workspace)).await?;
+    assert!(
+        sweep::MailboxPosition::load(&mut tx, SWEEP)
+            .await?
+            .is_none()
+    );
+    tx.rollback().await?;
+    Ok(())
 }

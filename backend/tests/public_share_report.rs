@@ -42,7 +42,7 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use axum::body::Body;
 use http::{Request, StatusCode, header};
@@ -209,16 +209,21 @@ async fn the_minting_routes_are_mounted_and_demand_a_credential() {
 /// this one — has ever appeared there. Asserting its absence keeps that fact
 /// deliberate rather than letting a future reader take it as evidence the route
 /// is missing, which is what `docs/spec/research-parity.md` once concluded.
-#[test]
-fn the_document_describes_the_minting_routes_and_no_public_path() {
-    let path = backend_root()
-        .parent()
-        .map(Path::to_path_buf)
-        .expect("the repo root")
-        .join("docs/api/openapi.json");
-    let document: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("the document is readable"))
-            .expect("valid json");
+#[tokio::test]
+async fn the_document_describes_the_minting_routes_and_no_public_path() {
+    let response = tp_api::router(tp_api::test_support::ctx(), None)
+        .oneshot(
+            Request::get("/api/v1/openapi.json")
+                .body(Body::empty())
+                .expect("valid request"),
+        )
+        .await
+        .expect("the router is infallible");
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 16 * 1024 * 1024)
+        .await
+        .expect("the API document is readable");
+    let document: serde_json::Value = serde_json::from_slice(&bytes).expect("valid OpenAPI JSON");
     let paths = document["paths"].as_object().expect("paths");
 
     for (path, method) in [
@@ -229,7 +234,7 @@ fn the_document_describes_the_minting_routes_and_no_public_path() {
         let operation = &paths[path][method];
         assert!(
             operation.is_object(),
-            "`{method} {path}` is mounted and undocumented; run `cargo xtask openapi --write`"
+            "`{method} {path}` needs an OpenAPI operation"
         );
     }
 

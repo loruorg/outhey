@@ -925,9 +925,7 @@ async fn claim_gate(
         .await?;
         return Ok(Some(ClaimDecision::Gone));
     };
-    let allowed = campaign.status == "active"
-        || (campaign.status == "paused"
-            && campaign.pause_mode.as_deref() == Some("new_leads_only"));
+    let allowed = campaign.continues_sequences();
     let ended = campaign.is_stopping()
         || campaign.status == "completed"
         || campaign.ends_at.is_some_and(|end| now >= end);

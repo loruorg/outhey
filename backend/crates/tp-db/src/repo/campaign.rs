@@ -238,6 +238,13 @@ impl CampaignRow {
         CampaignStatus::parse(&self.status)
     }
 
+    /// A pause on new entrants leaves the current sequences running.
+    #[must_use]
+    pub fn continues_sequences(&self) -> bool {
+        self.status == "active"
+            || (self.status == "paused" && self.pause_mode.as_deref() == Some("new_leads_only"))
+    }
+
     /// The parsed activity state.
     #[must_use]
     pub fn activity_state(&self) -> Option<ActivityState> {
@@ -747,7 +754,7 @@ pub async fn soft_delete(
     Ok(())
 }
 
-/// One workspace's active campaigns, for the scheduler sweep.
+/// Campaigns that can plan a send, including follow-ups during a partial pause.
 ///
 /// # Why this takes a workspace
 ///
@@ -770,7 +777,10 @@ pub async fn active_ids(
 ) -> Result<Vec<(WorkspaceId, CampaignId)>, DbError> {
     sqlx::query_as::<_, (WorkspaceId, CampaignId)>(
         "select workspace_id, id from campaign \
-          where workspace_id = $1 and status = 'active' and deleted_at is null \
+          where workspace_id = $1 and deleted_at is null and stop_requested_at is null \
+            and (status = 'active' or (status = 'paused' and pause_mode = 'new_leads_only' \
+                 and exists (select 1 from campaign_lead cl where cl.workspace_id = $1 \
+                     and cl.campaign_id = campaign.id and cl.state = 'in_sequence'))) \
           order by id limit $2",
     )
     .bind(workspace.as_uuid())

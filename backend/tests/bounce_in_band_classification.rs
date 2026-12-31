@@ -274,12 +274,6 @@ fn a_greylist_is_soft_and_names_the_rule_that_actually_decided_it() {
     // `classified_by` is the column an operator reads when arguing about a
     // classification. Answering "why soft" with a rule that did not decide it
     // is the failure this column exists to prevent.
-    //
-    // Note the wording: "try again later" is a `RATE_LIMIT_PATTERNS` token and
-    // the classifier tests it *before* the greylist list, so a greylist notice
-    // phrased that way is a throttle and not a bounce at all. That ordering is
-    // `tp_domain`'s to decide; this test asserts what the send path records for
-    // a verdict that does reach the greylist arm.
     let text = "greylisted, please retry in 15 minutes";
     let outcome = refusal_outcome(
         Stage::RcptTo,

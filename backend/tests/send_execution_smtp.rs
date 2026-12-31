@@ -47,6 +47,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use tp_app::jobs::send_email::send::in_band_refusals;
 use tp_domain::smtp::classify::Stage;
 use tp_mail::dkim::{SignerOptions, SigningKey, keygen, sign_with_all};
 use tp_mail::egress::{EgressGuard, EgressPolicy, StaticResolver};
@@ -408,6 +409,39 @@ async fn a_refusal_after_the_dot_carries_a_code_and_is_therefore_definite() {
         "the server's own words are the evidence:\n{}",
         transcript.render()
     );
+}
+
+#[tokio::test]
+async fn a_greylisted_recipient_gets_a_first_retry_in_fifteen_minutes() {
+    let server = FakeServer::start(Script {
+        rcpt_default: "451 4.7.1 Greylisted".into(),
+        ..Script::default()
+    })
+    .await;
+    let transport = transport_for(server.addr);
+    let mut connection = transport
+        .connect(&endpoint(server.addr), &password("amy@acme.com", "pw"))
+        .await
+        .expect("connect");
+    let lead = "dana@example.com";
+    let outcome = connection
+        .send(&envelope(lead), b"Subject: Test\r\n\r\nTest\r\n")
+        .await
+        .expect("receive the refusal");
+    assert_eq!(outcome.stage, Stage::RcptTo);
+    assert_eq!(outcome.code, Some(451));
+    assert!(server.body().is_empty());
+    let refusals = in_band_refusals(&outcome, lead);
+    assert_eq!(refusals.len(), 1);
+    let refusal = &refusals[0];
+    assert_eq!(refusal.schema.class, "soft");
+    assert_eq!(refusal.schema.classified_by, "greylist_pattern");
+    assert!(!refusal.schema.suppresses_recipient);
+    assert_eq!(refusal.retry_delay_secs(1), Some(900));
+    assert_eq!(refusal.retry_delay_secs(2), Some(3600));
+    assert_eq!(refusal.retry_delay_secs(6), None);
+    let copied = in_band_refusals(&outcome, "other@example.com");
+    assert_eq!(copied[0].retry_delay_secs(1), None);
 }
 
 #[tokio::test]

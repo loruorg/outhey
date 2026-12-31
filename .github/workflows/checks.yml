@@ -68,12 +68,17 @@ jobs:
         if: ${{ !cancelled() && !github.event.repository.private }}
         with:
           node-version: '26'
-      - name: Check the API and PostgreSQL
+      - name: Check the API with a new database
         if: ${{ !cancelled() && !github.event.repository.private }}
         run: |
           cargo build --locked --bin outhey
           ../scripts/smoke.sh
-          ../scripts/test-database.sh
+      - name: Deliver one campaign message to the local SMTP server
+        if: ${{ !cancelled() && !github.event.repository.private }}
+        run: ../scripts/test-sending.sh
+      - name: Run database tests
+        if: ${{ !cancelled() && !github.event.repository.private }}
+        run: ../scripts/test-database.sh
       - name: Build the self-hosted server
         if: ${{ !cancelled() }}
         run: cargo build --locked --no-default-features --bin outhey

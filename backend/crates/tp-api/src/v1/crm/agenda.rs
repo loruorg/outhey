@@ -163,7 +163,10 @@ fn person(actor: Actor) -> Option<Uuid> {
     }
 }
 
-#[utoipa::path(post,path="/crm/activities",tag="crm",request_body=NewActivity,responses((status=201,description="Created"),(status=422,description="Invalid details")))]
+#[utoipa::path(post,path="/crm/activities",tag="crm",request_body=NewActivity,
+    params(("Idempotency-Key" = String, Header, description="Reuse this key when you retry the same activity.")),
+    responses((status=201,description="Created"),
+              (status=422,description="Check the Idempotency-Key header and activity details.")))]
 async fn create_activity(
     State(state): State<AppState>,
     scoped: ScopedGuarded,

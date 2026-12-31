@@ -213,6 +213,22 @@ test('strict JSON and flag validation blocks errors before a request', async (t)
   assert.deepEqual(seen[0].body, { daily_limit: 25, weekdays_only: false })
 })
 
+test('the DKIM command sets or removes selectors without starting a check', async (t) => {
+  const { run, seen } = await fixture(t, ({ body }) => ({
+    body: { provider_dkim_selectors: body.selectors },
+  }))
+  for (const selectors of [['studio', 'other'], []]) {
+    const result = await run(['domains', 'dkim', '--id', id, '--input', '-'], {
+      input: JSON.stringify({ selectors }),
+    })
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(seen.at(-1).path, '/api/v1/domains/' + id + '/dkim')
+    assert.equal(seen.at(-1).method, 'PATCH')
+    assert.deepEqual(seen.at(-1).body, { selectors })
+  }
+  assert.equal(seen.length, 2)
+})
+
 test('publish keeps retry keys out of the body and waits only for pending actions', async (t) => {
   const { run, seen } = await fixture(t, ({ method }) =>
     method === 'POST'

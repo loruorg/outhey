@@ -52,7 +52,7 @@
 //! idempotent) and skipping is a missed deletion or a missed auto-pause.
 
 use sqlx::PgConnection;
-use tp_domain::ids::WorkspaceId;
+use tp_domain::ids::{MailboxId, WorkspaceId};
 use uuid::Uuid;
 
 use crate::error::DbError;
@@ -351,6 +351,75 @@ pub async fn cursor(
     Ok(row.and_then(|(id,)| id).map(WorkspaceId::from_uuid))
 }
 
+/// The last mailbox in an unfinished workspace. Removing the workspace must
+/// never cause its successor to start partway through its own mailbox list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::FromRow)]
+pub struct MailboxPosition {
+    partial_workspace_id: WorkspaceId,
+    after_mailbox_id: MailboxId,
+}
+
+impl MailboxPosition {
+    pub async fn load(conn: &mut PgConnection, sweep: SweepName) -> Result<Option<Self>, DbError> {
+        // outhey:cross-tenant-ok workspace_sweep_cursor is scheduler metadata keyed by sweep.
+        Ok(sqlx::query_as(
+            "select partial_workspace_id, after_mailbox_id from workspace_sweep_cursor
+             where sweep = $1 and partial_workspace_id is not null",
+        )
+        .bind(sweep)
+        .fetch_optional(conn)
+        .await?)
+    }
+
+    #[must_use]
+    pub fn after(self, workspace: WorkspaceId) -> Option<MailboxId> {
+        (workspace == self.partial_workspace_id).then_some(self.after_mailbox_id)
+    }
+
+    /// Each query reads one more ID than it can process. An exact fit must
+    /// advance the workspace cursor instead of scheduling an empty pass.
+    pub fn trim<T>(
+        workspace: WorkspaceId,
+        rows: &mut Vec<T>,
+        budget: usize,
+        id: impl FnOnce(&T) -> MailboxId,
+    ) -> Option<Self> {
+        if rows.len() <= budget {
+            return None;
+        }
+        rows.truncate(budget);
+        Some(Self {
+            partial_workspace_id: workspace,
+            after_mailbox_id: id(rows.last()?),
+        })
+    }
+
+    pub async fn save(
+        self,
+        conn: &mut PgConnection,
+        sweep: SweepName,
+        completed: Option<WorkspaceId>,
+    ) -> Result<(), DbError> {
+        // outhey:cross-tenant-ok workspace_sweep_cursor is scheduler metadata keyed by sweep.
+        sqlx::query(
+            "insert into workspace_sweep_cursor
+                 (sweep, after_workspace_id, partial_workspace_id, after_mailbox_id)
+             values ($1, $2, $3, $4)
+             on conflict (sweep) do update set
+                 after_workspace_id = coalesce($2, case when workspace_sweep_cursor.after_workspace_id < $3
+                     then workspace_sweep_cursor.after_workspace_id end),
+                 partial_workspace_id = $3, after_mailbox_id = $4, updated_at = now()",
+        )
+        .bind(sweep)
+        .bind(completed)
+        .bind(self.partial_workspace_id)
+        .bind(self.after_mailbox_id)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+}
+
 /// Move a sweep's cursor. `None` completes a rotation and starts the next one.
 ///
 /// Prefer [`WorkspacePage::commit`]; this is public for the one sweep that
@@ -377,6 +446,7 @@ pub async fn advance(
                  case when $3 then now() else null end, now()) \
          on conflict (sweep) do update \
              set after_workspace_id = excluded.after_workspace_id, \
+                 partial_workspace_id = null, after_mailbox_id = null, \
                  rotations = workspace_sweep_cursor.rotations \
                              + case when $3 then 1 else 0 end, \
                  last_wrapped_at = case when $3 then now() \

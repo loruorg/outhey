@@ -201,7 +201,10 @@ async fn claim(
     .execute(&mut *tx)
     .await
     .map_err(db)?;
-    tx.commit().await.map_err(db)?;
+    tx.commit()
+        .await
+        .map_err(tp_db::DbError::from)
+        .map_err(db)?;
     Ok(result.rows_affected() == 1)
 }
 
@@ -254,6 +257,7 @@ pub(super) async fn deliver(ctx: &AppCtx, d: &Delivery) -> Result<Outcome, JobEr
     let endpoint = smtp_endpoint(&sender).map_err(|_| gated("bad_smtp_settings"))?;
     let transport = executor
         .transport()
+        .await
         .map_err(|_| gated("smtp_unavailable"))?;
     let mut smtp = transport
         .connect(&endpoint, &credentials)
@@ -296,7 +300,10 @@ async fn record(
     .await
     .map_err(db)?;
     if status != "sent" {
-        tx.commit().await.map_err(db)?;
+        tx.commit()
+            .await
+            .map_err(tp_db::DbError::from)
+            .map_err(db)?;
         return Err(gated(if status == "failed" {
             "smtp_refused"
         } else {
@@ -326,7 +333,10 @@ async fn record(
         .deduped_on(format!("placement:{}", d.id))
         .with_payload(serde_json::json!(payload));
     enqueue(&mut *tx, &job).await.map_err(db)?;
-    tx.commit().await.map_err(db)?;
+    tx.commit()
+        .await
+        .map_err(tp_db::DbError::from)
+        .map_err(db)?;
     refresh(ctx, d, at).await?;
     Ok(Outcome::Done)
 }

@@ -80,6 +80,13 @@ fn write_bounce_body() -> &'static str {
     &rest[..end]
 }
 
+fn record_in_band_body() -> &'static str {
+    SEND.split_once("async fn record_in_band(")
+        .and_then(|(_, body)| body.split_once("\n    /// "))
+        .expect("record_in_band precedes another documented method")
+        .0
+}
+
 /// The `create table message_event ( … )` block of `0122`.
 ///
 /// Sliced rather than grepped for: `campaign_id` and `workspace_id` are columns
@@ -218,14 +225,7 @@ fn a_second_run_does_not_write_a_second_event() {
 /// hands the recipient a second copy.
 #[test]
 fn the_consequences_are_still_gated_on_the_row_being_new() {
-    let start = SEND
-        .find("async fn record_in_band(")
-        .expect("record_in_band still exists");
-    let rest = &SEND[start..];
-    let end = rest
-        .find("\n    /// ")
-        .expect("another documented item follows record_in_band");
-    let body = &rest[..end];
+    let body = record_in_band_body();
     let guard = body
         .find("if !recorded.first_time {")
         .expect("the early continue on a repeat is still there");
@@ -275,16 +275,20 @@ fn the_event_names_its_bounce_and_leaves_the_class_where_it_lives() {
 /// other.
 #[test]
 fn the_bounce_event_carries_the_attempt_event_attribution() {
+    let body = record_in_band_body();
     assert!(
-        SEND.contains("let mut who = *attribution;"),
+        body.contains("let mut who = *attribution;"),
         "the bounced event is no longer built from the same SentAttribution the attempt event was \
          stamped with"
     );
     assert!(
-        SEND.contains("who.lead_id = refusal.is_lead.then_some(assembled.lead_id);"),
-        "the bounced event's lead is no longer restricted to a refusal of this send's own lead. A \
-         `Cc` the campaign policy added is somebody else, and its bounce must not be attributed \
-         to the lead — the `bounce` row itself is written that way"
+        body.contains("lead_id: refusal.attributed_lead(assembled.row.lead_id),"),
+        "the bounce must exclude the lead ID for a different recipient"
+    );
+    assert!(
+        body.contains("who.lead_id = new.lead_id;")
+            && body.contains(".write_bounce(tenant, &new, &who, claim.send_id, occurred_at)"),
+        "the event must use the same optional lead ID as the bounce row"
     );
 }
 

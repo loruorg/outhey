@@ -97,16 +97,15 @@ pub async fn role_of(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
     user_id: UserId,
-) -> Result<Option<(Role, MemberStatus)>, DbError> {
-    let found: Option<(Role, MemberStatus)> = sqlx::query_as(
-        "select role, status from member \
-          where workspace_id = $1 and user_id = $2 and removed_at is null",
+) -> Result<Option<Role>, DbError> {
+    sqlx::query_scalar(
+        "select role from tp_workspace_access() where workspace_id = $1 and tp_current_user() = $2",
     )
     .bind(workspace.as_uuid())
     .bind(user_id.as_uuid())
     .fetch_optional(conn)
-    .await?;
-    Ok(found)
+    .await
+    .map_err(DbError::from)
 }
 
 /// One membership, by member id, inside a workspace.

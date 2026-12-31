@@ -1040,7 +1040,11 @@ impl MailboxOAuthService {
         ).bind(workspace.as_uuid()).bind(mailbox.as_uuid()).bind(now+EXPIRY_SKEW)
         .fetch_optional(&mut *tx).await.map_err(|_|storage_error())?;
         if lock.is_none() {
-            return tx.commit().await.map_err(|_| storage_error());
+            return tx
+                .commit()
+                .await
+                .map_err(tp_db::DbError::from)
+                .map_err(|_| storage_error());
         }
         let current = mailbox_repo::find(&mut tx, workspace, mailbox)
             .await
@@ -1086,7 +1090,10 @@ impl MailboxOAuthService {
         self.store_grant(&mut tx, workspace, mailbox, None, &tokens, now)
             .await
             .map_err(|_| storage_error())?;
-        tx.commit().await.map_err(|_| storage_error())
+        tx.commit()
+            .await
+            .map_err(tp_db::DbError::from)
+            .map_err(|_| storage_error())
     }
 
     /// The OAuth client for this instance's registered application.

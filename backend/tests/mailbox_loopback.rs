@@ -23,6 +23,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use tp_app::config::TrustedProxy;
 use tp_app::services::identity::Registered;
+use tp_db::WorkspaceScope;
+use tp_db::repo::mailbox::{readiness, reply_ingestion_ready};
+use tp_domain::ids::{MailboxId, WorkspaceId};
 use uuid::Uuid;
 
 fn tls(dir: &Path) -> Arc<ServerConfig> {
@@ -273,6 +276,33 @@ fn check_probe(probe: &Value) {
     }
 }
 
+async fn verify_authentication_gate(ctx: &tp_app::AppCtx, workspace: WorkspaceId, id: &str) {
+    let mailbox = MailboxId::parse(id).expect("mailbox id");
+    let mut tx = WorkspaceScope::system_for(workspace)
+        .begin(ctx.pool())
+        .await
+        .expect("scoped transaction");
+    let gate = readiness(&mut tx, workspace, mailbox)
+        .await
+        .expect("mailbox readiness")
+        .into_iter()
+        .find(|row| row.gate_key == "imap_smtp_authenticate")
+        .expect("the probe records readiness before a campaign asks for it");
+    assert_eq!(gate.outcome, "pass");
+    assert!(!gate.blocking);
+    assert_eq!(gate.evidence_count, Some(6));
+    assert!(gate.evidence["probe_id"].is_string());
+    sqlx::query("delete from mailbox_readiness_state where workspace_id=$1 and mailbox_id=$2 and gate_key='imap_smtp_authenticate'")
+        .bind(workspace).bind(mailbox).execute(&mut *tx).await.expect("simulate a missing gate");
+    assert_eq!(
+        reply_ingestion_ready(&mut tx, workspace, mailbox)
+            .await
+            .expect("restore from probe"),
+        Some(true)
+    );
+    tx.rollback().await.expect("restore initial gate");
+}
+
 #[tokio::test]
 #[ignore = "requires OUTHEY_TEST_DATABASE_URL and OpenSSL"]
 async fn a_private_tls_mailbox_becomes_active_and_can_warm_and_join_a_draft() {
@@ -294,7 +324,7 @@ async fn a_private_tls_mailbox_becomes_active_and_can_warm_and_join_a_draft() {
         .build();
     let owner = common::register_owner(&ctx, "localmail").await;
     let api = Api {
-        app: tp_api::router(ctx, None),
+        app: tp_api::router(ctx.clone(), None),
         owner,
     };
     let connected = api.request("mailboxes/imap", Some(json!({
@@ -306,6 +336,7 @@ async fn a_private_tls_mailbox_becomes_active_and_can_warm_and_join_a_draft() {
     check_probe(&connected["connection_test"]);
     assert_eq!(connected["mailbox"]["status"], "active");
     let id = connected["mailbox"]["id"].as_str().expect("mailbox id");
+    verify_authentication_gate(&ctx, api.owner.workspace_id, id).await;
     let path = format!("mailboxes/{id}");
 
     let retest = api

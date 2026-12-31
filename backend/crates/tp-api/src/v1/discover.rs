@@ -323,7 +323,8 @@ impl MatchResponse {
 
 #[utoipa::path(post, path="/discover/reveal", tag="discover", request_body=RevealRequest,
     params(("Idempotency-Key" = String, Header, description="Reuse this key for the same reveal.")),
-    responses((status=200, body=DiscoveryReveal)))]
+    responses((status=200, body=DiscoveryReveal),
+              (status=422, description="Check the Idempotency-Key header and contact details.")))]
 async fn reveal(
     State(ctx): State<AppCtx>,
     scoped: ScopedGuarded,

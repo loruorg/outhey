@@ -592,18 +592,16 @@ impl SettingPatch {
     }
 }
 
-/// Apply a settings patch.
+/// Apply a patch to the row locked by [`settings`] in this transaction.
 pub async fn patch_settings(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    mailbox: MailboxId,
+    current: SettingRow,
     patch: &SettingPatch,
 ) -> Result<SettingRow, DbError> {
     if patch.is_empty() {
-        return settings(conn, workspace, mailbox).await;
+        return Ok(current);
     }
-    // Ensure the row exists before patching it.
-    settings(&mut *conn, workspace, mailbox).await?;
     sqlx::query_as::<_, SettingRow>(concat!(
         "update warmup_setting set \
             pool_id = coalesce($3, pool_id), \
@@ -626,7 +624,7 @@ pub async fn patch_settings(
         setting_columns!()
     ))
     .bind(workspace.as_uuid())
-    .bind(mailbox.as_uuid())
+    .bind(current.mailbox_id.as_uuid())
     .bind(patch.pool_id.map(|id| id.as_uuid()))
     .bind(patch.ramp_start)
     .bind(patch.increase_by_day)
@@ -731,6 +729,7 @@ pub async fn disable(
 pub async fn enabled_mailboxes(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
+    after: Option<MailboxId>,
     limit: i64,
 ) -> Result<Vec<(WorkspaceId, MailboxId, WarmupPoolId)>, DbError> {
     sqlx::query_as::<_, (WorkspaceId, MailboxId, WarmupPoolId)>(
@@ -738,11 +737,13 @@ pub async fn enabled_mailboxes(
            from warmup_setting s \
            join mailbox m on m.id = s.mailbox_id and m.workspace_id = s.workspace_id \
           where s.workspace_id = $1 and s.enabled and s.pool_id is not null \
-            and m.deleted_at is null and m.status = 'active' \
+            and m.deleted_at is null and m.retired_at is null and m.status = 'active' \
+            and ($3::uuid is null or s.mailbox_id > $3) \
           order by s.mailbox_id limit $2",
     )
     .bind(workspace.as_uuid())
     .bind(limit)
+    .bind(after)
     .fetch_all(conn)
     .await
     .map_err(DbError::from)

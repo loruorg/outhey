@@ -18,6 +18,8 @@ cargo build --workspace
 
 For database tests, run `./scripts/test-database.sh` from the project root. It starts a temporary PostgreSQL container and removes it after the tests. To check setup, workspace access and public form submission, build the server with `cargo build --locked` in `backend`, then run `./scripts/smoke.sh` from the root. Both checks require Docker and OpenSSL. The second also requires Node.js 22 or later.
 
+Run `./scripts/test-sending.sh` with the same build to test campaign delivery. It starts local DNS, IMAP and SMTP servers, imports one contact and verifies that the SMTP server accepted the message. All mail stays on the test host.
+
 The web app uses Astro and React. Use Node.js 26 and pnpm 12.6.0. From the repository root, run
 
 ```sh

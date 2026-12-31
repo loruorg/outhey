@@ -9,6 +9,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rsa = { workspace = true }
+ed25519-dalek = { workspace = true }
 tp-domain = { workspace = true }
 
 tokio       = { workspace = true }

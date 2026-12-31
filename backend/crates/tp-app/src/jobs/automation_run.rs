@@ -258,7 +258,7 @@ impl JobHandler for Handler {
         repo::finish(&mut tx, workspace, id, &json!(results))
             .await
             .map_err(database)?;
-        tx.commit().await.map_err(database)?;
+        tx.commit().await.map_err(DbError::from).map_err(database)?;
         ctx.bus().publish(EventNotice::new(
             workspace.as_uuid(),
             "automation.ran",

@@ -23,7 +23,7 @@
 //! `reason_detail` or `error_detail`, and each hit is traced backwards to its
 //! writer.
 //!
-//! **That walk finds nineteen fields.** This file used to carry a
+//! This file used to carry a
 //! hand-maintained table of thirteen, introduced with the words "thirteen
 //! surfaces, not the nine any previous pass counted" — better than nine, and
 //! still an undercount **by the file's own stated method**, which is precisely
@@ -267,7 +267,7 @@ enum Fed {
 /// column back to its writer. What [`the_sink_roster_is_exactly_what_the_grep_that_built_it_finds`]
 /// guarantees is narrower and is the thing that actually failed: **no field can
 /// be here without a verdict, and none can be added without one.**
-const ROSTER: [(&str, &str, &str, Fed); 19] = [
+const ROSTER: [(&str, &str, &str, Fed); 20] = [
     // `ModelError::Failed` only.
     ("ai.rs", "PreviewUnitView", "error", Fed::No),
     // `import_row.reason_detail`: `csv::Error` from the parser, plus authored
@@ -326,6 +326,8 @@ const ROSTER: [(&str, &str, &str, Fed); 19] = [
     ("providers.rs", "TestProviderResponse", "error", Fed::No),
     // `job.last_error` again, through the queue view.
     ("queue.rs", "QueueItem", "last_error", Fed::DbError),
+    // The ViceVox action response supplies `PostFailure.code` over HTTP.
+    ("remote.rs", "SocialPost", "error", Fed::No),
     // `tracking_domain.cert_last_error` — which has **no writer anywhere**.
     (
         "tracking_domains.rs",
@@ -359,6 +361,8 @@ fn type_declared_here(code: &str) -> Option<&str> {
         "pub enum ",
         "pub(crate) struct ",
         "pub(crate) enum ",
+        "pub(super) struct ",
+        "pub(super) enum ",
         "struct ",
         "enum ",
     ]
@@ -414,8 +418,8 @@ fn walk_sink_fields() -> Vec<(String, String, String)> {
 /// # Why this test and not the table
 ///
 /// The table this replaced said "thirteen surfaces, not the nine any previous
-/// pass counted" and named the grep it came from. **That grep returns
-/// nineteen.** Six `pub` fields were missing from the table and a seventh was
+/// pass counted" and named the grep it came from. Six `pub` fields were
+/// missing from the table and a seventh was
 /// excluded without saying so — and every one of them was found later by
 /// somebody re-running the grep by hand, which is the method the map exists to
 /// replace.
@@ -430,7 +434,7 @@ fn walk_sink_fields() -> Vec<(String, String, String)> {
 /// error-bearing response field cannot reach the wire without somebody writing
 /// down what feeds it. It proves **nothing** about the verdicts: `Fed::No` is a
 /// human's trace, and stays one. The verdicts are load-bearing where they say
-/// `Fed::DbError`, and those five are what
+/// `Fed::DbError`, and those four are what
 /// [`the_db_error_displays_that_reach_a_tenant_carry_no_server_text`] is about.
 #[test]
 fn the_sink_roster_is_exactly_what_the_grep_that_built_it_finds() {

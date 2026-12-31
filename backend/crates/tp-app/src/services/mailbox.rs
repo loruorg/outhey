@@ -1475,6 +1475,16 @@ impl MailboxService {
         .await
         .map_err(map_db("mailbox"))?;
 
+        // The database resolves the host for every provider, including imports.
+        // An explicit ID must match the live sending domain it found.
+        if request.domain_id.is_some() && request.domain_id != row.domain_id {
+            return Err(DomainError::field(
+                "/domain_id",
+                "domain_mismatch",
+                "Choose the sending domain for this address in this workspace or omit the domain ID.",
+            ));
+        }
+
         commit(tx).await.map_err(map_db("mailbox"))?;
         Ok(row)
     }
@@ -2219,10 +2229,10 @@ impl ProbeVerdict {
                 ("smtp_auth_rejected", Some("smtp_auth_failed"))
             }
             (Self::CredentialRejected, _) => ("imap_auth_rejected", Some("imap_auth_failed")),
-            (Self::Unreachable, Some(ProbeStage::TlsHandshake)) => {
+            (ProbeVerdict::Unreachable, Some(ProbeStage::TlsHandshake)) => {
                 ("probe_unreachable", Some("tls_failure"))
             }
-            (Self::Unreachable, _) => ("probe_unreachable", Some("imap_unreachable")),
+            (ProbeVerdict::Unreachable, _) => ("probe_unreachable", Some("imap_unreachable")),
             (Self::Inconclusive, _) => ("probe_inconclusive", None),
         }
     }
@@ -2300,11 +2310,11 @@ pub async fn apply_probe_verdict(
     let Some(target) = verdict_status(&current, verdict) else {
         return Ok(None);
     };
-    if target == row.status {
+    let (reason_code, fault) = verdict.reasons(failing_stage);
+    if target == current.status && current.status_reason.as_deref() == fault {
         return Ok(None);
     }
 
-    let (reason_code, fault) = verdict.reasons(failing_stage);
     let updated = repo::set_status(
         conn,
         workspace,
@@ -2318,6 +2328,10 @@ pub async fn apply_probe_verdict(
     .map_err(map_db("mailbox"))?
     .ok_or_else(|| DomainError::whole_request("not_found", "no such mailbox"))?;
 
+    // A different fault can leave the mailbox in the same state.
+    if target == current.status {
+        return Ok(None);
+    }
     repo::record_transition(
         conn,
         workspace,

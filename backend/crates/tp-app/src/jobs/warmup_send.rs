@@ -22,6 +22,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use tp_db::queue::enqueue::{Enqueue, enqueue_many};
+use tp_db::repo::sweep::MailboxPosition;
 use tp_db::repo::warmup as warmup_repo;
 use tp_db::tx::WorkspaceScope;
 use tp_domain::ids::MailboxId;
@@ -273,6 +274,7 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
         .acquire(ctx.pool())
         .await
         .map_err(|error| TickError::new("database_error", error.to_string()))?;
+    let resume = MailboxPosition::load(&mut conn, SWEEP).await?;
     let page = tp_db::repo::sweep::next_page(&mut conn, SWEEP)
         .await
         .map_err(|error| TickError::new("database_error", error.to_string()))?;
@@ -288,7 +290,7 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
     // in full: once the mailbox budget cuts one short, the next tick has to
     // return to it.
     let mut last_completed = None;
-    let mut cut_short = false;
+    let mut partial = None;
     for &workspace in page.workspaces() {
         let budget =
             MAILBOXES_PER_TICK.saturating_sub(i64::try_from(enrolled.len()).unwrap_or(i64::MAX));
@@ -301,18 +303,27 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
             .acquire(ctx.pool())
             .await
             .map_err(|error| TickError::new("database_error", error.to_string()))?;
-        let found = warmup_repo::enabled_mailboxes(&mut conn, workspace, budget)
-            .await
-            .map_err(|error| TickError::new("database_error", error.to_string()))?;
+        let mut found = warmup_repo::enabled_mailboxes(
+            &mut conn,
+            workspace,
+            resume.and_then(|position| position.after(workspace)),
+            budget + 1,
+        )
+        .await
+        .map_err(|error| TickError::new("database_error", error.to_string()))?;
         drop(conn);
-        if i64::try_from(found.len()).unwrap_or(i64::MAX) >= budget {
-            report.more_to_come = true;
-            cut_short = true;
-        }
+        partial = MailboxPosition::trim(
+            workspace,
+            &mut found,
+            usize::try_from(budget).unwrap_or(0),
+            |row| row.1,
+        );
         enrolled.extend(found);
-        if !cut_short {
-            last_completed = Some(workspace);
+        if partial.is_some() {
+            report.more_to_come = true;
+            break;
         }
+        last_completed = Some(workspace);
     }
 
     report.enabled = enrolled.len();
@@ -357,9 +368,11 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
     }
     // After the enqueue: a failure to queue means nothing was planned for these
     // workspaces, and the next tick must come back to them.
-    page.commit_through(&mut conn, last_completed)
-        .await
-        .map_err(|error| TickError::new("database_error", error.to_string()))?;
+    if let Some(position) = partial {
+        position.save(&mut conn, SWEEP, last_completed).await?;
+    } else {
+        page.commit_through(&mut conn, last_completed).await?;
+    }
     Ok(report)
 }
 

@@ -45,7 +45,9 @@ use tp_db::queue::enqueue::{Enqueue, enqueue};
 use tp_db::repo::campaign as campaign_repo;
 use tp_db::repo::scheduled_send as send_repo;
 use tp_db::repo::sequence as sequence_repo;
-use tp_domain::ids::{CampaignId, LeadId, MailboxId, ScheduledSendId, SequenceStepId, TrackId};
+use tp_domain::ids::{
+    CampaignId, LeadId, MailboxId, ScheduledSendId, SequenceStepId, SequenceVariantId, TrackId,
+};
 use tp_domain::rotation::esp::{EspFamily, classify_host};
 
 use crate::AppCtx;
@@ -232,7 +234,7 @@ pub async fn tick(
         return Ok(report);
     }
 
-    if !status.admits_new_sends() || row.starts_at.is_some_and(|start| start > now) {
+    if !row.continues_sequences() || row.starts_at.is_some_and(|start| start > now) {
         return Ok(report);
     }
 
@@ -281,6 +283,10 @@ pub async fn tick(
     if !ends_by_date && !ends_by_volume {
         report.plan = plan_due_leads(ctx, tenant, &row, &service).await?;
     }
+    // A partial pause must not refill, complete or clear its paused state.
+    if !status.admits_new_sends() && !ends_by_date && !ends_by_volume {
+        return Ok(report);
+    }
     let planned_something = report.plan.planned > 0;
 
     if !planned_something && (ends_by_date || ends_by_volume || (live == 0 && !evergreen_open)) {
@@ -310,19 +316,14 @@ pub async fn tick(
 
     // ── throttled? ──────────────────────────────────────────────────────────
     let counts = send_repo::status_counts(&mut conn, tenant.workspace_id, campaign).await?;
-    let deferred: i64 = counts
-        .iter()
-        .filter(|(status, _)| status == "deferred")
-        .map(|(_, count)| *count)
-        .sum();
-    let planned: i64 = counts
-        .iter()
-        .filter(|(status, _)| status == "planned")
-        .map(|(_, count)| *count)
-        .sum();
     drop(conn);
 
-    report.throttled = deferred > 0 && planned == 0;
+    let has = |state: &str| {
+        counts
+            .iter()
+            .any(|(status, count)| status == state && *count > 0)
+    };
+    report.throttled = has("deferred") && !has("planned");
     service
         .mark_throttled(tenant, campaign, report.throttled)
         .await?;
@@ -599,6 +600,22 @@ async fn plan_due_leads(
     }
 
     let lead_uuids: Vec<uuid::Uuid> = due.iter().map(|row| row.lead_id.as_uuid()).collect();
+    let overrides: BTreeMap<_, _> =
+        sqlx::query_as::<_, (LeadId, SequenceStepId, SequenceVariantId)>(
+            "select lead_id, sequence_step_id, sequence_variant_id from variant_assignment \
+          where workspace_id = $1 and campaign_id = $2 and lead_id = any($3) \
+            and method = 'manual_override' and superseded_at is null",
+        )
+        .bind(workspace.as_uuid())
+        .bind(campaign.id.as_uuid())
+        .bind(&lead_uuids)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(DbError::from)?
+        .into_iter()
+        .map(|(lead, step, variant)| ((lead, step), variant))
+        .collect();
+
     let outstanding: BTreeSet<LeadId> = sqlx::query_scalar::<_, LeadId>(
         "select distinct lead_id from scheduled_send \
           where workspace_id = $1 and campaign_id = $2 and lead_id = any($3) \
@@ -759,15 +776,18 @@ async fn plan_due_leads(
             let mut conn = tenant.scope.acquire(ctx.pool()).await?;
             sequence_repo::sticky_letter(&mut conn, workspace, campaign.id, lead.lead_id).await?
         };
-        let Some(draw) = variants::draw(
-            &candidates,
-            &policy.variant_assignment_salt,
-            campaign.id.as_uuid(),
-            step.id,
-            lead.lead_id,
-            mode,
-            sticky_label.as_deref(),
-        ) else {
+        let manual = overrides.get(&(lead.lead_id, step.id)).copied();
+        let Some((variant_id, draw)) = planned_variant(&candidates, manual, || {
+            variants::draw(
+                &candidates,
+                &policy.variant_assignment_salt,
+                campaign.id.as_uuid(),
+                step.id,
+                lead.lead_id,
+                mode,
+                sticky_label.as_deref(),
+            )
+        }) else {
             // Every variant of this step is paused. A real state, and one the
             // operator has to resolve; inventing a default would send copy
             // somebody deliberately switched off.
@@ -844,7 +864,7 @@ async fn plan_due_leads(
             campaign_id: Some(campaign.id),
             lead_id: Some(lead.lead_id),
             step_index: Some(step_index),
-            variant_id: Some(draw.variant_id),
+            variant_id: Some(variant_id),
             thread_id: None,
             mailbox_id: choice.mailbox_id,
             mailbox_alias_id: None,
@@ -852,13 +872,15 @@ async fn plan_due_leads(
             scheduled_for,
             max_attempts: 3,
         };
-        let assignment = assignment_row(
-            &draw,
-            step.id,
-            lead.lead_id,
-            &policy.variant_assignment_salt,
-            now,
-        );
+        let assignment = draw.map(|draw| {
+            assignment_row(
+                &draw,
+                step.id,
+                lead.lead_id,
+                &policy.variant_assignment_salt,
+                now,
+            )
+        });
         let job = send_job(
             campaign.workspace_id,
             campaign.id,
@@ -884,16 +906,18 @@ async fn plan_due_leads(
             Box::pin(async move {
                 let placed = send_repo::plan(conn, workspace, &send).await?;
                 if placed.is_some() {
-                    sequence_repo::record_variant_assignment(
-                        conn,
-                        workspace,
-                        campaign_key,
-                        step_version,
-                        &assignment,
-                        None,
-                        now,
-                    )
-                    .await?;
+                    if let Some(assignment) = assignment {
+                        sequence_repo::record_variant_assignment(
+                            conn,
+                            workspace,
+                            campaign_key,
+                            step_version,
+                            &assignment,
+                            None,
+                            now,
+                        )
+                        .await?;
+                    }
                     enqueue(&mut *conn, &job).await?;
                 }
                 send_repo::advance_lead(
@@ -937,6 +961,22 @@ async fn plan_due_leads(
     }
 
     Ok(tally)
+}
+
+// A manual choice already has an audit row. A paused choice must wait for an
+// operator instead of silently substituting another message for the same lead.
+fn planned_variant(
+    candidates: &[variants::Candidate],
+    manual: Option<SequenceVariantId>,
+    draw: impl FnOnce() -> Option<variants::Draw>,
+) -> Option<(SequenceVariantId, Option<variants::Draw>)> {
+    match manual {
+        Some(id) => candidates
+            .iter()
+            .any(|candidate| candidate.id == id)
+            .then_some((id, None)),
+        None => draw().map(|choice| (choice.variant_id, Some(choice))),
+    }
 }
 
 /// The `send.email` job for one planned send.
@@ -1227,6 +1267,35 @@ pub fn refill_should_hold(tally: campaign_repo::RefillTally, threshold: f64) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_copy_survives_planning_and_waits_when_disabled() {
+        let pinned = SequenceVariantId::new();
+        let other = SequenceVariantId::new();
+        let candidates = [variants::Candidate {
+            id: pinned,
+            label: "B".to_owned(),
+            weight: 50,
+        }];
+        let draw = || {
+            Some(variants::Draw {
+                variant_id: other,
+                label: "A".to_owned(),
+                method: "deterministic_hash",
+                digest: vec![0; 32],
+                bucket: 42,
+            })
+        };
+        assert!(
+            planned_variant(&candidates, Some(pinned), draw)
+                .is_some_and(|(id, assignment)| id == pinned && assignment.is_none())
+        );
+        assert!(planned_variant(&[], Some(pinned), draw).is_none());
+        assert!(
+            planned_variant(&candidates, None, draw)
+                .is_some_and(|(id, assignment)| id == other && assignment.is_some())
+        );
+    }
 
     #[test]
     fn a_tick_that_changed_nothing_reports_a_noop() {

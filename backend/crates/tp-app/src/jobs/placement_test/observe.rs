@@ -298,7 +298,7 @@ async fn save(
     if observation.reply {
         schedule_reply(ctx, d, &mut tx).await?;
     }
-    tx.commit().await.map_err(db)
+    tx.commit().await.map_err(tp_db::DbError::from).map_err(db)
 }
 
 async fn schedule_reply(

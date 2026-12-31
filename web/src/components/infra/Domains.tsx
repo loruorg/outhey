@@ -1,24 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiGet, apiSend, errorText, isAbort } from './api'
-import type {
-  DnsCheck,
-  DnsRecordList,
-  Domain,
-  DomainList,
-  FailureGroupList,
-} from './api'
+import { DomainDkim } from './DomainDkim'
+import type { DnsCheck, DnsRecordList, Domain, DomainList, FailureGroupList } from './api'
 import { FINDINGS, HEADLINE_FINDINGS, RECORD_KIND } from './catalog'
-import {
-  CopyButton,
-  Empty,
-  Failed,
-  Heading,
-  Loading,
-  asText,
-  relative,
-  severityInk,
-  useCopy,
-} from './ui'
+import { CopyButton, Empty, Failed, Heading, Loading, asText, relative, severityInk, useCopy } from './ui'
 
 /**
  * Sending domains: the records to publish, live verification, and the failure
@@ -40,7 +25,7 @@ const PRESETS = [
   { id: 'microsoft_365', label: 'Microsoft 365' },
   { id: 'own_mta', label: 'My own MTA' },
   { id: 'relay', label: 'A relay' },
-  { id: 'other', label: 'Other — invents no MX' },
+  { id: 'other', label: 'Other provider' },
 ] as const
 
 const CADENCE: Readonly<Record<string, string>> = {
@@ -61,7 +46,6 @@ export default function Domains() {
   const [check, setCheck] = useState<DnsCheck | null>(null)
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState('')
-  const [deep, setDeep] = useState(false)
   const [flash, setFlash] = useState(false)
   const [checkSeq, setCheckSeq] = useState(0)
   const [failures, setFailures] = useState<FailureGroupList | null>(null)
@@ -108,18 +92,19 @@ export default function Domains() {
     return () => controller.abort()
   }, [load])
 
-  const selected = useMemo(
-    () => domains.find((entry) => entry.id === selectedId),
-    [domains, selectedId],
-  )
+  const selected = useMemo(() => domains.find((entry) => entry.id === selectedId), [domains, selectedId])
 
   useEffect(() => {
+    setCheck(null)
+    setCheckError('')
+  }, [selectedId])
+
+  useEffect(() => {
+    setRecords(null)
     if (!selectedId) return undefined
     const controller = new AbortController()
     setRecordState('loading')
     setRecordError('')
-    setCheck(null)
-    setCheckError('')
     apiGet<DnsRecordList>(`/domains/${selectedId}/records`, controller.signal)
       .then((next) => {
         setRecords(next)
@@ -131,27 +116,36 @@ export default function Domains() {
         setRecordState('error')
       })
     return () => controller.abort()
-  }, [selectedId])
+  }, [selectedId, checkSeq])
 
-  const runCheck = async () => {
-    if (!selectedId) return
+  const runCheck = async (selectors?: string[]) => {
+    if (!selectedId || checking || adding) return
     setChecking(true)
     setCheckError('')
+    let saved = false
     try {
-      const result = await apiSend<DnsCheck>('POST', `/domains/${selectedId}/check`, { deep })
+      if (selectors) {
+        const row = await apiSend<Domain>('PATCH', `/domains/${selectedId}/dkim`, { selectors })
+        saved = true
+        setDomains((previous) => previous.map((entry) => (entry.id === row.id ? row : entry)))
+        setRecords(null)
+        setCheck(null)
+        if (!selectors.length) return
+      }
+      const result = await apiSend<DnsCheck>('POST', `/domains/${selectedId}/check`, { deep: false })
       setCheck(result)
-      // The one authored moment on this surface: the findings block mounts
-      // carrying a conformance wash and settles out of it. Content is visible
-      // either way, so a browser that skips the transition costs the reader
-      // nothing, and the global reduced-motion reset disables it outright.
-      setCheckSeq((seq) => seq + 1)
       setFlash(true)
       window.clearTimeout(flashTimer.current)
       flashTimer.current = window.setTimeout(() => setFlash(false), 60)
       load()
     } catch (cause) {
-      setCheckError(errorText(cause, 'Verification did not run.'))
+      const problem = errorText(
+        cause,
+        selectors && !saved ? 'Could not save the selectors.' : 'The DNS check did not run.',
+      )
+      setCheckError(saved ? `Selectors saved. ${problem}` : problem)
     } finally {
+      setCheckSeq((seq) => seq + 1)
       setChecking(false)
     }
   }
@@ -208,7 +202,7 @@ export default function Domains() {
           </select>
           <button
             type="button"
-            disabled={adding || newDomain.trim().length === 0}
+            disabled={checking || adding || newDomain.trim().length === 0}
             onClick={() => void addDomain()}
             className="record mt-2 w-full bg-ink px-4 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -224,11 +218,7 @@ export default function Domains() {
           )}
           {state === 'ready' && domains.length === 0 && (
             <Empty headline="No domains yet">
-              <p>
-                Add the domain you will send from. Its SPF, DKIM, DMARC, MX and tracking records
-                are generated immediately and verified against your resolvers on a fast cadence,
-                so rows flip while you are still in the registrar's tab.
-              </p>
+              <p>Add your sending domain. Then enter your mail provider’s DKIM selectors and check DNS.</p>
             </Empty>
           )}
           {state === 'ready' && domains.length > 0 && (
@@ -237,6 +227,7 @@ export default function Domains() {
                 <li key={entry.id}>
                   <button
                     type="button"
+                    disabled={checking || adding}
                     onClick={() => setSelectedId(entry.id)}
                     aria-current={entry.id === selectedId ? 'true' : undefined}
                     className={`block w-full border-b border-stock-rule px-6 py-2 text-left transition-colors duration-150 ${
@@ -270,8 +261,7 @@ export default function Domains() {
               <p className="record mt-1 text-body-quiet">
                 {selected.provider_preset} · DMARC ladder at {selected.dmarc_ladder_stage} ·{' '}
                 {selected.dmarc_ladder_gate_days} of {selected.dmarc_ladder_gate_required} days of
-                aggregate-report evidence ·{' '}
-                {CADENCE[selected.check_cadence] ?? selected.check_cadence}
+                aggregate-report evidence · {CADENCE[selected.check_cadence] ?? selected.check_cadence}
               </p>
               {selected.dmarc_ladder_blocked_reason ? (
                 <p className="measure record mt-1 text-conformance">
@@ -282,21 +272,12 @@ export default function Domains() {
               <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
                 <button
                   type="button"
-                  disabled={checking}
+                  disabled={checking || adding}
                   onClick={() => void runCheck()}
                   className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {checking ? 'Checking…' : 'Check now'}
                 </button>
-                <label className="record flex items-center gap-2 text-body-quiet">
-                  <input
-                    type="checkbox"
-                    checked={deep}
-                    onChange={(event) => setDeep(event.target.checked)}
-                    className="accent-[var(--color-conformance)]"
-                  />
-                  also sweep blocklists and run the live authentication self-test
-                </label>
                 {records ? (
                   <CopyButton
                     value={records.zone_file}
@@ -306,20 +287,26 @@ export default function Domains() {
                     onCopy={clipboard.copy}
                   />
                 ) : null}
-                {records ? (
-                  <span className="record text-body-quiet">copy all as a zone file</span>
-                ) : null}
+                {records ? <span className="record text-body-quiet">copy all as a zone file</span> : null}
               </div>
               {clipboard.failed ? (
                 <p className="record mt-2 text-revision">
-                  The browser refused clipboard access — this usually means the page is served
-                  over plain HTTP. Select the value and copy it by hand.
+                  The browser refused clipboard access — this usually means the page is served over plain
+                  HTTP. Select the value and copy it by hand.
                 </p>
               ) : null}
-              {checkError ? (
-                <p className="measure record mt-2 text-revision">{checkError}</p>
-              ) : null}
+              {checkError ? <p className="measure record mt-2 text-revision">{checkError}</p> : null}
             </section>
+
+            {selected.purpose === 'sending' && (
+              <DomainDkim
+                key={selected.id}
+                domain={selected}
+                busy={checking || adding}
+                status={records?.dkim_status ?? null}
+                onSave={runCheck}
+              />
+            )}
 
             {check && (
               <section
@@ -333,23 +320,18 @@ export default function Domains() {
                   {check.resolvers_used.length > 0
                     ? `${check.resolvers_used.length} resolvers answered: ${check.resolvers_used.join(', ')}.`
                     : 'No resolver answered.'}{' '}
-                  {check.pass_count} pass · {check.warn_count} warnings · {check.fail_count}{' '}
-                  failures · {check.info_count} informational.
+                  {check.pass_count} pass · {check.warn_count} warnings · {check.fail_count} failures ·{' '}
+                  {check.info_count} informational.
                 </p>
 
                 {check.findings.length === 0 ? (
-                  <p className="measure record mt-3 text-body-quiet">
-                    The sweep produced no findings.
-                  </p>
+                  <p className="measure record mt-3 text-body-quiet">The sweep produced no findings.</p>
                 ) : (
                   <ul className="mt-4 border-t border-stock-rule">
                     {check.findings.map((finding, index) => {
                       const meta = FINDINGS[finding.code]
                       return (
-                        <li
-                          key={`${finding.code}-${index}`}
-                          className="border-b border-stock-rule py-3"
-                        >
+                        <li key={`${finding.code}-${index}`} className="border-b border-stock-rule py-3">
                           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                             <span className="text-body">{meta?.title ?? finding.code}</span>
                             <span
@@ -361,21 +343,21 @@ export default function Domains() {
                               {finding.advisory ? ' · advisory' : ''}
                             </span>
                           </div>
-                          <p className="measure record text-body">{finding.detail}</p>
+                          <p className="measure record break-words text-body">{finding.detail}</p>
                           {meta?.meaning ? (
                             <p className="measure record text-body-quiet">{meta.meaning}</p>
                           ) : null}
-                          {meta?.fix ? (
-                            <p className="measure record text-body-quiet">{meta.fix}</p>
-                          ) : null}
+                          {meta?.fix ? <p className="measure record text-body-quiet">{meta.fix}</p> : null}
                           {finding.advisory ? (
                             <p className="measure record text-body-quiet">
                               The evidence here is a heuristic, so this asks rather than asserts.
                             </p>
                           ) : null}
-                          <p className="measure record break-all text-body-quiet">
-                            {asText(finding.data)}
-                          </p>
+                          {!finding.code.startsWith('dkim.') && (
+                            <p className="measure record break-all text-body-quiet">
+                              {asText(finding.data)}
+                            </p>
+                          )}
                         </li>
                       )
                     })}
@@ -387,16 +369,13 @@ export default function Domains() {
             <section className="px-6 py-5">
               <Heading>Records to publish</Heading>
               {recordState === 'loading' && <p className="record text-body-quiet">Generating…</p>}
-              {recordState === 'error' && (
-                <p className="measure record text-revision">{recordError}</p>
-              )}
+              {recordState === 'error' && <p className="measure record text-revision">{recordError}</p>}
               {recordState === 'ready' && records && (
                 <>
                   <p className="measure record mt-1 text-body-quiet">
                     Every host below is fully qualified and never written as{' '}
-                    <span className="text-body">@</span>: a registrar Host field that appends the
-                    zone itself is the single largest source of "record absent" that is not
-                    absent at all.
+                    <span className="text-body">@</span>: a registrar Host field that appends the zone
+                    itself is the single largest source of "record absent" that is not absent at all.
                   </p>
                   <ul className="mt-4 border-t border-stock-rule">
                     {records.data.map((record) => (
@@ -420,9 +399,7 @@ export default function Domains() {
 
                         <div className="mt-1 flex items-baseline gap-2">
                           <span className="record shrink-0 text-body-quiet">host</span>
-                          <span className="record min-w-0 flex-1 break-all text-body">
-                            {record.host}
-                          </span>
+                          <span className="record min-w-0 flex-1 break-all text-body">{record.host}</span>
                           <CopyButton
                             value={record.host}
                             copyKey={`host-${record.host}-${record.record_kind}`}
@@ -434,9 +411,7 @@ export default function Domains() {
 
                         <div className="mt-1 flex items-baseline gap-2">
                           <span className="record shrink-0 text-body-quiet">value</span>
-                          <span className="record min-w-0 flex-1 break-all text-body">
-                            {record.value}
-                          </span>
+                          <span className="record min-w-0 flex-1 break-all text-body">{record.value}</span>
                           <CopyButton
                             value={record.value}
                             copyKey={`value-${record.host}-${record.record_kind}`}
@@ -478,15 +453,15 @@ export default function Domains() {
 
                         {record.merge_policy === 'merge' && (
                           <p className="measure record mt-1 text-conformance">
-                            Merge, do not replace. Another record already at this name must be
-                            combined with this value — two v=spf1 records at one name make SPF
-                            permerror, so SPF fails entirely.
+                            Merge, do not replace. Another record already at this name must be combined with
+                            this value — two v=spf1 records at one name make SPF permerror, so SPF fails
+                            entirely.
                           </p>
                         )}
                         {record.split_value.length > 1 && (
                           <p className="measure record text-body-quiet">
-                            This value is over 255 octets. Some DNS hosts split it for you and
-                            some store it truncated; use the split form if yours does not.
+                            This value is over 255 octets. Some DNS hosts split it for you and some store it
+                            truncated; use the split form if yours does not.
                           </p>
                         )}
                       </li>
@@ -502,9 +477,9 @@ export default function Domains() {
         <section className="border-t border-stock-rule px-6 py-5">
           <Heading>The failure catalogue</Heading>
           <p className="measure record mt-1 text-body-quiet">
-            Failures are grouped by cause rather than by domain, because six identical rows and
-            one sentence saying "six domains, one fix" are different screens, and the difference
-            matters at nine domains, never mind two hundred.
+            Failures are grouped by cause rather than by domain, because six identical rows and one sentence
+            saying "six domains, one fix" are different screens, and the difference matters at nine domains,
+            never mind two hundred.
           </p>
 
           {failures && failures.data.length > 0 ? (
@@ -529,8 +504,8 @@ export default function Domains() {
             </ul>
           ) : (
             <p className="measure record mt-3 text-body-quiet">
-              No failure has been recorded in the last seven days. Groups appear here as
-              verification finds them; this list is never populated with examples.
+              No failure has been recorded in the last seven days. Groups appear here as verification finds
+              them; this list is never populated with examples.
             </p>
           )}
 
@@ -538,9 +513,8 @@ export default function Domains() {
             Four this checker names that a registrar guide cannot
           </h3>
           <p className="measure record mt-1 text-body-quiet">
-            Each is one extra query to detect and invisible in every registrar's own
-            documentation. They are the reason verification here reports a sentence instead of a
-            cross.
+            Each is one extra query to detect and invisible in every registrar's own documentation. They are
+            the reason verification here reports a sentence instead of a cross.
           </p>
           <ul className="mt-3 border-t border-stock-rule">
             {HEADLINE_FINDINGS.map((code) => {

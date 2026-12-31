@@ -23,6 +23,8 @@
 //! database. [`DomainService`] is the part that touches both, and it is the
 //! only part that needs an [`AppCtx`].
 
+mod provider;
+
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
@@ -1256,6 +1258,57 @@ impl DomainService {
         Ok(written)
     }
 
+    /// Store the exact selectors the provider uses, without creating a key or a DNS verdict.
+    pub async fn set_provider_selectors(
+        &self,
+        scope: &WorkspaceScope,
+        workspace: WorkspaceId,
+        domain: DomainId,
+        input: &[String],
+    ) -> Result<Option<repo::DomainRow>, DomainError> {
+        let mut tx = scope
+            .begin(self.ctx.pool())
+            .await
+            .map_err(map_db("domain"))?;
+        let Some(row) = repo::find(&mut tx, workspace, domain)
+            .await
+            .map_err(map_db("domain"))?
+        else {
+            return Ok(None);
+        };
+        if row.purpose != "sending" {
+            return Ok(None);
+        }
+        let selectors = provider::normalize(&row.domain, input)?;
+        if row.provider_dkim_selectors == selectors {
+            return Ok(Some(row));
+        }
+        let saved = repo::set_provider_selectors(&mut tx, workspace, domain, &selectors)
+            .await
+            .map_err(map_db("domain"))?;
+        if saved.is_none() {
+            return Ok(None);
+        }
+        let keys = repo::dkim_keys(&mut tx, workspace, domain)
+            .await
+            .map_err(map_db("DKIM key"))?;
+        if keys.iter().any(|key| {
+            selectors.contains(&key.selector)
+                && (key.key_origin != "provider_managed" || key.rotation_state != "verified")
+        }) {
+            return Err(DomainError::field(
+                "/selectors",
+                "conflict",
+                "Choose a selector that is not in use by another signing key.",
+            ));
+        }
+        repo::clear_provider_observations(&mut tx, workspace, domain, &selectors)
+            .await
+            .map_err(map_db("DKIM key"))?;
+        commit(tx).await.map_err(map_db("domain"))?;
+        Ok(saved)
+    }
+
     /// Run one verification sweep and persist everything it observed.
     ///
     /// The checker is passed in rather than held, because a DNS resolver is a
@@ -1294,11 +1347,7 @@ impl DomainService {
             .map_err(map_db("domain"))?;
         drop(conn);
 
-        let selectors: Vec<String> = keys
-            .iter()
-            .filter(|key| key.rotation_state != "revoked" && key.rotation_state != "retired")
-            .map(|key| key.selector.clone())
-            .collect();
+        let selectors = provider::selectors(&row.provider_dkim_selectors, &keys);
 
         // The network call happens with **no** database connection held. A
         // transaction spanning a DNS sweep would hold row locks for as long as
@@ -1315,6 +1364,18 @@ impl DomainService {
             .begin(self.ctx.pool())
             .await
             .map_err(map_db("domain"))?;
+        if !repo::lock_sweep(&mut tx, &row)
+            .await
+            .map_err(map_db("domain"))?
+        {
+            return Err(DomainError::whole_request(
+                "stale_check",
+                "Domain settings changed during the check. Run it again.",
+            ));
+        }
+        provider::persist(&mut tx, &row, &evaluation.verified_keys, now)
+            .await
+            .map_err(map_db("DKIM key"))?;
         repo::start_run(
             &mut tx, run_id, workspace, domain, trigger, deep, None, None,
         )
@@ -1539,6 +1600,7 @@ pub struct CheckDraft {
 /// Everything one sweep concluded.
 #[derive(Debug, Clone, Default)]
 pub struct Evaluation {
+    verified_keys: Vec<(String, tp_mail::dkim::published::PublishedKey)>,
     /// One draft per record kind.
     pub checks: Vec<CheckDraft>,
     /// Severity tallies across every finding.
@@ -1562,8 +1624,10 @@ pub fn evaluate(
         .checks
         .push(evaluate_spf(domain, expectations, &observed.spf));
 
-    for (selector, fetch) in &observed.dkim {
-        evaluation.checks.push(evaluate_dkim(selector, fetch));
+    if domain.purpose == "sending" || !observed.dkim.is_empty() {
+        let (check, keys) = provider::evaluate(&domain.domain, &observed.dkim);
+        evaluation.checks.push(check);
+        evaluation.verified_keys = keys;
     }
 
     evaluation.checks.push(evaluate_dmarc(&observed.dmarc));
@@ -1751,119 +1815,6 @@ fn evaluate_spf(
     }
 }
 
-/// Evaluate one DKIM selector.
-#[allow(
-    clippy::too_many_lines,
-    reason = "the DKIM finding table as one exhaustive sequence of checks; each branch \
-              names a distinct catalogue code and reads as a checklist"
-)]
-fn evaluate_dkim(selector: &str, fetch: &RecordFetch) -> CheckDraft {
-    let mut findings = Vec::new();
-    let mut status = "pass";
-
-    match fetch.single() {
-        None if fetch.values.is_empty() => {
-            findings.push(catalogue::Finding {
-                code: "dkim.selector_not_published",
-                detail: format!(
-                    "The selector {selector} has no TXT record, so every signature this \
-                     domain makes will fail verification."
-                ),
-                data: serde_json::json!({ "selector": selector, "name": fetch.name }),
-                advisory: false,
-            });
-            status = "fail";
-        }
-        None => {
-            findings.push(catalogue::Finding {
-                code: "dkim.key_truncated",
-                detail: format!(
-                    "The selector {selector} answered with {} separate records rather than \
-                     one; a long TXT value must be split into quoted strings within a \
-                     single record, not into several records.",
-                    fetch.values.len()
-                ),
-                data: serde_json::json!({ "records": fetch.values }),
-                advisory: false,
-            });
-            status = "fail";
-        }
-        Some(value) => {
-            let tags = parse_dkim_tags(value);
-            let public = tags
-                .iter()
-                .find(|(key, _)| key == "p")
-                .map(|(_, value)| value.clone())
-                .unwrap_or_default();
-            if public.is_empty() {
-                findings.push(catalogue::Finding {
-                    code: "dkim.revoked_empty_p",
-                    detail: format!(
-                        "The record at {selector} has an empty p= tag, which means the key is \
-                         revoked. Signatures with this selector will fail."
-                    ),
-                    data: serde_json::json!({ "record": value }),
-                    advisory: false,
-                });
-                status = "fail";
-            }
-            if tags
-                .iter()
-                .any(|(key, value)| key == "t" && value.contains('y'))
-            {
-                findings.push(catalogue::Finding {
-                    code: "dkim.testing_mode",
-                    detail: "This selector publishes t=y, which tells receivers to treat the \
-                             domain as testing and may make them ignore signature failures."
-                        .to_owned(),
-                    data: serde_json::json!({ "record": value }),
-                    advisory: false,
-                });
-                if status == "pass" {
-                    status = "warn";
-                }
-            }
-            if tags
-                .iter()
-                .any(|(key, value)| key == "h" && value.to_lowercase().contains("sha1"))
-            {
-                findings.push(catalogue::Finding {
-                    code: "dkim.sha1_permitted",
-                    detail: "The h= tag permits sha1, which several receivers no longer \
-                             accept."
-                        .to_owned(),
-                    data: serde_json::json!({ "record": value }),
-                    advisory: false,
-                });
-                if status == "pass" {
-                    status = "warn";
-                }
-            }
-            if findings.is_empty() {
-                findings.push(catalogue::Finding {
-                    code: "dkim.pass",
-                    detail: format!("Selector {selector} resolves to a parseable public key."),
-                    data: serde_json::json!({ "selector": selector }),
-                    advisory: false,
-                });
-            }
-        }
-    }
-
-    let (count, agreement) = resolver_counts(fetch);
-    CheckDraft {
-        record_kind: "dkim".to_owned(),
-        expectation_id: None,
-        status: status.to_owned(),
-        observed_value: fetch.single().map(str::to_owned),
-        observed_records: fetch.values.clone(),
-        parse_tree: serde_json::json!({ "selector": selector }),
-        resolver_count: count,
-        resolver_agreement: agreement,
-        findings,
-    }
-}
-
 /// Evaluate the DMARC record.
 fn evaluate_dmarc(fetch: &RecordFetch) -> CheckDraft {
     let mut findings = Vec::new();
@@ -1884,35 +1835,34 @@ fn evaluate_dmarc(fetch: &RecordFetch) -> CheckDraft {
             status = "fail";
         }
         Some(value) => {
-            let tags = parse_dkim_tags(value);
-            let policy = tags
-                .iter()
-                .find(|(key, _)| key == "p")
-                .map(|(_, value)| value.clone());
-            let rua = tags.iter().any(|(key, _)| key == "rua");
+            let parsed = tp_domain::deliverability::dmarc::DmarcRecord::parse(value).ok();
+            let record = parsed
+                .as_ref()
+                .filter(|item| item.tags.iter().filter(|(key, _)| key == "p").count() == 1);
+            let policy = record
+                .and_then(|item| item.policy)
+                .map(tp_domain::deliverability::dmarc::DmarcPolicy::as_str);
+            let rua = record.is_some_and(|item| !item.aggregate_reports.is_empty());
             parse_tree = serde_json::json!({ "policy": policy, "has_rua": rua });
 
             if policy.is_none() {
                 findings.push(catalogue::Finding {
                     code: "dmarc.parse_error",
-                    detail: "The DMARC record has no p= tag, so receivers ignore it entirely."
-                        .to_owned(),
+                    detail: "Check the DMARC record. It needs one valid p= policy.".to_owned(),
                     data: serde_json::json!({ "record": value }),
                     advisory: false,
                 });
                 status = "fail";
-            } else if policy.as_deref() == Some("none") {
+            } else if policy == Some("none") {
                 findings.push(catalogue::Finding {
                     code: "dmarc.policy_none",
-                    detail: "The policy is p=none, so nothing is enforced. That is the right \
-                             starting point and not a destination."
-                        .to_owned(),
+                    detail: "The published policy is p=none. It does not request quarantine or rejection.".to_owned(),
                     data: parse_tree.clone(),
                     advisory: false,
                 });
                 status = "warn";
             }
-            if !rua {
+            if policy.is_some() && !rua {
                 findings.push(catalogue::Finding {
                     code: "dmarc.no_rua",
                     detail: "There is no rua= address, so nothing reports who is sending as \
@@ -1927,7 +1877,7 @@ fn evaluate_dmarc(fetch: &RecordFetch) -> CheckDraft {
             }
             // RFC 9989 removed pct=. A record still carrying it is not doing
             // the partial rollout it appears to be doing.
-            if tags.iter().any(|(key, _)| key == "pct") {
+            if record.is_some_and(|item| item.tags.iter().any(|(key, _)| key == "pct")) {
                 findings.push(catalogue::Finding {
                     code: "dmarc.pct_tag_removed_in_9989",
                     detail: "This record uses pct=, which RFC 9989 removed. Receivers \
@@ -1964,20 +1914,6 @@ fn evaluate_dmarc(fetch: &RecordFetch) -> CheckDraft {
         resolver_agreement: agreement,
         findings,
     }
-}
-
-/// Split a `k=v; k=v` tag list.
-fn parse_dkim_tags(value: &str) -> Vec<(String, String)> {
-    value
-        .split(';')
-        .filter_map(|part| {
-            let (key, value) = part.split_once('=')?;
-            Some((
-                key.trim().to_lowercase(),
-                value.trim().trim_matches('"').to_owned(),
-            ))
-        })
-        .collect()
 }
 
 /// How many resolvers answered, and how many agreed.
@@ -2115,6 +2051,51 @@ fn map_db(resource: &'static str) -> impl Fn(tp_db::DbError) -> DomainError {
 )]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_published_monitoring_policy_is_distinct_from_a_missing_policy() {
+        use crate::services::campaign::DmarcReadiness;
+        use tp_mail::dns::resolver::{Consensus, ResolverAnswer};
+        let classify = |txt: &str| {
+            let records = vec![txt.to_owned()];
+            let fetch = RecordFetch::from_consensus(
+                Consensus {
+                    name: "_dmarc.sending.example.org".to_owned(),
+                    records: records.clone(),
+                    disagreement: false,
+                    answers: vec![ResolverAnswer {
+                        resolver: "fixture".to_owned(),
+                        records,
+                        error: None,
+                    }],
+                },
+                Some("v=DMARC1"),
+            );
+            let draft = evaluate_dmarc(&fetch);
+            DmarcReadiness::from_dns(Some(&repo::DnsVerdict {
+                status: draft.status,
+                policy: draft
+                    .parse_tree
+                    .get("policy")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned),
+            }))
+        };
+        assert_eq!(classify("v=DMARC1; p=none"), DmarcReadiness::Monitoring);
+        assert_eq!(classify("v=DMARC1; p=reject"), DmarcReadiness::Advisory);
+        assert_eq!(
+            classify("v=DMARC1; p=reject; rua=mailto:reports@example.org"),
+            DmarcReadiness::Verified
+        );
+        for bad in [
+            "",
+            "v=DMARC1",
+            "v=DMARC1; p=bad",
+            "v=DMARC1; p=none; p=reject",
+        ] {
+            assert_eq!(classify(bad), DmarcReadiness::Invalid);
+        }
+    }
 
     // ── SPF parsing and the term budget ─────────────────────────────────────
 
