@@ -49,6 +49,7 @@
 //!
 //! | measure | source |
 //! | --- | --- |
+//! | `accepted` | A `sent` event with an accepted `send_attempt`. The fenced send confirms acceptance while the attempt is still open. |
 //! | `throttle` | `kind = 'deferred'` and `meta->>'failure_class' = 'throttle'` |
 //! | `tls_fail` | `kind = 'failed'` and `meta->>'failure_class' = 'tls'` |
 //! | `block` | a `bounce` classed `policy`/`reputation`/`content`, or `kind = 'failed'` with `meta->>'failure_class' = 'block'` |
@@ -760,10 +761,14 @@ pub async fn rollup_batch(
 /// the very first batch — an empty dashboard that looks exactly like "no sends
 /// yet".
 const ROLLUP_BATCH_SQL: &str = "
-with batch as (
+with batch as materialized (
     select e.id,
            e.occurred_at,
            e.kind,
+           e.lead_id,
+           case when e.kind = 'sent' then tp_analytics_transmission(
+               e.workspace_id, e.send_attempt_id, e.scheduled_send_id, e.occurred_at, e.id
+           ) end as transmission,
            e.classified_as,
            e.scheduled_send_id,
            coalesce(e.campaign_id, '00000000-0000-0000-0000-000000000000'::uuid) as campaign_id,
@@ -789,10 +794,18 @@ with batch as (
      order by e.occurred_at, e.id
      limit $5
 ),
+first_contacts as (
+    update campaign_lead cl set first_contacted_at = sent.first_at
+      from (select campaign_id, lead_id, min(occurred_at) as first_at
+              from batch where transmission = 'accepted' and lead_id is not null
+             group by campaign_id, lead_id) sent
+     where cl.workspace_id = $1 and cl.campaign_id = sent.campaign_id
+       and cl.lead_id = sent.lead_id and cl.first_contacted_at is null
+),
 measured as (
     select day, campaign_id, step_index, variant_id, provider_bucket, mailbox_id,
            count(*) filter (where kind = 'sent')::int      as attempted,
-           count(*) filter (where kind = 'delivered')::int as accepted,
+           count(*) filter (where transmission = 'accepted')::int as accepted,
            count(*) filter (where kind = 'deferred')::int  as deferred,
            count(*) filter (where bounce_class = 'hard')::int as hard_bounce,
            count(*) filter (where bounce_class = 'soft')::int as soft_bounce,
@@ -817,6 +830,7 @@ measured as (
            count(*) filter (where kind = 'clicked'
                               and classified_as in ('mpp','machine'))::int  as clicks_scanner
       from batch
+     where transmission is distinct from 'duplicate'
      group by day, campaign_id, step_index, variant_id, provider_bucket, mailbox_id
 ),
 fine as (

@@ -593,3 +593,97 @@ async fn the_rollup_sweep_query_runs_against_the_real_schema() {
         );
     }
 }
+
+/// The event and the scheduled send can commit before the SMTP diagnostics.
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn accepted_attempts_and_first_contacts_survive_split_batches()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let workspace = common::register_owner(&ctx, "transmissions")
+        .await
+        .workspace_id;
+    let scope = tp_db::WorkspaceScope::system_for(workspace);
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let now = chrono::Utc::now();
+    let day = now.date_naive();
+    let campaign = tp_domain::ids::CampaignId::new();
+    let lead = tp_domain::ids::LeadId::new();
+    let mailbox = tp_domain::ids::MailboxId::new();
+    let plan = uuid::Uuid::now_v7();
+    sqlx::query(
+        "with c as (insert into campaign(id,workspace_id,name) values ($2,$1,'Delivery')),
+          l as (insert into lead(id,workspace_id,email,email_normalized,email_sha256)
+                values ($3,$1,'person@example.com','person@example.com',$6)),
+          m as (insert into mailbox(id,workspace_id,email,provider)
+                values ($4,$1,'sender@example.com','imap_smtp')),
+          membership as (insert into campaign_lead(id,workspace_id,campaign_id,lead_id)
+                         values ($7,$1,$2,$3))
+         insert into scheduled_send(id,workspace_id,kind,campaign_id,lead_id,step_index,
+             mailbox_id,scheduled_for,status,sent_at,last_smtp_code,claim_token,attempt_no,message_ids)
+         values ($5,$1,'campaign_step',$2,$3,0,$4,$8,'sent',$8,250,$5,5,array['test@example.com'])"
+    ).bind(workspace).bind(campaign).bind(lead).bind(mailbox).bind(plan)
+        .bind(tp_db::repo::lead::sha256_of("person@example.com"))
+        .bind(uuid::Uuid::now_v7()).bind(now).execute(&mut *tx).await?;
+
+    let attempts: Vec<_> = (0..5).map(|_| uuid::Uuid::now_v7()).collect();
+    sqlx::query(
+        "insert into send_attempt (id, workspace_id, scheduled_send_id, attempt_no, claim_token,
+             claim_epoch, mailbox_id, campaign_id, lead_id, mime_message_id, envelope_from,
+             envelope_to, envelope_to_sha256, transport, started_at, outcome, smtp_code)
+         select a,workspace_id,id,n::int,case when n=5 then id else a end,n,mailbox_id,
+                campaign_id,lead_id,a::text,'sender@example.com','person@example.com',$3,
+                'smtp',sent_at,case n when 1 then 'deferred' when 2 then 'rejected'
+                    when 3 then 'indeterminate' when 4 then 'accepted' end,
+                case n when 1 then 451 when 2 then 550 when 3 then 250 when 4 then 250 end
+           from scheduled_send cross join unnest($2::uuid[]) with ordinality as x(a,n)
+          where id=$1 and workspace_id=$4",
+    )
+    .bind(plan)
+    .bind(&attempts)
+    .bind(tp_db::repo::lead::sha256_of("person@example.com"))
+    .bind(workspace)
+    .execute(&mut *tx)
+    .await?;
+    let events: Vec<_> = (0..9).map(|_| uuid::Uuid::now_v7()).collect();
+    sqlx::query(
+        "insert into message_event (id,workspace_id,scheduled_send_id,send_attempt_id,occurred_at,
+                 kind,mailbox_id,campaign_id,lead_id,step_index)
+         select event_id,workspace_id,id,($2::uuid[])[case n when 6 then 1 when 7 then 2
+                 when 8 then 4 when 9 then 4 else n::int end],sent_at,
+                case n when 6 then 'deferred' when 7 then 'bounced'
+                    when 8 then 'delivered' else 'sent' end, mailbox_id,campaign_id,lead_id,0
+           from scheduled_send cross join unnest($3::uuid[]) with ordinality as x(event_id,n)
+          where id=$1 and workspace_id=$4",
+    )
+    .bind(plan)
+    .bind(&attempts)
+    .bind(&events)
+    .bind(workspace)
+    .execute(&mut *tx)
+    .await?;
+    assert!(repo::try_rollup_lock(&mut tx, workspace).await?);
+    for _ in 0..9 {
+        let watermark = repo::watermark(&mut tx, workspace).await?;
+        let batch = repo::rollup_batch(&mut tx, workspace, &watermark, "UTC", 1, now).await?;
+        assert_eq!(batch.rows, 1);
+    }
+    let watermark = repo::watermark(&mut tx, workspace).await?;
+    assert!(!repo::has_pending_events(&mut tx, workspace, &watermark).await?);
+    for _ in 0..2 {
+        repo::recompute_day_lead_measures(&mut tx, workspace, day, "UTC", now).await?;
+    }
+    for totals in [
+        repo::workspace_totals(&mut tx, workspace, day, day).await?,
+        repo::campaign_totals(&mut tx, workspace, campaign, day, day).await?,
+    ] {
+        assert_eq!(
+            (totals.attempted, totals.accepted, totals.deferred),
+            (5, 2, 1)
+        );
+        let rate = tp_app::services::analytics::spec("reply_rate").expect("reply rate metric");
+        assert_eq!(rate.extract(&totals), (0, 1));
+    }
+    tx.rollback().await?;
+    Ok(())
+}

@@ -156,9 +156,9 @@ async fn snapshot(
         }
         Tool::CompanyEnrich => {
             if lead.company_name.is_some() && lead.website.is_some() && lead.industry.is_some() {
-                return Err(problem(
-                    "This lead already has a company name, industry and website.",
-                ));
+                return Err(
+                    problem("This lead already has a company name, industry and website.").into(),
+                );
             }
             json!({"domain":service::domain(lead.company_domain.as_deref().unwrap_or_default())?})
         }

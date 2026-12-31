@@ -45,16 +45,25 @@ fn tls(dir: &Path) -> Arc<ServerConfig> {
             "OpenSSL could not issue the test certificate"
         );
     };
+    // Keep the certificate extensions independent of the host's OpenSSL defaults.
+    std::fs::write(
+        dir.join("ca.cnf"),
+        "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\n\
+         keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n",
+    )
+    .expect("certificate authority extensions");
     openssl(
-        "req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=LocalTestCA -addext basicConstraints=critical,CA:TRUE -keyout ca.key -out ca.pem",
+        "req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=LocalTestCA -config ca.cnf -extensions ca -keyout ca.key -out ca.pem",
     );
     openssl(
         "req -new -newkey rsa:2048 -nodes -subj /CN=localhost -keyout server.key -out server.csr",
     );
     std::fs::write(
         dir.join("server.ext"),
-        "basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
-    ).expect("certificate extensions");
+        "basicConstraints=critical,CA:FALSE\nsubjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n\
+         subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n",
+    )
+    .expect("certificate extensions");
     openssl(
         "x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 1 -extfile server.ext -out server.pem",
     );
@@ -195,22 +204,27 @@ fn imap_reply(line: &str, secret: &str, count: &AtomicUsize) -> String {
 }
 
 fn smtp_reply(line: &str, secret: &str, count: &AtomicUsize) -> &'static str {
-    if line.starts_with("EHLO ") {
-        "250-localhost\r\n250-AUTH PLAIN\r\n250 SIZE 1048576\r\n"
-    } else if let Some(encoded) = line.strip_prefix("AUTH PLAIN ") {
-        if encoded != STANDARD.encode(format!("\0probe\0{secret}")) {
-            return "535 5.7.8 Invalid login\r\n";
+    let mut fields = line.split_ascii_whitespace();
+    let command = fields.next().unwrap_or_default().to_ascii_uppercase();
+    assert_ne!(command, "MAIL", "a connection test must not send mail");
+    match command.as_str() {
+        "EHLO" => "250-localhost\r\n250-AUTH PLAIN\r\n250 SIZE 1048576\r\n",
+        "AUTH"
+            if fields
+                .next()
+                .is_some_and(|s| s.eq_ignore_ascii_case("PLAIN")) =>
+        {
+            let expected = STANDARD.encode(format!("\0probe\0{secret}"));
+            if fields.next() != Some(expected.as_str()) || fields.next().is_some() {
+                return "535 5.7.8 Invalid login\r\n";
+            }
+            count.fetch_add(1, Ordering::Release);
+            "235 2.7.0 Authenticated\r\n"
         }
-        count.fetch_add(1, Ordering::Release);
-        "235 2.7.0 Authenticated\r\n"
-    } else if line == "QUIT" {
-        "221 2.0.0 Closing\r\n"
-    } else {
-        assert!(
-            !line.starts_with("MAIL FROM"),
-            "a connection test must not send mail"
-        );
-        "502 5.5.1 Unsupported command\r\n"
+        // The SMTP probe checks the authenticated session before it quits.
+        "NOOP" => "250 2.0.0 OK\r\n",
+        "QUIT" => "221 2.0.0 Closing\r\n",
+        _ => "502 5.5.1 Unsupported command\r\n",
     }
 }
 
@@ -262,8 +276,6 @@ impl Api {
 
 fn check_probe(probe: &Value) {
     assert_eq!(probe["object"], "connection_test");
-    assert_eq!(probe["imap"]["reachable"], true);
-    assert_eq!(probe["smtp"]["reachable"], true);
     let stages = probe["stages"].as_array().expect("probe stages");
     assert_eq!(stages.len(), 8);
     for number in 1..=8 {
@@ -274,6 +286,8 @@ fn check_probe(probe: &Value) {
         assert_eq!(stage["ran"], number <= 6, "probe stage {number}");
         assert_eq!(stage["ok"], number <= 6, "probe stage {number}");
     }
+    assert_eq!(probe["imap"]["reachable"], true, "IMAP reachability");
+    assert_eq!(probe["smtp"]["reachable"], true, "SMTP reachability");
 }
 
 async fn verify_authentication_gate(ctx: &tp_app::AppCtx, workspace: WorkspaceId, id: &str) {
