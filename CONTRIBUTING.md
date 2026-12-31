@@ -16,7 +16,7 @@ cargo test --workspace
 cargo build --workspace
 ```
 
-Some integration tests need a disposable PostgreSQL database. Read [the test setup](backend/tests/common/mod.rs) before setting `OUTHEY_TEST_DATABASE_URL`. Keep it separate from your application database.
+For database tests, run `./scripts/test-database.sh` from the project root. It starts a temporary PostgreSQL container and removes it after the tests. To check setup, workspace access and public form submission, build the server with `cargo build --locked` in `backend`, then run `./scripts/smoke.sh` from the root. Both checks require Docker and OpenSSL. The second also requires Node.js 22 or later.
 
 The web app uses Astro and React. Use Node.js 26 and pnpm 12.6.0. From the repository root, run
 

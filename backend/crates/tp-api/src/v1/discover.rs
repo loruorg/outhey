@@ -311,7 +311,10 @@ impl MatchResponse {
         }
         let person = self.person.filter(|p| {
             p.email.as_deref().is_some_and(|email| {
-                !email.ends_with("@email_not_unlocked.com") && lead::normalize_email(email).is_ok()
+                lead::normalize_email(email).is_ok_and(|address| {
+                    address.domain != "email_not_unlocked.com"
+                        && !address.normalized.starts_with("email_not_unlocked@")
+                })
             })
         });
         Ok(DiscoveryReveal { person })
@@ -401,6 +404,13 @@ mod tests {
         let row: MatchResponse =
             serde_json::from_str(r#"{"person":{"id":"p","email":"unavailable"}}"#)?;
         assert!(row.contact("p").is_ok_and(|result| result.person.is_none()));
+        let row: MatchResponse = serde_json::from_str(
+            r#"{"person":{"id":"p","email":"email_not_unlocked@example.com"}}"#,
+        )?;
+        assert!(row.contact("p").is_ok_and(|result| result.person.is_none()));
+        let row: MatchResponse =
+            serde_json::from_str(r#"{"person":{"id":"p","email":"person@example.com"}}"#)?;
+        assert!(row.contact("p").is_ok_and(|result| result.person.is_some()));
         Ok(())
     }
 }

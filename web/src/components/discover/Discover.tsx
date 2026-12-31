@@ -222,7 +222,11 @@ export default function Discover() {
   function reveal(id: string) {
     if (confirm !== id || contacts.has(id)) return
     void run(async () => {
-      const key = revealKeys.current.get(id) ?? crypto.randomUUID()
+      const key =
+        revealKeys.current.get(id) ??
+        Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, '0'),
+        ).join('')
       revealKeys.current.set(id, key)
       try {
         const { person } = await api<{ person: Contact | null }>('discover/reveal', {

@@ -100,7 +100,7 @@ impl Plan {
                 && remote
                     .get("phones")
                     .and_then(Value::as_array)
-                    .is_some_and(|list| !list.is_empty())
+                    .is_none_or(|list| !list.is_empty())
             {
                 self.note = Some("Existing Pipedrive phone numbers stay in place.".to_owned());
             } else {
@@ -141,7 +141,7 @@ impl Plan {
                 "Shorten the external deal title to 240 characters or fewer.",
             ));
         }
-        self.label = title.clone();
+        self.label.clone_from(&title);
         self.add("title", name, push, text(local, "title"), Some(title));
         self.add(
             "close_date",
@@ -299,6 +299,36 @@ mod tests {
             )?;
             assert_eq!(Value::Object(plan.patch), expected);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn pipedrive_deal_push_keeps_stage_and_status() -> Result<(), DomainError> {
+        let remote = json!({"data":{"id":8,"title":"A","value":1,"currency":"USD","stage_id":3}});
+        let local = json!({"title":"B","amount":1234,"currency":"usd","status":"won","close_date":"2030-04-03"});
+        let plan = prepare("pipedrive", "deal", "8", true, &local, &remote)?;
+        assert_eq!(
+            Value::Object(plan.patch),
+            json!({"title":"B","value":12.34,"expected_close_date":"2030-04-03"})
+        );
+        assert!(prepare("pipedrive", "deal", "9", true, &local, &remote).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn salesforce_contact_pull_skips_blank_fields() -> Result<(), DomainError> {
+        let remote =
+            json!({"Id":"003ABC000000123","Email":"A@example.test","Title":"Editor","Phone":null});
+        let local = json!({"email":"a@example.test","phone":"555","title":"Writer"});
+        let plan = prepare(
+            "salesforce",
+            "contact",
+            "003ABC000000123",
+            false,
+            &local,
+            &remote,
+        )?;
+        assert_eq!(Value::Object(plan.patch), json!({"title":"Editor"}));
         Ok(())
     }
 }

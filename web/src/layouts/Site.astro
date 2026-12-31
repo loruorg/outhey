@@ -57,6 +57,10 @@ const schema = {
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="manifest" href="/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/app-touch.png" />
+    <meta name="theme-color" content="#f7f7fa" media="(prefers-color-scheme:light)" />
+    <meta name="theme-color" content="#131318" media="(prefers-color-scheme:dark)" />
     <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>{title}</title><meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}

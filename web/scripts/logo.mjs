@@ -121,3 +121,25 @@ for (const motion of ['launch', 'bank', 'brake', 'glide', 'turn']) {
     ) + '\n',
   )
 }
+
+// Keep the tip of the plane inside the circular launcher crop.
+for (const [suffix, size, mask] of [
+  ['192', 192, false],
+  ['512', 512, false],
+  ['mask', 512, true],
+  ['touch', 180, true],
+]) {
+  const art =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+    size +
+    '" height="' +
+    size +
+    '" viewBox="0 0 160 160"><defs>' +
+    defs +
+    '</defs><rect width="160" height="160" rx="' +
+    (mask ? 0 : 34) +
+    '" fill="#f5f2ff"/><g transform="translate(24 26)">' +
+    still +
+    '</g></svg>'
+  writeFileSync('public/app-' + suffix + '.png', new Resvg(art).render().asPng())
+}

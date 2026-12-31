@@ -5900,6 +5900,7 @@ dependencies = [
  "chrono",
  "futures",
  "governor",
+ "hex",
  "hmac 0.13.0",
  "http",
  "hyper",

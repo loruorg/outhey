@@ -69,3 +69,18 @@ To fill empty fields from HubSpot, open [Leads](/app/leads) and select **Enrichm
 The two directions have separate settings. Both skip suppressed leads. Lookups preserve existing field values and can reuse a cached result.
 
 For social posts, open [Social](/app/social) and connect your ViceVox account.
+
+## Sync one record with Pipedrive or Salesforce
+
+Open Integrations. Select Pipedrive or Salesforce and enter the account URL.
+Use a URL such as `https://team.pipedrive.com` or `https://team.my.salesforce.com`.
+Enter an OAuth access token with API access to read and update the records you need.
+Use **Replace token** when it expires.
+
+1. Choose a contact or deal. Select **Pull into Outhey** to update the local record, or **Push** to update the CRM.
+2. Select the Outhey record. Enter the numeric Pipedrive person or deal ID, or the Salesforce contact or opportunity ID. Copy all 15 or 18 characters of a Salesforce ID and keep the letter case.
+3. Select **Preview changes**. Check the record names and each field. Confirm to apply the changes and save the ID link. If a record changed, preview it again.
+
+Both records must exist. Contacts must have the same primary email. Outhey skips blank fields and copies deal amounts only when both records specify the same supported currency. Owners, stages and statuses stay in place.
+
+Each transfer runs once. **Remove link** clears the saved ID without deleting either record.

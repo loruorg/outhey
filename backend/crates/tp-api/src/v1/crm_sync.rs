@@ -208,7 +208,7 @@ async fn sync(
         plan.label,
         plan.changes
     ]);
-    let revision = format!("{:x}", Sha256::digest(facts.to_string().as_bytes()));
+    let revision = hex::encode(Sha256::digest(facts.to_string().as_bytes()));
     if let Some(expected) = selection.confirm_revision.as_deref() {
         if expected != revision || !account.current(&mut tx, row.config_version).await? {
             return Err(ApiError::with_detail(
