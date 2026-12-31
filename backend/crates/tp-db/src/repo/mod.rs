@@ -93,6 +93,7 @@ pub mod rate_limit;
 // defaulted to **true** and the settings UI reported the feature as on. Two
 // empty tables and a flag that says yes is the same defect as the orphaned
 // modules above, arriving from the other direction.
+pub mod report_schedule;
 pub mod report_share;
 pub mod scheduled_send;
 pub mod segment;

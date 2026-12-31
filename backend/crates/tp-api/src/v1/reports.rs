@@ -21,12 +21,16 @@
 use axum::Json;
 use axum::extract::{Query, State};
 use tp_app::services::analytics::{AnalyticsService, thousands};
+use tp_app::services::identity::Principal;
+use tp_db::repo::report_schedule as schedule;
+use tp_domain::auth::Permission;
+use tp_domain::ids::UserId;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
 use crate::error::ApiError;
-use crate::middleware::tenancy::Scoped;
+use crate::middleware::tenancy::{Scoped, ScopedGuarded};
 use crate::v1::analytics::RangeParams;
 
 /// Routes for this resource group.
@@ -34,6 +38,87 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(metric_definitions))
         .routes(routes!(deliverability_report))
+        .routes(routes!(get_schedule, set_schedule))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+struct ScheduleInput {
+    cadence: String,
+    enabled: bool,
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+struct ScheduleView {
+    cadence: String,
+    enabled: bool,
+    next_run_at: Option<chrono::DateTime<chrono::Utc>>,
+    last_run_at: Option<chrono::DateTime<chrono::Utc>>,
+    reports: Vec<String>,
+}
+
+fn recipient(scoped: &Scoped) -> Result<UserId, ApiError> {
+    scoped
+        .tenant
+        .require(scoped.principal(), Permission::AnalyticsRead)?;
+    match scoped.principal() {
+        Principal::Session(session) => Ok(session.user_id),
+        Principal::ApiKey(_) => Err(ApiError::with_detail(
+            crate::ErrorCode::NotFound,
+            "Sign in to manage your personal reports.",
+        )),
+    }
+}
+
+#[utoipa::path(get, path = "/reports/schedule", tag = "reports",
+    responses((status = 200, description = "Personal report schedule and latest summaries", body = ScheduleView)))]
+async fn get_schedule(
+    State(state): State<AppState>,
+    scoped: Scoped,
+) -> Result<Json<ScheduleView>, ApiError> {
+    let user = recipient(&scoped)?;
+    let workspace = scoped.tenant.workspace_id;
+    let mut conn = scoped.tenant.scope.acquire(state.ctx.pool()).await?;
+    let row = schedule::get(&mut conn, workspace, user).await?;
+    let reports = schedule::history(&mut conn, workspace, user).await?;
+    Ok(Json(ScheduleView {
+        enabled: row.as_ref().is_some_and(|r| r.enabled),
+        next_run_at: row.as_ref().filter(|r| r.enabled).map(|r| r.next_run_at),
+        last_run_at: row.as_ref().and_then(|r| r.last_run_at),
+        cadence: row.map_or_else(|| "weekly".to_owned(), |r| r.cadence),
+        reports,
+    }))
+}
+
+#[utoipa::path(put, path = "/reports/schedule", tag = "reports", request_body = ScheduleInput,
+    responses((status = 204, description = "Updated personal report schedule"),
+              (status = 422, description = "Unknown cadence")))]
+async fn set_schedule(
+    State(state): State<AppState>,
+    scoped: ScopedGuarded,
+    crate::extract::Json(body): crate::extract::Json<ScheduleInput>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let user = recipient(&scoped)?;
+    let next = tp_app::jobs::report_schedule::next_run(&body.cadence, state.ctx.now()).ok_or_else(
+        || {
+            ApiError::field(
+                "/cadence",
+                "invalid_cadence",
+                "Choose daily, weekly or monthly.",
+            )
+        },
+    )?;
+    let mut conn = scoped.tenant.scope.acquire(state.ctx.pool()).await?;
+    schedule::save(
+        &mut conn,
+        scoped.tenant.workspace_id,
+        user,
+        &body.cadence,
+        body.enabled,
+        next,
+    )
+    .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// One published definition, as the definitions page renders it.
@@ -423,5 +508,8 @@ mod tests {
         let paths = document["paths"].as_object().expect("paths");
         assert!(paths.contains_key("/reports/definitions"));
         assert!(paths.contains_key("/reports/deliverability"));
+        for method in ["get", "put"] {
+            assert!(paths["/reports/schedule"][method].is_object());
+        }
     }
 }

@@ -92,6 +92,18 @@ async fn seed(
     Ok(mailbox)
 }
 
+fn pricing_reply(mailbox: MailboxId) -> InboundMessage {
+    InboundMessage {
+        mailbox_id: Some(mailbox),
+        message_id: Some("<reply@example.com>".to_owned()),
+        in_reply_to: Some(ORIGINAL.to_owned()),
+        from_email: ADDRESS.to_owned(),
+        to_emails: vec!["sender@example.org".to_owned()],
+        text_body: Some("What is your price?".to_owned()),
+        ..InboundMessage::default()
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
 async fn a_worker_retry_cannot_duplicate_a_task_or_draft() -> Result<(), Box<dyn std::error::Error>>
@@ -106,15 +118,7 @@ async fn a_worker_retry_cannot_duplicate_a_task_or_draft() -> Result<(), Box<dyn
     let mailbox = seed(&mut tx, workspace, owner.user.id).await?;
     tx.commit().await?;
     let inbox = InboxService::new(ctx.clone());
-    let reply = InboundMessage {
-        mailbox_id: Some(mailbox),
-        message_id: Some("<reply@example.com>".to_owned()),
-        in_reply_to: Some(ORIGINAL.to_owned()),
-        from_email: ADDRESS.to_owned(),
-        to_emails: vec!["sender@example.org".to_owned()],
-        text_body: Some("What is your price?".to_owned()),
-        ..InboundMessage::default()
-    };
+    let reply = pricing_reply(mailbox);
     let (one, two) = tokio::join!(
         inbox.ingest(workspace, &reply),
         inbox.ingest(workspace, &reply)

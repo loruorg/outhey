@@ -5,21 +5,19 @@ description: How Outhey uses account data and mail, who can process it, and how 
 ---
 # Privacy policy
 
-Effective December 31, 2026
+December 31, 2026
 
-Outhey is run by Internet Technology Services LLC, a company in the United States. For anything on this page, write to [support@outhey.com](mailto:support@outhey.com).
+Internet Technology Services LLC, a US company, runs Outhey. Contact [support@outhey.com](mailto:support@outhey.com). For a self-hosted installation, contact the server operator.
 
 ## What we collect
 
-Our servers see the technical data of your visit, such as your IP address, your browser and the page you open. We use it for security and for visit statistics.
+Our servers receive your IP address, browser details and the page you visit. We use this information for security and visit statistics.
 
-If you make an account, we also keep your email address or sign-in ID, your profile, and whatever you make, post or send us. If you connect another service, we receive your ID there.
+We keep account details, sign-in IDs, profiles and content. This can include messages, contact records, form responses, delivery events and interactions with campaign emails.
 
-If you connect a mailbox, we process credentials, contact records, messages, and delivery events. When you schedule a social post, we send its content, media, destination, and publication time to ViceVox. If you use an AI feature, the model provider receives the text needed for that request.
+We process credentials and account IDs for services you connect. These services receive the data needed for your requests, such as a social post and its schedule, a contact to sync, or text for an AI draft.
 
-If you use an independent installation, contact its operator about the data on that server.
-
-We only use the cookies and browser storage that Outhey needs to work.
+We use only the cookies and browser storage that Outhey needs to work.
 
 ## Why we use it
 
@@ -43,4 +41,4 @@ You can ask for a copy of your data, correct it, delete it, move it to another s
 
 You must be 16 or older to make an account. Outhey is not meant for children under 13.
 
-When this policy changes, so does the date at the top. We tell account holders about important changes.
+We tell account holders about important changes to this policy.

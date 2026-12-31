@@ -546,6 +546,13 @@ export default function Access({ page }: { page: Page }) {
           New to Outhey? <a href="/register">Create an account</a>
         </p>
       )}
+      {!invite && step === 'login' && options?.setup === 'complete' && !options.registration && (
+        <p className="auth-support">
+          <span>
+            Ask a workspace admin for an invitation or <a href="/docs/self-host">run your own server</a>.
+          </span>
+        </p>
+      )}
       {!invite && step === 'login' && options && options.setup !== 'complete' && (
         <p>
           <a href="/setup">Set up this server</a>

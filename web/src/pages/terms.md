@@ -5,7 +5,7 @@ description: The rules for using Outhey, connecting services, and sending messag
 ---
 # Terms of use
 
-Effective December 31, 2026
+December 31, 2026
 
 These terms are an agreement between you and Internet Technology Services LLC ("we"). By using Outhey, you accept them. The [privacy policy](/privacy) covers personal data.
 

@@ -59,7 +59,6 @@ pub(crate) async fn supervise(ctx: AppCtx, shutdown: CancellationToken) {
         ticks = ?scheduler.names(),
         "worker supervisor started"
     );
-    log_unimplemented_ticks();
 
     // Both loops own their own cancellation, so joining them is enough: neither
     // returns until the token fires and its in-flight work has drained.
@@ -197,45 +196,12 @@ fn tick_registry(worker_id: uuid::Uuid) -> TickRegistry {
         tracing::error!(%error, "notification digest tick was not registered");
     }
 
-    registry
-}
-
-/// Ticks that `0061_queue_scheduler_tick.sql` seeds and this build does not
-/// implement.
-///
-/// Migrations are forward-only, so the rows cannot be removed; and the
-/// scheduler postpones an unhandled tick without a word, which is exactly how
-/// `campaign_plan` stayed invisible. Naming them here makes the omission a
-/// reviewable list instead of an absence, and [`log_unimplemented_ticks`] says
-/// so once per process.
-///
-/// `report_schedule` is unimplemented because **nothing can produce its
-/// input**: no repo, service or route in this workspace writes
-/// `scheduled_report`, so a handler would sweep a table nothing on this
-/// instance can fill. When the reporting subsystem lands, its package removes
-/// the name from here and registers a handler — and the test below makes that a
-/// compile-visible edit rather than something a reviewer has to notice.
-///
-/// `notification_digest` left this list when the notification subsystem landed:
-/// `tp_app::services::notification` writes `notification_channel` and
-/// `notification_policy`, and `tp_app::jobs::notification_digest` is the
-/// handler.
-const UNIMPLEMENTED_TICKS: &[&str] = &["report_schedule"];
-
-/// Say once, at boot, which seeded ticks this build will not run.
-fn log_unimplemented_ticks() {
-    if UNIMPLEMENTED_TICKS.is_empty() {
-        return;
+    if let Err(error) =
+        registry.register(Arc::new(tp_app::jobs::report_schedule::ReportScheduleTick))
+    {
+        tracing::error!(%error, "Scheduled report tick was not registered");
     }
-    // Once per process, at warn: an operator reading the boot banner learns
-    // which rows in `scheduler_tick` will sit at their interval doing nothing.
-    // Repeating it per interval would be 1 440 lines a day for a feature that
-    // does not exist, which trains people to ignore warnings.
-    tracing::warn!(
-        ticks = ?UNIMPLEMENTED_TICKS,
-        "these scheduler_tick rows have no handler in this build and will be postponed unread; \
-         nothing on this instance can write their input tables yet"
-    );
+    registry
 }
 
 /// Run workers without the HTTP server.
@@ -245,7 +211,9 @@ pub(crate) fn execute(effective: crate::config::Effective) -> anyhow::Result<i32
 
 #[cfg(test)]
 mod tests {
-    use super::{UNIMPLEMENTED_TICKS, log_unimplemented_ticks, tick_registry};
+    use super::tick_registry;
+
+    const UNIMPLEMENTED_TICKS: &[&str] = &[];
 
     /// Every periodic tick this build runs, by exact name.
     ///
@@ -265,6 +233,7 @@ mod tests {
         "campaign_plan",
         // Analytics and protection.
         "analytics_rollup",
+        "report_schedule",
         "protection_evaluate",
         // Data lifecycle.
         "retention_prune",
@@ -531,16 +500,8 @@ mod tests {
     }
 
     #[test]
-    fn an_unimplemented_tick_is_named_rather_than_merely_absent() {
-        assert!(!UNIMPLEMENTED_TICKS.is_empty() || EXPECTED_TICKS.len() == SEEDED_TICKS.len());
-        for name in UNIMPLEMENTED_TICKS {
-            assert!(
-                SEEDED_TICKS.contains(name),
-                "`{name}` is declared unimplemented but is not seeded; delete the entry"
-            );
-        }
-        // Cheap, but it is the only thing that proves the boot-time notice is
-        // reachable rather than dead code behind an empty list.
-        log_unimplemented_ticks();
+    fn every_seeded_tick_has_a_handler() {
+        assert_eq!(names().len(), SEEDED_TICKS.len());
+        assert!(names().contains(&"report_schedule"));
     }
 }

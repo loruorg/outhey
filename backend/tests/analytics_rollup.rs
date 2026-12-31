@@ -64,6 +64,7 @@ async fn every_analytics_endpoint_refuses_an_unauthenticated_caller_before_touch
         "/api/v1/analytics/incidents",
         "/api/v1/reports/definitions",
         "/api/v1/reports/deliverability",
+        "/api/v1/reports/schedule",
     ] {
         let (status, body) = call(path).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{path} answered {status}");
@@ -92,6 +93,7 @@ async fn the_analytics_and_report_surfaces_are_documented_in_the_openapi_contrac
         "/analytics/incidents/{incident_id}",
         "/reports/definitions",
         "/reports/deliverability",
+        "/reports/schedule",
     ] {
         assert!(paths.contains_key(path), "{path} is not in the contract");
     }
@@ -106,6 +108,58 @@ async fn a_range_that_cannot_be_served_is_refused_with_a_problem_document() {
     let (status, body) = call("/api/v1/analytics/overview?from=2020-01-01&to=2026-01-01").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert!(body["type"].is_string(), "RFC 9457 problem+json");
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
+async fn scheduled_report_creates_one_private_notification()
+-> Result<(), Box<dyn std::error::Error>> {
+    use tp_db::repo::report_schedule;
+    use tp_domain::ids::UserId;
+
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let owner = common::register_owner(&ctx, "report").await;
+    let workspace = owner.workspace_id;
+    let user = owner.user.id;
+    let mut tx = tp_db::WorkspaceScope::system_for(workspace)
+        .begin(ctx.pool())
+        .await?;
+    let now = ctx.now();
+    let next = now + chrono::Duration::days(1);
+    report_schedule::save(&mut tx, workspace, user, "weekly", false, next).await?;
+    report_schedule::save(&mut tx, workspace, user, "daily", true, now).await?;
+    let id = sqlx::query_scalar::<_, uuid::Uuid>(
+        "select id from scheduled_report where workspace_id = $1 and created_by = $2",
+    )
+    .bind(workspace)
+    .bind(user)
+    .fetch_one(&mut *tx)
+    .await?;
+    assert_eq!(
+        report_schedule::claim(&mut tx, workspace, id, now)
+            .await?
+            .as_deref(),
+        Some("daily")
+    );
+    let subject = "Activity report";
+    assert!(report_schedule::deliver(&mut tx, workspace, id, now, next, subject).await?);
+    assert!(!report_schedule::deliver(&mut tx, workspace, id, now, next, subject).await?);
+    assert_eq!(
+        report_schedule::history(&mut tx, workspace, user).await?,
+        [subject]
+    );
+    assert!(
+        report_schedule::history(&mut tx, workspace, UserId::new())
+            .await?
+            .is_empty()
+    );
+    assert!(
+        report_schedule::claim(&mut tx, workspace, id, now)
+            .await?
+            .is_none()
+    );
+    tx.rollback().await?;
+    Ok(())
 }
 
 // ── the tick contracts ──────────────────────────────────────────────────────

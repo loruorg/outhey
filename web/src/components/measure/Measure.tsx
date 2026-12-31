@@ -11,6 +11,7 @@ import MailboxHealth from './MailboxHealth'
 import MessageTimeline from './MessageTimeline'
 import Incidents from './Incidents'
 import Definitions from './Definitions'
+import ScheduledReports from './ScheduledReports'
 
 /**
  * Measure — the reporting surface.
@@ -43,6 +44,7 @@ const VIEWS = [
   { id: 'message', label: 'One message' },
   { id: 'incidents', label: 'Incidents' },
   { id: 'definitions', label: 'Definitions' },
+  { id: 'reports', label: 'Scheduled reports' },
 ] as const
 
 type ViewId = (typeof VIEWS)[number]['id']
@@ -135,6 +137,14 @@ export default function Measure(): ReactNode {
             <Incidents />
           </Section>
         )}
+        {view === 'reports' && (
+          <Section
+            title="Scheduled reports"
+            lede="Get a count of sent emails, personal replies and bounces in your workspace notifications. Only you receive the report."
+          >
+            <ScheduledReports />
+          </Section>
+        )}
         {view === 'definitions' && (
           <Section
             title="Metric definitions"
@@ -146,8 +156,8 @@ export default function Measure(): ReactNode {
       </div>
 
       <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
-        <kbd>1</kbd>–<kbd>6</kbd> switch view · <kbd>g</kbd> then a letter to move ·{' '}
-        <kbd>?</kbd> all shortcuts
+        <kbd>1</kbd>–<kbd>6</kbd> switch view · <kbd>g</kbd> then a letter to move · <kbd>?</kbd> all
+        shortcuts
       </p>
     </div>
   )
@@ -160,13 +170,7 @@ export default function Measure(): ReactNode {
  * of every weekday, and cold-email volume is weekday-shaped, so a 30-day window
  * silently double-counts two weekdays against the two before it.
  */
-function Window({
-  range,
-  onChange,
-}: {
-  range: Range
-  onChange: (next: Range) => void
-}): ReactNode {
+function Window({ range, onChange }: { range: Range; onChange: (next: Range) => void }): ReactNode {
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-stock-rule bg-stock-sunk px-6 py-3">
       <div>
@@ -196,8 +200,8 @@ function Window({
         />
       </div>
       <p className="record text-body-quiet">
-        Local days resolved in <span className="text-body">{range.timezone}</span>. A day is
-        counted where the send happened, not where the reader is.
+        Local days resolved in <span className="text-body">{range.timezone}</span>. A day is counted where
+        the send happened, not where the reader is.
       </p>
     </div>
   )
@@ -271,18 +275,18 @@ function OverviewView({ range }: { range: Range }): ReactNode {
         {empty ? (
           <Empty title="This instance has not sent anything in this range">
             <p>
-              Once a campaign starts sending, this becomes the list of published metrics: delivery,
-              bounce, complaint, unsubscribe, reply, positive reply and opportunity rates, each
-              with its numerator and denominator spelled out in counts.
+              Once a campaign starts sending, this becomes the list of published metrics: delivery, bounce,
+              complaint, unsubscribe, reply, positive reply and opportunity rates, each with its numerator
+              and denominator spelled out in counts.
             </p>
             <p>
-              Nothing is shown here in the meantime. No sample dashboard, no illustrative curve and
-              no placeholder percentage — a fabricated number on a reporting screen is
-              indistinguishable from a real one, and this is a pre-release instance.
+              Nothing is shown here in the meantime. No sample dashboard, no illustrative curve and no
+              placeholder percentage — a fabricated number on a reporting screen is indistinguishable from a
+              real one, and this is a pre-release instance.
             </p>
             <p>
-              Widening the window will not conjure history. If this instance has been sending, try a
-              range that covers it; the rollup only holds days it actually observed.
+              Widening the window will not conjure history. If this instance has been sending, try a range
+              that covers it; the rollup only holds days it actually observed.
             </p>
           </Empty>
         ) : (
@@ -360,9 +364,7 @@ function OverviewView({ range }: { range: Range }): ReactNode {
                   <th scope="row" className="py-1 pr-4 font-normal text-body-quiet">
                     Opens attributed to a proxy or privacy relay
                   </th>
-                  <td className="py-1 text-right text-body">
-                    {count(overview.measures.opens_proxy)}
-                  </td>
+                  <td className="py-1 text-right text-body">{count(overview.measures.opens_proxy)}</td>
                 </tr>
                 <tr>
                   <th scope="row" className="py-1 pr-4 font-normal text-body-quiet">
@@ -376,9 +378,7 @@ function OverviewView({ range }: { range: Range }): ReactNode {
                   <th scope="row" className="py-1 pr-4 font-normal text-body-quiet">
                     Opens with no proxy signature
                   </th>
-                  <td className="py-1 text-right text-body">
-                    {count(overview.measures.opens_human)}
-                  </td>
+                  <td className="py-1 text-right text-body">{count(overview.measures.opens_human)}</td>
                 </tr>
               </tbody>
             </table>

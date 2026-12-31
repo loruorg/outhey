@@ -22,6 +22,10 @@ description: Connect mailboxes, start a campaign, handle replies and schedule so
 - [Manage replies](/docs/replies) in the shared inbox. Assign a conversation, leave a note or schedule a reply.
 - [Set up playbooks](/docs/playbooks) to route replies and stop follow-ups.
 
+## Schedule an activity report
+
+Open [Reports](/app/measure) and select **Scheduled reports**. Choose a frequency and select **Start reports**. At 09:00 UTC, Outhey adds the previous period’s sent email, reply and bounce counts to your notifications. Weekly reports arrive on Monday. Monthly reports arrive on the first day of the month. Select **Pause** to stop new reports.
+
 ## Publish social posts
 
 [Connect ViceVox](/docs/vicevox) to choose which accounts your team can use. Send a post now or schedule it for later.

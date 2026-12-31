@@ -43,6 +43,7 @@ pub mod notification_digest;
 pub mod placement_test;
 pub mod reply_ingest;
 pub mod report_ingest;
+pub mod report_schedule;
 pub mod retention;
 pub mod send_email;
 // WP-11: the metering roll-up, the credit sweeper, the Stripe meter shipper and
