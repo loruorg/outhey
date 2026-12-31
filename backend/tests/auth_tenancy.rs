@@ -777,6 +777,8 @@ async fn invitations_allow_only_the_named_person_into_the_invited_workspace_once
     let url = common::require_database_url();
     let ctx = common::TestCtx::on(url.clone()).with_system_clock().build();
     let owner = common::register_owner(&ctx, "administrator").await;
+    assert!(owner.user.email_verified_at.is_none());
+    assert!(owner.verification_token.is_none());
     let workspaces = WorkspaceService::new(ctx.clone());
     let principal = Principal::Session(Box::new(owner.session.principal.clone()));
     let tenant = workspaces
@@ -840,4 +842,61 @@ async fn invitations_allow_only_the_named_person_into_the_invited_workspace_once
             .await,
         Err(AuthError::Conflict(_))
     ));
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn unverified_sessions_cannot_open_a_workspace_when_proof_is_required() {
+    use tp_app::services::identity::{AuthError, IdentityService};
+
+    let ctx = common::TestCtx::on(common::require_database_url())
+        .with_system_clock()
+        .with_config(|config| config.security.require_email_verification = true)
+        .build();
+    let account = common::register_owner(&ctx, "pending").await;
+    assert!(account.user.email_verified_at.is_none());
+    let identity = IdentityService::new(ctx.clone());
+    let token = account.session.token.expose();
+    assert!(matches!(
+        identity.authenticate_session(token).await,
+        Err(AuthError::EmailVerificationRequired)
+    ));
+    let request = |path| {
+        Request::builder()
+            .uri(path)
+            .header("cookie", format!("tp_session={token}"))
+            .body(Body::empty())
+            .expect("request")
+    };
+    let app = tp_api::router(ctx, None);
+    let pending = app
+        .clone()
+        .oneshot(request("/api/v1/auth/session"))
+        .await
+        .expect("session");
+    assert_eq!(pending.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(pending.into_body(), 16 * 1024)
+        .await
+        .expect("response");
+    let view = serde_json::from_slice::<serde_json::Value>(&bytes).expect("session result");
+    assert_eq!(view["verification_required"], true);
+    assert_eq!(view["workspaces"], serde_json::json!([]));
+    let denied = app
+        .clone()
+        .oneshot(request("/api/v1/members"))
+        .await
+        .expect("workspace");
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let link = account.verification_token.expect("verification link");
+    identity.verify_email(link.expose()).await.expect("verify");
+    assert!(matches!(
+        identity.verify_email(link.expose()).await,
+        Err(AuthError::InvalidToken)
+    ));
+    let allowed = app
+        .oneshot(request("/api/v1/members"))
+        .await
+        .expect("workspace");
+    assert_eq!(allowed.status(), StatusCode::OK);
 }

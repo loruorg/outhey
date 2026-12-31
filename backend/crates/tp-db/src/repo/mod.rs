@@ -50,6 +50,7 @@ pub mod campaign;
 // because a table nothing can reach is a table nothing writes, and that is
 // precisely how `complaint` sat empty while the rule that reads it shipped.
 pub mod complaint;
+pub mod crm_sync;
 pub mod custom_field;
 pub mod deal;
 pub mod domain;

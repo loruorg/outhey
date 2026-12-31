@@ -87,6 +87,36 @@ impl FromRequestParts<AppState> for Authenticated {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        Self::read(parts, state, SessionUse::Application).await
+    }
+}
+
+/// Session status, email proof, named invitations and logout remain available.
+/// It requires the same CSRF check as other cookie-authenticated writes.
+pub(crate) struct VerificationSession(pub Authenticated);
+
+impl FromRequestParts<AppState> for VerificationSession {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let auth = Authenticated::read(parts, state, SessionUse::Verification).await?;
+        auth.session()?;
+        crate::middleware::csrf::verify(parts, &state.ctx, auth.session_token.as_deref())?;
+        Ok(Self(auth))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SessionUse {
+    Application,
+    Verification,
+}
+
+impl Authenticated {
+    async fn read(parts: &Parts, state: &AppState, purpose: SessionUse) -> Result<Self, ApiError> {
         let ctx = &state.ctx;
         let client = client_info(&parts.headers, ctx);
         let service = IdentityService::new(ctx.clone());
@@ -99,7 +129,10 @@ impl FromRequestParts<AppState> for Authenticated {
         match (cookie, bearer) {
             (Some(_), Some(_)) => Err(ApiError::new(ErrorCode::AmbiguousCredentials)),
             (Some(token), None) => {
-                let principal = service.authenticate_session(&token).await?;
+                let principal = match purpose {
+                    SessionUse::Application => service.authenticate_session(&token).await?,
+                    SessionUse::Verification => service.session_for_verification(&token).await?.0,
+                };
                 Ok(Self {
                     principal: Principal::Session(Box::new(principal)),
                     session_token: Some(token),
@@ -230,6 +263,7 @@ pub fn map_auth_error(error: AuthError) -> ApiError {
         } => ApiError::new(ErrorCode::AccountLocked).with_retry_after(retry_after_seconds),
         AuthError::RegistrationDisabled => ApiError::new(ErrorCode::SignupDisabled),
         AuthError::SsoRequired => ApiError::new(ErrorCode::SsoRequired),
+        AuthError::EmailVerificationRequired => ApiError::new(ErrorCode::EmailVerificationRequired),
         AuthError::EmailTaken => ApiError::new(ErrorCode::EmailTaken),
         AuthError::TokenExpired => ApiError::new(ErrorCode::TokenExpired),
         AuthError::InvalidToken => ApiError::with_detail(
@@ -412,6 +446,7 @@ mod tests {
             ),
             (AuthError::RegistrationDisabled, StatusCode::NOT_IMPLEMENTED),
             (AuthError::SsoRequired, StatusCode::FORBIDDEN),
+            (AuthError::EmailVerificationRequired, StatusCode::FORBIDDEN),
             (AuthError::EmailTaken, StatusCode::CONFLICT),
             (AuthError::TokenExpired, StatusCode::GONE),
             (AuthError::ReauthRequired, StatusCode::FORBIDDEN),

@@ -1,3 +1,4 @@
+import CrmConnections from './CrmConnections'
 import { destinations, provider, type Destination } from './destinations'
 import {
   ArrowUpRight,
@@ -378,6 +379,7 @@ export default function Integrations() {
                 </button>
               )
             })}
+            <CrmConnections />
             <a href="/app/social" className="connect-link">
               <Send size={21} />
               <span>

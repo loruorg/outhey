@@ -30,10 +30,67 @@ use crate::v1::threads::{MatchCandidateView, map_inbox};
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(inbox_counts))
+        .routes(routes!(inbox_changes))
         .routes(routes!(unmatched_candidates))
         .routes(routes!(list_rules, create_rule))
         .routes(routes!(rule_proposals))
         .routes(routes!(set_rule_enabled))
+}
+
+fn should_reload(notice: &tp_app::EventNotice, workspace: uuid::Uuid) -> bool {
+    notice.is_resync()
+        || (notice.workspace_id == Some(workspace)
+            && matches!(
+                notice.kind.as_str(),
+                "message.received" | "thread.classified" | "thread.changed" | "automation.ran"
+            ))
+}
+
+/// The response only signals a change. The subsequent read checks current access
+/// and filters. Each wait ends before the router timeout and holds no connection.
+#[utoipa::path(
+    get, path = "/inbox/changes", tag = "inbox",
+    responses((status = 200, description = "Refresh the inbox"),
+              (status = 204, description = "No change during the wait"))
+)]
+async fn inbox_changes(
+    State(state): State<AppState>,
+    scoped: Scoped,
+) -> Result<StatusCode, ApiError> {
+    use tp_app::events::Received;
+    scoped
+        .tenant
+        .require(scoped.principal(), Permission::InboxRead)?;
+    let workspace = scoped.tenant.workspace_id.as_uuid();
+    let mut listener = state.ctx.bus().subscribe();
+    let change = async {
+        loop {
+            match listener.recv().await {
+                Received::Event(event) if !should_reload(&event, workspace) => {}
+                Received::Closed => return StatusCode::NO_CONTENT,
+                Received::Event(_) | Received::Lagged { .. } => return StatusCode::OK,
+            }
+        }
+    };
+    Ok(
+        tokio::time::timeout(std::time::Duration::from_secs(20), change)
+            .await
+            .unwrap_or(StatusCode::NO_CONTENT),
+    )
+}
+
+#[test]
+fn only_the_right_inbox_receives_a_change() {
+    let workspace = uuid::Uuid::now_v7();
+    let other = uuid::Uuid::now_v7();
+    let change = tp_app::EventNotice::new(workspace, "thread.changed", other);
+    assert!(should_reload(&change, workspace));
+    assert!(!should_reload(&change, other));
+    assert!(!should_reload(
+        &tp_app::EventNotice::new(workspace, "deal_created", other),
+        workspace
+    ));
+    assert!(should_reload(&tp_app::EventNotice::resync(), workspace));
 }
 
 /// The rail counts.

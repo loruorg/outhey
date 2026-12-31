@@ -4,6 +4,8 @@ const labels = {
   calendar: 'Calendar',
   campaigns: 'Campaigns',
   leads: 'Leads',
+  forms: 'Forms',
+  discover: 'Discover',
   pipeline: 'Pipeline',
   automations: 'Automations',
   social: 'Social posts',

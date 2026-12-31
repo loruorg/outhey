@@ -72,6 +72,7 @@ const SORT: &str = "slug";
 /// gets a `422` naming the set rather than a check-constraint violation
 /// surfacing as a `500`.
 pub const KINDS: &[&str] = &[
+    "crm",
     "verification",
     "enrichment",
     "search",
@@ -428,6 +429,27 @@ async fn put_provider(
     check_kind(&kind)?;
     check_slug(&slug)?;
 
+    let base_url =
+        if kind == "crm" {
+            if body.api_key.as_deref().is_none_or(|token| {
+                token.is_empty() || !token.bytes().all(|b| b.is_ascii_graphic())
+            }) {
+                return Err(
+                    tp_app::services::crm_sync::problem("Enter a new CRM access token.").into(),
+                );
+            }
+            Some(
+                tp_app::services::crm_sync::origin(
+                    &slug,
+                    body.base_url.as_deref().unwrap_or_default(),
+                )?
+                .origin()
+                .ascii_serialization(),
+            )
+        } else {
+            body.base_url.clone()
+        };
+
     let config = ProviderConfigInput {
         workspace_id: scoped.tenant.workspace_id,
         kind: kind.clone(),
@@ -440,7 +462,7 @@ async fn put_provider(
             .to_owned(),
         enabled: body.enabled.unwrap_or(true),
         priority: body.priority.unwrap_or(100),
-        base_url: body.base_url.clone(),
+        base_url,
         options: body
             .options
             .clone()

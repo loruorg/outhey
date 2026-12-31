@@ -16,6 +16,7 @@ env:
   DO_NOT_TRACK: '1'
   WRANGLER_SEND_METRICS: 'false'
   CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
 
 jobs:
   web:
@@ -59,6 +60,8 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test the server
-        run: cargo test --workspace --locked
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Build the self-hosted server
+        if: ${{ !cancelled() }}
         run: cargo build --locked --no-default-features --bin outhey

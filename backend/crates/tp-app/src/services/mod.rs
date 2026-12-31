@@ -28,6 +28,7 @@ pub mod bootstrap;
 pub mod campaign;
 pub mod capacity;
 pub mod crm;
+pub mod crm_sync;
 pub mod domain;
 pub mod identity;
 pub mod imap;

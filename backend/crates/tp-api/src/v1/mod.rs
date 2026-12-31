@@ -49,12 +49,15 @@ pub mod campaigns;
 pub mod capacity;
 pub mod config;
 pub mod crm;
+pub mod crm_sync;
 pub mod custom_fields;
+pub mod discover;
 pub mod domains;
 pub mod enrichment;
 pub mod events;
 pub mod exports;
 pub mod files;
+pub mod forms;
 pub mod gdpr;
 pub mod imports;
 pub mod incidents;
@@ -115,6 +118,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(sequences::routes())
         .merge(subsequences::routes())
         .merge(leads::routes())
+        .merge(discover::routes())
+        .merge(forms::routes())
         .merge(lead_lists::routes())
         .merge(segments::routes())
         .merge(custom_fields::routes())
@@ -132,6 +137,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(placement::routes())
         .merge(presence::routes())
         .merge(crm::routes())
+        .merge(crm_sync::routes())
         .merge(automations::routes())
         .merge(signals::routes())
         .merge(analytics::routes())

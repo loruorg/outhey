@@ -58,3 +58,19 @@ test('show corrective messages for structured API errors', async (t) => {
     (error) => error instanceof RequestError && error.status === 401 && error.message.includes('password'),
   )
 })
+
+test('a pending account must verify its address before it can open a workspace', async (t) => {
+  const { requireSession } = await import('../src/lib/session.ts?pending')
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ verification_required: true, active_workspace_id: null }),
+  )
+  const previous = globalThis.location
+  const redirects = []
+  try {
+    globalThis.location = { origin, replace: (path) => redirects.push(path) }
+    assert.equal(await requireSession(), null)
+    assert.deepEqual(redirects, ['/verify'])
+  } finally {
+    globalThis.location = previous
+  }
+})

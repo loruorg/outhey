@@ -137,6 +137,50 @@ async function run() {
     check((await call('crm/deals?limit=100')).data.length === 10)
     const drafts = (await call('campaigns')).data
     check(drafts.length === 1 && drafts[0].status === 'draft' && drafts[0].start_mode === 'manual')
+
+    const form = await call('forms', { published: true, content: {
+      title: 'Product inquiries', description: '', fields: ['first_name'], required: ['first_name'],
+      consent: 'I agree to a reply.', button: 'Submit', confirmation: 'Thank you.',
+    } }, 201)
+    const publicPath = '/api/v1/public/forms/' + form.public_id
+    // Send no session. A forged workspace header must not redirect the lead.
+    const anonymous = async (body, expected) => {
+      step = 'anonymous forms'
+      const res = await request(publicPath, {
+        method: body ? 'POST' : 'GET',
+        headers: {'content-type': 'application/json', 'x-workspace-id': setup.workspaces[0].id},
+        body: body ? JSON.stringify(body) : undefined,
+      })
+      httpStatus = res.status
+      check(res.status === expected)
+      if (res.status === 200) return res.json()
+      await res.body?.cancel()
+    }
+    const page = await anonymous(undefined, 200)
+    check(page.content.title === form.content.title && !page.workspace_id && !page.id && !page.lead_count)
+    const visitor = { revision: page.revision, email: 'visitor@example.org', first_name: 'Guest', consent: true }
+    await anonymous({ ...visitor, consent: false }, 422)
+    await anonymous({ ...visitor, workspace_id: setup.workspaces[0].id }, 422)
+    await anonymous({ ...visitor, website: 'bot' }, 204)
+    check((await call('forms')).forms[0].lead_count === 0)
+    await anonymous(visitor, 204)
+    await anonymous({ ...visitor, first_name: 'Changed' }, 204)
+    check((await call('forms')).forms[0].lead_count === 1)
+    const captured = (await call('leads?q=visitor')).data
+    check(captured.length === 1 && captured[0].first_name === 'Guest' && captured[0].workspace_id === studio.id)
+    check(captured[0].list_ids.length === 0)
+    headers['x-workspace-id'] = setup.workspaces[0].id
+    check((await call('forms')).forms.length === 0 && (await call('leads?q=visitor')).data.length === 0)
+    headers['x-workspace-id'] = studio.id
+    step = 'pause form'
+    const paused = await request('/api/v1/forms/' + form.id, {
+      method: 'PUT', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ revision: form.revision, content: form.content, published: false }),
+    })
+    httpStatus = paused.status
+    check(paused.ok && !(await paused.json()).published)
+    await anonymous(undefined, 404)
+    await anonymous(visitor, 404)
   } finally {
     const previousStep = step
     const previousStatus = httpStatus

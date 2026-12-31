@@ -9,6 +9,7 @@ export interface Workspace {
 
 export interface Session {
   status: 'authenticated'
+  verification_required?: boolean
   user: {
     id: string
     name: string
@@ -126,6 +127,10 @@ export function getSession(): Promise<Session | null> {
 
 export async function requireSession(): Promise<Session | null> {
   const session = await getSession()
+  if (session?.verification_required) {
+    location.replace('/verify')
+    return null
+  }
   if (!session) location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search))
   return session
 }

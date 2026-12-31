@@ -25,6 +25,8 @@ const PAGES: &[&str] = &[
     "calendar",
     "campaigns",
     "leads",
+    "forms",
+    "discover",
     "pipeline",
     "automations",
     "social",

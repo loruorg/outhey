@@ -525,6 +525,11 @@ async fn handle_thread(
         )
         .await
         .map_err(map_inbox)?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -575,6 +580,11 @@ async fn assign_thread(
         )
         .await
         .map_err(map_inbox)?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -615,6 +625,11 @@ async fn snooze_thread(
         )
         .await
         .map_err(map_inbox)?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -663,6 +678,11 @@ async fn classify_thread(
         )
         .await
         .map_err(map_inbox)?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -712,6 +732,11 @@ async fn attach_lead(
         )
         .await
         .map_err(map_inbox)?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -841,6 +866,11 @@ async fn create_note(
         .find(|note| note.id == note_id)
         .map(NoteView::new)
         .ok_or_else(|| ApiError::new(ErrorCode::NotFound))?;
+    state.ctx.bus().publish(tp_app::EventNotice::new(
+        scoped.tenant.workspace_id.as_uuid(),
+        "thread.changed",
+        id.as_uuid(),
+    ));
     Ok((StatusCode::CREATED, Json(view)))
 }
 
@@ -926,6 +956,13 @@ async fn bulk_threads(
         .bulk(workspace, actor, &ids, action)
         .await
         .map_err(map_inbox)?;
+    if let Some(first) = ids.first() {
+        state.ctx.bus().publish(tp_app::EventNotice::new(
+            workspace.as_uuid(),
+            "thread.changed",
+            first.as_uuid(),
+        ));
+    }
     Ok(Json(BulkResponse {
         object: "bulk_result",
         affected,

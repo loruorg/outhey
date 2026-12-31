@@ -37,6 +37,8 @@ import {
   LockKeyhole,
   FileLock2,
   CodeXml,
+  Telescope,
+  ClipboardList,
 } from 'lucide-react'
 
 interface Props {
@@ -51,6 +53,8 @@ const primary = [
   ['calendar', 'Calendar', CalendarDays, 'j'],
   ['campaigns', 'Campaigns', Send, 'c'],
   ['leads', 'Leads', Users, 'l'],
+  ['discover', 'Discover', Telescope, '1'],
+  ['forms', 'Forms', ClipboardList, '2'],
   ['pipeline', 'Pipeline', Kanban, 'p'],
   ['automations', 'Automations', Workflow, 'f'],
   ['social', 'Social posts', Radio, 'b'],
@@ -102,11 +106,11 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         >
         <nav aria-label="Workspace">
           {
-            primary.map(([id, label, Icon], index) => (
+            primary.map(([id, label, Icon]) => (
               <a
                 href={href(id)}
                 aria-current={section === id ? 'page' : undefined}
-                class:list={[{ 'new-group': [3, 8, 13].includes(index) }]}
+                class:list={[{ 'new-group': ['campaigns', 'mailboxes', 'team'].includes(id) }]}
               >
                 <Icon size={17} />
                 {label}
@@ -174,7 +178,7 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         <a href="https://github.com/loruorg/outhey"><CodeXml size={17} />Source code</a>
       </nav>
       <p id="no-match" hidden>No matching page. Try another name.</p>
-      <p>Press G, then a letter to open a page. Press Esc to close.</p>
+      <p>Press G, then the shortcut key to open a page. Press Esc to close.</p>
     </dialog>
     <script>
       import { api, requireSession, signOut, switchWorkspace } from '../lib/session'

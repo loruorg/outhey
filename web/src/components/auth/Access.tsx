@@ -254,6 +254,7 @@ export default function Access({ page }: { page: Page }) {
           })
         }
         if (result.status === 'mfa_required') setStep('code')
+        else if (result.verification_required && !invite) location.replace('/verify')
         else if (invite && step !== 'invite') {
           setSession(result)
           setStep('join')
@@ -291,6 +292,10 @@ export default function Access({ page }: { page: Page }) {
     setBusy(true)
     try {
       await api<void>('auth/logout', { method: 'POST' })
+      if (step === 'verify') {
+        location.replace('/login')
+        return
+      }
       setSession(null)
       change('login')
     } catch (reason) {
@@ -305,18 +310,22 @@ export default function Access({ page }: { page: Page }) {
       <a href="/login">Back to sign in</a>
     </p>
   )
+  const pending = step === 'verify' && !link && session?.verification_required
+  const leaveVerification = pending ? (
+    <button type="button" className="auth-link" disabled={busy} onClick={() => void changeAccount()}>
+      Sign out
+    </button>
+  ) : (
+    <a href="/app">Open workspace</a>
+  )
+  const verificationAction = pending ? 'Resend verification link' : 'Send verification link'
   if (done)
     return (
       <>
         <h1>{headings[step]}</h1>
         <p role="status">{done}</p>
-        {step === 'verify' ? (
-          <p>
-            <a href="/app">Open workspace</a>
-          </p>
-        ) : (
-          signin
-        )}
+        {error && <p role="alert">{error}</p>}
+        {step === 'verify' ? <p>{leaveVerification}</p> : signin}
       </>
     )
   if (alreadySetUp || signupClosed)
@@ -375,9 +384,8 @@ export default function Access({ page }: { page: Page }) {
                 ? 'Your address is verified.'
                 : 'Ask your administrator to configure email for this server.'}
             </p>
-            <p>
-              <a href="/app">Open workspace</a>
-            </p>
+            {error && <p role="alert">{error}</p>}
+            <p>{leaveVerification}</p>
           </>
         )}
       </>
@@ -397,7 +405,9 @@ export default function Access({ page }: { page: Page }) {
         <p>
           {link
             ? 'Confirm that this email address is yours.'
-            : 'Send a verification link to your account email.'}
+            : session?.verification_required
+              ? 'Check your inbox for a verification link. You can request another link here.'
+              : 'Send a verification link to your account email.'}
         </p>
       )}
       {step === 'reset' && <p>Enter your account email to get a reset link.</p>}
@@ -499,7 +509,7 @@ export default function Access({ page }: { page: Page }) {
             </label>
           )}
           <button type="submit" className="action" disabled={busy || !options}>
-            {busy ? 'Working…' : step === 'verify' && !link ? 'Send verification link' : actions[step]}
+            {busy ? 'Working…' : step === 'verify' && !link ? verificationAction : actions[step]}
             <ArrowRight aria-hidden="true" size={17} />
           </button>
         </form>
@@ -541,7 +551,7 @@ export default function Access({ page }: { page: Page }) {
           <a href="/setup">Set up this server</a>
         </p>
       )}
-      {step !== 'login' && !invite && !secondFactor && signin}
+      {step !== 'login' && !invite && !secondFactor && (pending ? <p>{leaveVerification}</p> : signin)}
     </>
   )
 }

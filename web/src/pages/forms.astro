@@ -1,0 +1,25 @@
+---
+import '../styles/global.css'
+import '../components/forms/forms.css'
+import Brand from '../components/Brand.astro'
+import Visitor from '../components/forms/Visitor'
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Contact form | Outhey</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body class="capture-public">
+    <main>
+      <Visitor client:load />
+      <noscript>Enable JavaScript to open this form.</noscript>
+      <Brand />
+    </main>
+  </body>
+</html>

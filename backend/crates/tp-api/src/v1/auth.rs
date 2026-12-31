@@ -67,7 +67,7 @@ use tp_app::AppCtx;
 use tp_app::services::bootstrap::{BootstrapService, BootstrapState, TokenSource};
 use tp_app::services::identity::{
     CSRF_COOKIE, IdentityService, IssuedSession, LoginOutcome, MFA_COOKIE, MfaProof, ReauthProof,
-    Registration, SESSION_COOKIE,
+    Registration, SESSION_COOKIE, SessionPrincipal,
 };
 use tp_app::services::notification::NotificationService;
 use tp_app::services::workspace::WorkspaceService;
@@ -80,7 +80,7 @@ use utoipa_axum::routes;
 use crate::AppState;
 use crate::error::{ApiError, ErrorCode};
 use crate::extract::{Json as ReqJson, ValidJson};
-use crate::middleware::auth::{Authenticated, Guarded};
+use crate::middleware::auth::{Authenticated, Guarded, VerificationSession};
 use crate::middleware::rate_limit::{AuthAttempt, ClientAddress, enforce_for_principal};
 
 /// Routes for this resource group.
@@ -208,6 +208,8 @@ pub struct SessionResult {
     pub active_workspace_id: Option<WorkspaceId>,
     /// Whether a second factor is still outstanding.
     pub mfa_required: bool,
+    /// The user must verify their current address before they can enter a workspace.
+    pub verification_required: bool,
     /// What may be presented, when one is.
     pub mfa_methods: Vec<String>,
     /// When the session expires — the earlier of the two deadlines, which is
@@ -362,20 +364,42 @@ fn mfa_cookie(ctx: &AppCtx, token: &str) -> HeaderMap {
 
 /// Build the `session_result` a completed login returns.
 async fn session_result(ctx: &AppCtx, issued: &IssuedSession) -> Result<SessionResult, ApiError> {
+    session_view(
+        ctx,
+        &issued.principal,
+        Some(issued.deadlines.effective_expires_at()),
+    )
+    .await
+}
+
+async fn session_view(
+    ctx: &AppCtx,
+    session: &SessionPrincipal,
+    expires_at: Option<DateTime<Utc>>,
+) -> Result<SessionResult, ApiError> {
     let identity = IdentityService::new(ctx.clone());
     let user = {
         let mut conn = tp_db::WorkspaceScope::system()
             .acquire(ctx.pool())
             .await
             .map_err(ApiError::from)?;
-        tp_db::repo::user::require(&mut conn, issued.principal.user_id)
+        tp_db::repo::user::require(&mut conn, session.user_id)
             .await
             .map_err(ApiError::from)?
     };
     let mfa_enabled = identity.has_totp(user.id).await?;
-    let workspaces = WorkspaceService::new(ctx.clone())
-        .list_for_session(&issued.principal, 100)
-        .await?;
+    let verification_required =
+        ctx.config().security.require_email_verification && user.email_verified_at.is_none();
+    let (workspaces, active_workspace_id) = if verification_required {
+        (Vec::new(), None)
+    } else {
+        (
+            WorkspaceService::new(ctx.clone())
+                .list_for_session(session, 100)
+                .await?,
+            session.active_workspace_id,
+        )
+    };
 
     Ok(SessionResult {
         object: "session_result",
@@ -391,10 +415,11 @@ async fn session_result(ctx: &AppCtx, issued: &IssuedSession) -> Result<SessionR
                 last_active_at,
             })
             .collect(),
-        active_workspace_id: issued.principal.active_workspace_id,
+        active_workspace_id,
+        verification_required,
         mfa_required: false,
         mfa_methods: Vec::new(),
-        expires_at: Some(issued.deadlines.effective_expires_at()),
+        expires_at,
     })
 }
 
@@ -749,6 +774,7 @@ async fn login(
                 workspaces: Vec::new(),
                 active_workspace_id: None,
                 mfa_required: true,
+                verification_required: false,
                 mfa_methods: methods.into_iter().map(str::to_owned).collect(),
                 expires_at: Some(expires_at),
             }),
@@ -865,7 +891,7 @@ async fn login_mfa(
 )]
 async fn logout(
     State(state): State<AppState>,
-    auth: Guarded,
+    VerificationSession(auth): VerificationSession,
 ) -> Result<impl IntoResponse, ApiError> {
     let session = auth.session()?;
     IdentityService::new(state.ctx.clone())
@@ -886,7 +912,7 @@ async fn logout(
 )]
 async fn current_session(
     State(state): State<AppState>,
-    auth: Authenticated,
+    VerificationSession(auth): VerificationSession,
 ) -> Result<Json<SessionResult>, ApiError> {
     let ctx = &state.ctx;
     // The per-workspace and per-API-key dimensions, which only exist once the
@@ -896,41 +922,7 @@ async fn current_session(
     // somebody else's allowance by naming them. The IP dimension has already
     // been counted for this request and is not passed again.
     enforce_for_principal(ctx, tp_db::counters::RateClass::Read, &auth.principal).await?;
-    let session = auth.session()?;
-    let identity = IdentityService::new(ctx.clone());
-
-    let user = {
-        let mut conn = tp_db::WorkspaceScope::system()
-            .acquire(ctx.pool())
-            .await
-            .map_err(ApiError::from)?;
-        tp_db::repo::user::require(&mut conn, session.user_id)
-            .await
-            .map_err(ApiError::from)?
-    };
-    let workspaces = WorkspaceService::new(ctx.clone())
-        .list_for_session(session, 100)
-        .await?;
-
-    Ok(Json(SessionResult {
-        object: "session_result",
-        status: "authenticated",
-        user: Some(UserView::new(&user, identity.has_totp(user.id).await?)),
-        workspaces: workspaces
-            .into_iter()
-            .map(|(row, role, last_active_at)| WorkspaceMembershipView {
-                id: row.id,
-                name: row.name,
-                slug: row.slug,
-                role,
-                last_active_at,
-            })
-            .collect(),
-        active_workspace_id: session.active_workspace_id,
-        mfa_required: false,
-        mfa_methods: Vec::new(),
-        expires_at: None,
-    }))
+    Ok(Json(session_view(ctx, auth.session()?, None).await?))
 }
 
 // ── Password reset ──────────────────────────────────────────────────────────
@@ -1070,7 +1062,7 @@ async fn reset_password(
 )]
 async fn send_email_verification(
     State(state): State<AppState>,
-    auth: Guarded,
+    VerificationSession(auth): VerificationSession,
 ) -> Result<impl IntoResponse, ApiError> {
     let ctx = &state.ctx;
     // This one sends mail, so an unmetered loop over it is a mail bomb signed
@@ -1684,7 +1676,7 @@ pub struct AcceptInviteResponse {
 async fn accept_invite(
     State(state): State<AppState>,
     ClientAddress(address): ClientAddress,
-    auth: Guarded,
+    VerificationSession(auth): VerificationSession,
     ReqJson(body): ReqJson<AcceptInviteRequest>,
 ) -> Result<Json<AcceptInviteResponse>, ApiError> {
     let ctx = &state.ctx;

@@ -865,6 +865,7 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
 /* --------------------------------------------------------------- the pane */
 
 interface ThreadDetailProps {
+  revision?: number
   threadId: string
   /** Shown before the fetch resolves, so the pane is never blank on open. */
   fallbackSubject?: string
@@ -875,6 +876,7 @@ interface ThreadDetailProps {
 }
 
 export default function ThreadDetail({
+  revision = 0,
   threadId,
   fallbackSubject,
   fallbackLead,
@@ -911,9 +913,12 @@ export default function ThreadDetail({
     return payload.data ?? []
   }, [])
 
+  const generation = useRef(0)
+  const lastRevision = useRef(revision)
   const load = useCallback(
-    async (id: string) => {
-      setState('loading')
+    async (id: string, background = false) => {
+      const version = ++generation.current
+      if (!background) setState('loading')
       setError('')
       try {
         const threadRes = await apiFetch(api(`/threads/${encodeURIComponent(id)}`), FETCH)
@@ -932,11 +937,17 @@ export default function ThreadDetail({
           })(),
         ])
 
+        if (version !== generation.current) return
         setThread(threadView)
         setMessages(messageRows)
         setNotes(noteRows)
         setState('ready')
       } catch (cause) {
+        if (version !== generation.current) return
+        if (background) {
+          setActionError(failure(cause))
+          return
+        }
         setError(cause instanceof Error ? cause.message : 'The conversation could not be opened.')
         setState('error')
       }
@@ -955,6 +966,14 @@ export default function ThreadDetail({
     setMailboxProblem(null)
     void load(threadId)
   }, [threadId, load])
+
+  useEffect(() => {
+    if (lastRevision.current === revision || state !== 'ready' || sending) return
+    lastRevision.current = revision
+    readMarked.current = null
+    void load(threadId, true)
+    setRefresh((value) => value + 1)
+  }, [load, threadId, revision, state, sending])
 
   // The originating mailbox, read back by id. The composer shows the address it
   // resolved rather than the one the row happened to print.

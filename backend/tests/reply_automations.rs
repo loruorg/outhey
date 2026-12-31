@@ -119,10 +119,20 @@ async fn a_worker_retry_cannot_duplicate_a_task_or_draft() -> Result<(), Box<dyn
         inbox.ingest(workspace, &reply),
         inbox.ingest(workspace, &reply)
     );
-    let thread = match (one?, two?) {
-        (Ingested::Stored { thread_id, .. }, Ingested::Duplicate)
-        | (Ingested::Duplicate, Ingested::Stored { thread_id, .. }) => thread_id,
-        _ => return Err("a duplicate reply must not open another conversation".into()),
+    let ((
+        Ingested::Stored {
+            thread_id: thread, ..
+        },
+        Ingested::Duplicate,
+    )
+    | (
+        Ingested::Duplicate,
+        Ingested::Stored {
+            thread_id: thread, ..
+        },
+    )) = (one?, two?)
+    else {
+        return Err("a duplicate reply must not open another conversation".into());
     };
     let previous = inbox.classify(workspace, thread, &reply, &[], None).await?;
     let current = inbox.classify(workspace, thread, &reply, &[], None).await?;

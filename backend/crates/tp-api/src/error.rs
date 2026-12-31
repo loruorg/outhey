@@ -170,6 +170,8 @@ error_catalogue! {
     UnsuppressionForbidden => ("unsuppression_forbidden", FORBIDDEN, "This suppression cannot be removed"),
     /// Password login attempted where SSO is mandated.
     SsoRequired => ("sso_required", FORBIDDEN, "Single sign-on is required"),
+    /// Pending accounts can request a verification link and sign out.
+    EmailVerificationRequired => ("email_verification_required", FORBIDDEN, "Verify your email address to open the workspace"),
 
     // ── 404 / 405 ───────────────────────────────────────────────────────────
     /// Not found — **including** a resource in another workspace. Never a 403,

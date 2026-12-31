@@ -165,6 +165,9 @@ pub enum AuthError {
     /// Password login is not available for this account or instance.
     #[error("single sign-on is required")]
     SsoRequired,
+    /// Workspace access requires proof of this account’s email address.
+    #[error("verify your email address to open the workspace")]
+    EmailVerificationRequired,
     /// The address is already registered.
     #[error("that email address is already in use")]
     EmailTaken,
@@ -280,6 +283,7 @@ impl AuthError {
             Self::Db(_)
             | Self::Domain(_)
             | Self::RegistrationDisabled
+            | Self::EmailVerificationRequired
             | Self::ReauthRequired
             | Self::NotFound
             | Self::Conflict(_)
@@ -708,6 +712,19 @@ impl IdentityService {
         &self,
         presented: &str,
     ) -> Result<SessionPrincipal, AuthError> {
+        let (session, pending) = self.session_for_verification(presented).await?;
+        if pending {
+            return Err(AuthError::EmailVerificationRequired);
+        }
+        Ok(session)
+    }
+
+    /// Read the current session for verification or logout. All other
+    /// operations must use [`Self::authenticate_session`].
+    pub async fn session_for_verification(
+        &self,
+        presented: &str,
+    ) -> Result<(SessionPrincipal, bool), AuthError> {
         // A malformed cookie costs no query.
         let token = SessionToken::parse(presented).ok_or(AuthError::Unauthenticated)?;
         let digest = self.session_pepper().digest(token.as_bytes());
@@ -755,7 +772,8 @@ impl IdentityService {
         }
         tx.commit().await?;
 
-        Ok(principal_from(&row))
+        let pending = self.ctx.config().security.require_email_verification && !row.email_verified;
+        Ok((principal_from(&row), pending))
     }
 
     /// Resolve an `Authorization: Bearer` key into a principal.
@@ -884,8 +902,11 @@ impl IdentityService {
         let hash = spawn_hash(request.password).await?;
         let user_id = UserId::new();
         let now = self.now();
-        let require_verification = self.ctx.config().security.require_email_verification
-            && !matches!(enrollment, Enrollment::Invitation { .. });
+        // Turning off the login requirement cannot prove ownership of an
+        // address. A later OIDC link needs a verified local address.
+        let verified = matches!(enrollment, Enrollment::Invitation { .. });
+        let require_verification =
+            self.ctx.config().security.require_email_verification && !verified;
         let instance_admin = matches!(enrollment, Enrollment::Bootstrap);
 
         // Save the user, membership and first-run claim together. A revoked
@@ -898,7 +919,7 @@ impl IdentityService {
                 email: request.email.clone(),
                 name: name.clone(),
                 password_hash: Some(hash),
-                email_verified_at: (!require_verification).then_some(now),
+                email_verified_at: verified.then_some(now),
                 is_instance_admin: instance_admin,
                 locale: "en".to_owned(),
                 timezone: self.ctx.config().features.default_timezone.clone(),

@@ -198,6 +198,8 @@ pub struct AuthenticatedSession {
     pub user_name: String,
     /// The user's address.
     pub user_email: String,
+    /// Whether this account has proved ownership of its current address.
+    pub email_verified: bool,
     /// `active` or `suspended`. A suspended user's session is refused.
     pub user_status: super::user::UserStatus,
     /// Instance-admin flag, for `/system/*`.
@@ -213,6 +215,7 @@ macro_rules! session_columns {
          s.client_kind, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, \
          s.mfa_satisfied_at, s.elevated_until, s.revoked_at, \
          u.name as user_name, u.email as user_email, u.status as user_status, \
+         u.email_verified_at is not null as email_verified, \
          u.is_instance_admin as user_is_instance_admin, \
          u.scheduled_deletion_at as user_scheduled_deletion_at"
     };
@@ -1214,6 +1217,7 @@ mod tests {
             "s.revoked_at",
             "user_name",
             "user_email",
+            "email_verified",
             "user_status",
             "user_is_instance_admin",
             "user_scheduled_deletion_at",

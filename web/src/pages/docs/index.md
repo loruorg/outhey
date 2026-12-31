@@ -12,6 +12,11 @@ description: Connect mailboxes, start a campaign, handle replies and schedule so
 2. [Add leads](/docs/leads) from a CSV file or enter them one at a time.
 3. [Build a campaign](/docs/campaigns). Preview each email with a lead’s details, set the hours and run the launch checks.
 
+## Find contacts
+
+- [Search for contacts](/docs/discover) and review the results before import.
+- [Create a form](/docs/forms) to collect contact details.
+
 ## Work with replies
 
 - [Manage replies](/docs/replies) in the shared inbox. Assign a conversation, leave a note or schedule a reply.

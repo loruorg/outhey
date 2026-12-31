@@ -6,6 +6,7 @@ import { failure } from '../crm/Forms'
 import { fetchMemberNames } from '../crm/api'
 import ThreadDetail from './ThreadDetail'
 import './inbox.css'
+import { useInboxChanges } from './useInboxChanges'
 
 interface Thread {
   id: string
@@ -60,6 +61,8 @@ export default function Inbox() {
   const [refresh, setRefresh] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const inflight = useRef<AbortController | null>(null)
+  const revision = useInboxChanges(!outbox && !compose)
+  const [lastSeen, setLastSeen] = useState(0)
   const rows = page?.data ?? []
   const current = rows.find((row) => row.id === open)
 
@@ -121,6 +124,13 @@ export default function Inbox() {
       inflight.current?.abort()
     }
   }, [load, query, refresh])
+
+  useEffect(() => {
+    if (!revision || revision === lastSeen || selection.length || loading || busy || rows.length > 100)
+      return
+    setLastSeen(revision)
+    void load()
+  }, [revision, lastSeen, selection.length, loading, busy, rows.length, load])
 
   const markRead = useCallback(
     (id: string) =>
@@ -438,6 +448,7 @@ export default function Inbox() {
         <ThreadDetail
           key={open}
           threadId={open}
+          revision={revision}
           fallbackSubject={current?.subject ?? undefined}
           fallbackLead={current ? person(current)?.email : undefined}
           onClose={close}

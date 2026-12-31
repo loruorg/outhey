@@ -14,7 +14,7 @@ trap 'find "$scratch" -depth -delete' EXIT
 if [ "${1:-}" = '--first-deploy' ]; then
   printf '{}\n' > "$scratch/before.json"
 else
-  curl -fsS --max-time 30 https://outhey.com/page-dates.json -o "$scratch/before.json"
+  curl -fsS --doh-url https://cloudflare-dns.com/dns-query --max-time 30 https://outhey.com/page-dates.json -o "$scratch/before.json"
 fi
 cd web || exit 1
 pnpm install --frozen-lockfile
