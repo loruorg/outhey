@@ -1,0 +1,335 @@
+---
+import '../styles/global.css'
+import '../styles/app.css'
+import Brand from '../components/Brand.astro'
+import {
+  LayoutGrid,
+  Mail,
+  Inbox,
+  Users,
+  Kanban,
+  CalendarDays,
+  Send,
+  Flame,
+  Radio,
+  ShieldCheck,
+  Globe2,
+  Workflow,
+  ChartNoAxesCombined,
+  Settings,
+  Plug,
+  Server,
+  PanelLeft,
+  Search,
+  LogOut,
+  X,
+  Keyboard,
+  Bell,
+  UsersRound,
+  ChevronDown,
+  Plus,
+  AlertTriangle,
+  Upload,
+  ScanSearch,
+  Link2,
+  Sparkles,
+  LockKeyhole,
+  FileLock2,
+  CodeXml,
+} from 'lucide-react'
+
+interface Props {
+  title: string
+  section: string
+  status?: string
+}
+const { title, section } = Astro.props
+const primary = [
+  ['overview', 'Overview', LayoutGrid, 'h'],
+  ['inbox', 'Inbox', Inbox, 'i'],
+  ['calendar', 'Calendar', CalendarDays, 'j'],
+  ['campaigns', 'Campaigns', Send, 'c'],
+  ['leads', 'Leads', Users, 'l'],
+  ['pipeline', 'Pipeline', Kanban, 'p'],
+  ['automations', 'Automations', Workflow, 'f'],
+  ['social', 'Social posts', Radio, 'b'],
+  ['mailboxes', 'Mailboxes', Mail, 'm'],
+  ['warmup', 'Warmup', Flame, 'w'],
+  ['placement', 'Inbox placement', ShieldCheck, 'y'],
+  ['domains', 'Domains', Globe2, 'd'],
+  ['measure', 'Reports', ChartNoAxesCombined, 'r'],
+  ['team', 'Team', UsersRound, 't'],
+  ['integrations', 'Integrations', Plug, 'x'],
+  ['settings', 'Settings', Settings, 's'],
+] as const
+const all = [
+  ...primary,
+  ['imports', 'Imports', Upload, 'u'],
+  ['verification', 'Verification', ScanSearch, 'v'],
+  ['ai', 'AI drafts', Sparkles, 'a'],
+  ['operations', 'Operations', Server, 'o'],
+  ['incidents', 'Incidents', AlertTriangle, 'e'],
+  ['tracking-domains', 'Tracking domains', Link2, 'q'],
+  ['settings/security', 'Security', LockKeyhole, 'k'],
+  ['settings/privacy', 'Data and privacy', FileLock2, 'z'],
+  ['settings/notifications', 'Notifications', Bell, 'n'],
+] as const
+const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" /><meta name="referrer" content="no-referrer" />
+    <title>{title} | Outhey</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body class="workspace">
+    <a class="sr-only focus:not-sr-only" href="#main">Skip navigation</a>
+    <div class="app-frame">
+      <aside class="rail" id="rail">
+        <div class="rail-brand">
+          <Brand href="/app" /><button class="rail-close icon-action" aria-label="Close navigation"
+            ><X size={19} /></button
+          >
+        </div>
+        <label class="workspace-select"
+          ><UsersRound size={16} /><select id="workspaces" aria-label="Current workspace"
+            ><option>Workspace</option></select
+          ><ChevronDown size={15} /></label
+        >
+        <nav aria-label="Workspace">
+          {
+            primary.map(([id, label, Icon], index) => (
+              <a
+                href={href(id)}
+                aria-current={section === id ? 'page' : undefined}
+                class:list={[{ 'new-group': [3, 8, 13].includes(index) }]}
+              >
+                <Icon size={17} />
+                {label}
+              </a>
+            ))
+          }
+        </nav>
+        <div class="user-menu">
+          <a href="/app/team#account" id="user-name">Account</a><button
+            class="icon-action"
+            title="Sign out"
+            aria-label="Sign out"
+            id="logout"><LogOut size={17} /></button
+          >
+        </div>
+      </aside>
+      <button type="button" aria-label="Dismiss navigation" class="rail-scrim" tabindex="-1"></button>
+      <div class="desk">
+        <header class="topbar">
+          <button id="rail-toggle" class="icon-action" aria-controls="rail" aria-label="Toggle navigation"
+            ><PanelLeft size={18} /></button
+          >
+          <h1>{title}</h1>
+          <button class="open-search" aria-label="Search workspace"
+            ><Search size={16} /><span>Search workspace</span><kbd>⌘ K</kbd></button
+          >
+          <button class="icon-action show-keys" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"
+            ><Keyboard size={19} /></button
+          >
+          <a class="icon-action" href="/app/settings/notifications" aria-label="Notifications"
+            ><Bell size={18} /></a
+          >
+        </header>
+        <p class="shell-error" role="alert" hidden></p>
+        <main id="main" class:list={['page-body', { 'live-overview': section === 'overview' }]}>
+          <slot />
+        </main>
+        <noscript>Turn on JavaScript to use the workspace.</noscript>
+      </div>
+    </div>
+    <dialog class="page-picker" aria-label="Go to a page">
+      <form method="dialog">
+        <Search size={18} /><input
+          type="search"
+          aria-label="Search workspace"
+          maxlength="120"
+          placeholder="Find a page, contact, campaign, or reply"
+          autocomplete="off"
+          autofocus
+        /><button class="icon-action" aria-label="Close"><X size={18} /></button>
+      </form>
+      <nav aria-label="All pages">
+        <div id="matches"></div>
+        <a href="/app/campaigns?new=1"><Plus size={17} />New campaign</a>
+        {
+          all.map(([id, label, Icon, key]) => (
+            <a href={href(id)} data-shortcut={key}>
+              <Icon size={17} />
+              {label}
+              <kbd>G {key.toUpperCase()}</kbd>
+            </a>
+          ))
+        }
+        <a href="https://github.com/loruorg/outhey"><CodeXml size={17} />Source code</a>
+      </nav>
+      <p id="no-match" hidden>No matching page. Try another name.</p>
+      <p>Press G, then a letter to open a page. Press Esc to close.</p>
+    </dialog>
+    <script>
+      import { api, requireSession, signOut, switchWorkspace } from '../lib/session'
+      const body = document.body
+      const rail = document.querySelector<HTMLElement>('#rail')!
+      const toggle = document.querySelector<HTMLButtonElement>('#rail-toggle')!
+      const small = matchMedia('(max-width: 900px)')
+      const error = document.querySelector<HTMLParagraphElement>('.shell-error')!
+      function fail(reason: unknown) {
+        error.textContent =
+          reason instanceof Error ? reason.message : 'Could not load the workspace. Reload the page.'
+        error.hidden = false
+      }
+      const workspaces = document.querySelector<HTMLSelectElement>('#workspaces')!
+      requireSession()
+        .then((session) => {
+          if (!session) return
+          document.querySelector('#user-name')!.textContent = session.user.name || 'Account'
+          workspaces.replaceChildren(
+            ...session.workspaces.map(
+              (w) => new Option(w.name, w.id, false, w.id === session.active_workspace_id),
+            ),
+          )
+          workspaces.disabled = session.workspaces.length < 2
+          workspaces.addEventListener('change', () => {
+            switchWorkspace(workspaces.value).catch((e) => {
+              workspaces.value = session.active_workspace_id ?? ''
+              fail(e)
+            })
+          })
+        })
+        .catch(fail)
+      document.querySelector('#logout')!.addEventListener('click', () => signOut().catch(fail))
+      function displayRail(shown: boolean) {
+        body.classList.toggle('expanded', shown)
+        rail.inert = !shown
+        toggle.setAttribute('aria-expanded', String(shown))
+        document.querySelector<HTMLElement>('.desk')!.inert = shown && small.matches
+      }
+      displayRail(!small.matches)
+      small.addEventListener('change', () => displayRail(!small.matches))
+      function closeMenu() {
+        displayRail(false)
+        toggle.focus()
+      }
+      toggle.addEventListener('click', () => {
+        displayRail(rail.inert)
+        if (small.matches) rail.querySelector('a')?.focus()
+      })
+      for (const button of document.querySelectorAll('.rail-close,.rail-scrim'))
+        button.addEventListener('click', closeMenu)
+      const picker = document.querySelector<HTMLDialogElement>('.page-picker')!
+      const query = picker.querySelector('input')!
+      const pages = Array.from(picker.querySelectorAll('a'))
+      const matches = document.querySelector<HTMLElement>('#matches')!
+      const noMatch = document.querySelector<HTMLElement>('#no-match')!
+      let active: AbortController | undefined
+      let delay: number | undefined
+      const links = {
+        Lead: '/app/leads?lead=',
+        Campaign: '/app/campaigns?id=',
+        Inbox: '/app/inbox?thread=',
+      }
+      type Hit = { label: string; id: string; kind: keyof typeof links }
+      async function find(text: string, signal: AbortSignal) {
+        try {
+          const hits = await api<Hit[]>('/search?q=' + encodeURIComponent(text), {
+            signal,
+            cache: 'no-store',
+          })
+          if (signal.aborted) return
+          for (const hit of hits) {
+            const link = document.createElement('a')
+            link.textContent = hit.kind + ' · ' + hit.label
+            link.href = links[hit.kind] + encodeURIComponent(hit.id)
+            matches.append(link)
+          }
+          noMatch.hidden = hits.length > 0 || pages.some((link) => !link.hidden)
+        } catch {
+          if (!signal.aborted) matches.textContent = 'Could not search records. Try again.'
+        }
+      }
+      function filter() {
+        active?.abort()
+        clearTimeout(delay)
+        matches.replaceChildren()
+        const text = query.value.trim()
+        if (text.length >= 2) {
+          const controller = new AbortController()
+          active = controller
+          delay = window.setTimeout(() => find(text, controller.signal), 210)
+        }
+        for (const link of pages)
+          link.hidden = !link.textContent?.toLowerCase().includes(query.value.trim().toLowerCase())
+        noMatch.hidden = text.length >= 2 || pages.some((link) => !link.hidden)
+      }
+      function showPicker() {
+        query.value = ''
+        filter()
+        picker.showModal()
+        query.focus()
+      }
+      document
+        .querySelectorAll('.open-search,.show-keys')
+        .forEach((button) => button.addEventListener('click', showPicker))
+      query.addEventListener('input', filter)
+      picker.querySelector('form')!.addEventListener('submit', (e) => {
+        if (!e.submitter) {
+          e.preventDefault()
+          ;(matches.querySelector('a') ?? pages.find((p) => !p.hidden))?.click()
+        }
+      })
+      query.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          ;(matches.querySelector('a') ?? pages.find((p) => !p.hidden))?.click()
+        }
+      })
+      picker.addEventListener('click', (event) => {
+        if (event.target === picker) picker.close()
+      })
+      let prefix = 0
+      document.addEventListener('keydown', (e) => {
+        if (e.defaultPrevented || document.querySelector('dialog[open]')) return
+        if (e.key === 'Escape' && small.matches && !rail.inert) {
+          closeMenu()
+          return
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault()
+          showPicker()
+          return
+        }
+        if (
+          e.metaKey ||
+          e.ctrlKey ||
+          e.altKey ||
+          !(e.target instanceof HTMLElement) ||
+          e.target.isContentEditable ||
+          e.target.closest('input,textarea,select')
+        )
+          return
+        if (e.key === '?') {
+          e.preventDefault()
+          showPicker()
+          return
+        }
+        const key = e.key.toLowerCase()
+        if (Date.now() < prefix) {
+          prefix = 0
+          const link = pages.find((p) => p.dataset.shortcut === key)
+          if (link) {
+            e.preventDefault()
+            link.click()
+          }
+        } else if (key === 'g') prefix = Date.now() + 1200
+      })
+    </script>
+  </body>
+</html>

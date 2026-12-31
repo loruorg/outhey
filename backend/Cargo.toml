@@ -1,0 +1,298 @@
+[workspace]
+resolver = "3"
+members = [
+    ".",
+    "crates/tp-domain",
+    "crates/tp-mail",
+    "crates/tp-db",
+    "crates/tp-app",
+    "crates/tp-api",
+    "xtask",
+]
+
+[workspace.package]
+version      = "0.1.0"
+edition      = "2024"
+rust-version = "1.94"
+license      = "AGPL-3.0-or-later"   # decided 2026-08-07; see PRODUCT.md and ../LICENSE
+repository   = "https://github.com/loruorg/outhey"
+authors      = ["Outhey contributors"]
+
+[workspace.lints.rust]
+unsafe_code                   = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub               = "warn"
+rust_2018_idioms              = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all                     = { level = "warn", priority = -1 }
+pedantic                = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc      = "allow"
+missing_panics_doc      = "allow"
+must_use_candidate      = "allow"
+# hard errors — these are the bug classes that hurt in this product
+unwrap_used      = "deny"
+expect_used      = "deny"
+panic            = "deny"
+indexing_slicing = "deny"
+integer_division = "deny"
+float_cmp        = "deny"
+dbg_macro        = "deny"
+todo             = "deny"
+print_stdout     = "deny"     # use tracing; stdout is reserved for CLI output
+print_stderr     = "deny"
+
+[workspace.dependencies]
+rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+# ── internal ────────────────────────────────────────────────────────────────
+tp-domain = { path = "crates/tp-domain" }
+tp-mail   = { path = "crates/tp-mail" }
+tp-db     = { path = "crates/tp-db" }
+tp-app    = { path = "crates/tp-app" }
+tp-api    = { path = "crates/tp-api" }
+
+# ── runtime & async ─────────────────────────────────────────────────────────
+tokio        = { version = "1.53.1", features = ["rt-multi-thread", "macros", "signal", "time", "net", "sync", "fs", "io-util", "process"] }
+tokio-util   = { version = "0.7.19", features = ["rt"] }
+tokio-stream = { version = "0.1.19", features = ["sync"] }
+futures      = { version = "0.3.33", default-features = false, features = ["std", "async-await"] }
+async-trait  = "0.1.91"
+
+# ── http server ─────────────────────────────────────────────────────────────
+axum       = { version = "0.8.9", features = ["http1", "http2", "json", "query", "macros", "tokio", "multipart", "matched-path", "original-uri"] }
+axum-extra = { version = "0.12.6", features = ["typed-header", "cookie", "cookie-private"] }
+tower      = { version = "0.5.3", features = ["util", "timeout", "limit", "load-shed"] }
+tower-http = { version = "0.7.0", features = ["trace", "compression-gzip", "compression-br", "cors", "limit", "set-header", "timeout", "request-id", "catch-panic", "normalize-path", "fs"] }
+hyper      = { version = "1.11.0", features = ["http1", "http2", "server"] }
+http       = "1.5.0"
+mime       = "0.3.17"
+
+# ── database ────────────────────────────────────────────────────────────────
+# `macros` is present for exactly ONE macro: `sqlx::migrate!`, which embeds
+# backend/migrations at compile time by *reading files* — no database involved
+# (design-backend.md §6.3). It lives behind this feature gate in sqlx 0.9, so
+# `migrate` alone does not provide it.
+#
+# The rule the original note was protecting still stands and is absolute:
+# **`query!` and `query_as!` are banned.** Those are the macros that need a live
+# `DATABASE_URL` or a committed `.sqlx/` cache at compile time, and either one
+# would break the offline `docker build`. Every query in this workspace is
+# runtime `sqlx::query_as::<_, T>(…)` with `.bind()`. CI greps for `query!` and
+# `query_as!` and fails the build (design-backend.md §6.1).
+sqlx = { version = "0.9.0", default-features = false, features = [
+    "runtime-tokio", "tls-rustls-ring", "postgres", "derive", "migrate", "macros",
+    "json", "uuid", "chrono", "rust_decimal", "ipnet",
+] }
+
+# ── mail ────────────────────────────────────────────────────────────────────
+lettre       = { version = "0.11.23", default-features = false, features = ["tokio1", "tokio1-rustls-tls", "smtp-transport", "pool", "hostname", "tracing"] }
+async-imap   = { version = "0.11.3", default-features = false, features = ["runtime-tokio"] }
+mail-builder = "0.4.4"
+mail-parser  = { version = "0.11.5", features = ["full_encoding"] }
+mail-auth    = { version = "0.11.2", default-features = false, features = ["ring", "report", "generate"] }
+hickory-resolver = { version = "0.26.1", default-features = false, features = ["tokio", "system-config", "tls-ring", "webpki-roots"] }
+
+# ── crypto ──────────────────────────────────────────────────────────────────
+argon2 = { version = "0.5.3", features = ["std"] }
+# NOTE: chacha20poly1305 0.11 has NO `std` feature. Verified available features:
+# alloc, arrayvec, bytes, default, getrandom, rand_core, reduced-round, zeroize.
+chacha20poly1305 = { version = "0.11.0", features = ["alloc", "getrandom", "zeroize"] }
+hkdf    = "0.13.0"
+sha2    = "0.11.0"
+hmac    = "0.13.0"
+subtle  = "2.6.1"
+zeroize = { version = "1.9.0", features = ["derive"] }
+rand    = "0.9.5"
+totp-rs = { version = "5.7.2", default-features = false, features = ["otpauth"] }
+openidconnect = { version = "4.0.1", default-features = false }
+
+# ── serialization & data ────────────────────────────────────────────────────
+serde      = { version = "1.0.229", features = ["derive", "rc"] }
+serde_json = { version = "1.0.151", features = ["preserve_order"] }
+toml       = "1.1.4"
+csv        = "1.4.0"
+quick-xml  = { version = "0.41.0", features = ["serialize"] }
+# 0.22, not the newer 0.23: sqlx 0.9 and async-imap 0.11 both depend on 0.22, and
+# declaring 0.23 puts two copies of base64 in the graph for no benefit.
+base64       = "0.22.1"
+hex          = "0.4.3"
+uuid         = { version = "1.24.0", features = ["v4", "v7", "serde"] }
+chrono       = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+chrono-tz    = { version = "0.10.4", features = ["serde"] }
+rust_decimal = { version = "1.42.1", features = ["serde-with-str"] }
+ipnet        = { version = "2.12.1", features = ["serde"] }
+url          = { version = "2.5.8", features = ["serde"] }
+idna         = "1.1.0"
+percent-encoding = "2.3.2"
+
+# ── templating & content ────────────────────────────────────────────────────
+liquid  = "0.26.11"
+ammonia = "4.1.4"
+regex   = "1.13.1"
+
+# ── errors, config, cli ─────────────────────────────────────────────────────
+thiserror = "2.0.19"
+anyhow    = "1.0.104"
+clap      = { version = "4.6.5", features = ["derive", "env", "wrap_help", "string"] }
+secrecy   = { version = "0.10.3", features = ["serde"] }
+humantime-serde = "1.1.1"
+# The parser behind every duration setting. `humantime-serde` re-exports it for
+# serde only; the clap `value_parser` on `TP_SHUTDOWN_TIMEOUT` and friends needs
+# the crate itself (design-backend.md §7.2).
+humantime = "2.4.0"
+# Turns a serde failure into an RFC 6901 JSON Pointer, which is what the
+# `errors[]` array of an RFC 9457 problem document is keyed by (design-api.md
+# §1.11). Reconstructing the path from serde's prose message would be guesswork.
+serde_path_to_error = "0.1.20"
+
+# ── observability ───────────────────────────────────────────────────────────
+mcpd-sdk           = "0.2.0"
+tracing            = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json", "fmt", "registry", "ansi"] }
+metrics            = "0.24.6"
+metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+opentelemetry         = { version = "0.32.0", features = ["trace"] }
+opentelemetry_sdk     = { version = "0.32.1", features = ["trace", "rt-tokio"] }
+opentelemetry-otlp    = { version = "0.32.0", default-features = false, features = ["trace", "http-proto", "reqwest-client"] }
+tracing-opentelemetry = "0.33.0"
+
+# ── outbound http ───────────────────────────────────────────────────────────
+# Select the same TLS provider during process startup and SMTP initialization.
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls-no-provider", "json", "gzip", "brotli", "stream", "charset", "http2"] }
+
+# ── openapi ─────────────────────────────────────────────────────────────────
+utoipa      = { version = "5.5.0", features = ["axum_extras", "chrono", "uuid", "decimal", "preserve_order"] }
+utoipa-axum = "0.2.0"
+
+# ── misc ────────────────────────────────────────────────────────────────────
+governor  = { version = "0.10.4", default-features = false, features = ["std", "jitter", "quanta"] }
+moka      = { version = "0.12.15", features = ["future"] }
+once_cell = "1.21.4"
+bytes     = "1.12.1"
+flate2    = "1.1.9"
+zip       = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
+async-compression = { version = "0.4.43", default-features = false, features = ["tokio", "gzip"] }
+
+# ── dev/test only ───────────────────────────────────────────────────────────
+insta       = { version = "1.48.0", features = ["json", "redactions", "filters"] }
+proptest    = "1.11.0"
+rstest      = "0.26.1"
+wiremock    = "0.6.5"
+tokio-test  = "0.4.5"
+tempfile    = "3"
+serial_test = "4.0.1"
+fake        = { version = "5.1.0", features = ["derive", "chrono", "uuid"] }
+testcontainers         = { version = "0.27.0", default-features = false }
+testcontainers-modules = { version = "0.15.0", features = ["postgres"] }
+
+[profile.dev]
+opt-level = 0
+debug     = "line-tables-only"   # full debuginfo triples link time and we mostly want backtraces
+
+[profile.dev.package."*"]
+opt-level = 2                    # dependencies compiled once, at speed; our code stays fast to build
+
+# argon2, chacha20poly1305 and sha2 are unusably slow at opt-level 0 in tests
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release]
+opt-level     = 3
+lto           = "thin"
+codegen-units = 1
+panic         = "unwind"          # NOT abort — a panicking job must not kill in-flight SMTP
+strip         = "debuginfo"
+debug         = "line-tables-only"
+overflow-checks = true            # NOT the default in release; we want a panic, not a wrong quota
+
+[profile.release-fast]            # CI / iteration builds
+inherits      = "release"
+lto           = false
+codegen-units = 16
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The workspace root is also the binary package, so `cargo run -- serve` works
+# from `backend/` with no `-p` flag.
+# ─────────────────────────────────────────────────────────────────────────────
+
+[package]
+name = "outhey"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Self-hostable cold email outreach platform"
+default-run = "outhey"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "outhey"
+path = "src/main.rs"
+
+[features]
+default = ["billing"]
+billing = ["tp-api/billing", "tp-app/billing"]
+otel    = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
+
+[dependencies]
+tp-domain = { workspace = true }
+tp-mail   = { workspace = true }
+tp-db     = { workspace = true }
+tp-app    = { workspace = true }
+tp-api    = { workspace = true }
+
+tokio      = { workspace = true }
+tokio-util = { workspace = true }
+axum       = { workspace = true }
+hyper      = { workspace = true }
+tower-http = { workspace = true }
+sqlx       = { workspace = true }
+rustls = { workspace = true }
+
+clap      = { workspace = true }
+base64    = { workspace = true }
+sha2      = { workspace = true }
+toml      = { workspace = true }
+serde     = { workspace = true }
+serde_json = { workspace = true }
+anyhow    = { workspace = true }
+thiserror = { workspace = true }
+secrecy   = { workspace = true }
+humantime-serde = { workspace = true }
+humantime = { workspace = true }
+url       = { workspace = true }
+uuid      = { workspace = true }
+chrono    = { workspace = true }
+
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }
+metrics            = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+
+opentelemetry         = { workspace = true, optional = true }
+opentelemetry_sdk     = { workspace = true, optional = true }
+opentelemetry-otlp    = { workspace = true, optional = true }
+tracing-opentelemetry = { workspace = true, optional = true }
+
+[dev-dependencies]
+# The HTTP edge tests drive the real router as a tower service, with no socket
+# and no database (SPEC.md §6 — this environment cannot reach Postgres).
+tower       = { workspace = true }
+http        = { workspace = true }
+toml        = { workspace = true }
+secrecy     = { workspace = true }
+
+insta       = { workspace = true }
+rstest      = { workspace = true }
+serial_test = { workspace = true }
+testcontainers         = { workspace = true }
+testcontainers-modules = { workspace = true }
+tempfile    = { workspace = true }
+reqwest     = { workspace = true }

@@ -1,0 +1,49 @@
+name: Contributor agreement
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: cla-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cla:
+    name: CLA
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","nc2"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 2
+    steps:
+      - name: Check the pull request description
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event:
+              pr = json.load(event)['pull_request']
+          if pr['user']['login'] == 'dependabot[bot]' or pr['author_association'] in {
+              'OWNER', 'MEMBER', 'COLLABORATOR', 'CONTRIBUTOR'
+          }:
+              sys.exit(0)
+
+          agreement = 'I agree to the [Outhey Contributor License Agreement](https://github.com/loruorg/outhey/blob/main/CONTRIBUTOR_LICENSE_AGREEMENT.md).'
+          text = re.sub(r'<!--.*?(?:-->|$)', '', pr.get('body') or '', flags=re.S)
+          fence = None
+          for line in text.splitlines():
+              delimiter = re.match(r'^ {0,3}(`{3,}|~{3,})', line)
+              if delimiter:
+                  if fence is None:
+                      fence = delimiter[1]
+                  elif delimiter[1].startswith(fence):
+                      fence = None
+                  continue
+              if fence is None and line.rstrip() in ('- [x] ' + agreement, '- [X] ' + agreement):
+                  sys.exit(0)
+          sys.exit('Read the Outhey Contributor License Agreement and tick its box in the pull request description.')
+          PY

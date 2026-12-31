@@ -1,0 +1,44 @@
+[package]
+name = "tp-domain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+sqlx = ["dep:sqlx"]
+
+[dependencies]
+serde        = { workspace = true }
+serde_json   = { workspace = true }
+thiserror    = { workspace = true }
+chrono       = { workspace = true }
+chrono-tz    = { workspace = true }
+rust_decimal = { workspace = true }
+uuid         = { workspace = true }
+url          = { workspace = true }
+idna         = { workspace = true }
+regex        = { workspace = true }
+base64       = { workspace = true }
+# WP-04: TOTP (RFC 6238) is pure CPU work, not I/O, so it stays in the pure crate.
+# `sha1` is not in [workspace.dependencies]; it is pinned here at the version the
+# lockfile already carries (the RustCrypto 0.11 digest line, matching hmac 0.13
+# and sha2 0.11) so the offline build resolves without touching Cargo.lock.
+hmac         = { workspace = true }
+sha2         = { workspace = true }
+sha1         = "0.11.0"
+subtle       = { workspace = true }
+liquid       = { workspace = true }
+rand         = { workspace = true }
+ipnet        = { workspace = true }
+
+sqlx = { workspace = true, optional = true }
+
+[dev-dependencies]
+insta    = { workspace = true }
+proptest = { workspace = true }
+rstest   = { workspace = true }

@@ -1,0 +1,40 @@
+From: abuse@aol.example
+To: fbl@acme.com
+Subject: FW: Complaint about message from 203.0.113.10
+Message-ID: <arf-1@aol.example>
+Date: Wed, 15 Nov 2023 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=feedback-report;
+	boundary="arf-boundary"
+
+--arf-boundary
+Content-Type: text/plain; charset="US-ASCII"
+
+This is an email abuse report for an email message received from IP
+203.0.113.10 on Wed, 15 Nov 2023 08:59:12 +0000.
+
+--arf-boundary
+Content-Type: message/feedback-report
+
+Feedback-Type: abuse
+User-Agent: SomeGenerator/1.0
+Version: 1
+Original-Mail-From: bounces+c1s2@acme.com
+Original-Rcpt-To: annoyed@aol.example
+Arrival-Date: Wed, 15 Nov 2023 08:59:12 +0000
+Source-IP: 203.0.113.10
+Reported-Domain: acme.com
+Incidents: 1
+
+--arf-boundary
+Content-Type: message/rfc822
+
+From: Amy <amy@acme.com>
+To: annoyed@aol.example
+Subject: Quick question
+Message-ID: <step1-complained@acme.com>
+Date: Wed, 15 Nov 2023 08:59:10 +0000
+
+Hello there.
+
+--arf-boundary--

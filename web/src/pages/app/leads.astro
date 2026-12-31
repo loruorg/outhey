@@ -1,0 +1,15 @@
+---
+import App from '../../layouts/App.astro'
+import Leads from '../../components/leads/Leads'
+
+/**
+ * The leads surface. Client-rendered for the same reasons as the inbox: it is
+ * authenticated, live, keyset-paginated and behind `noindex`, none of which
+ * prerendering helps with. The shell, the rail and the keyboard model are
+ * server-rendered around it.
+ */
+---
+
+<App title="Leads" section="leads">
+  <Leads client:load />
+</App>

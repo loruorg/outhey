@@ -1,0 +1,29 @@
+{
+  admin off
+  auto_https off
+}
+:8080 {
+  root * /srv
+  encode zstd gzip
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+    X-Frame-Options DENY
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    -Server
+  }
+  @api path /api/* /auth/* /oauth/* /health /healthz /readyz /version /o/* /c/* /u/* /s/* /d/* /webhooks/* /problems /problems/*
+  handle @api {
+    reverse_proxy app:3000 {
+      flush_interval -1
+    }
+  }
+  handle {
+    try_files {path}.html {path} {path}/index.html
+    file_server
+  }
+  handle_errors {
+    rewrite * /404.html
+    file_server
+  }
+}

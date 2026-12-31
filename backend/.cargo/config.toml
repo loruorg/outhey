@@ -1,0 +1,5 @@
+# `cargo xtask <task>` from `backend/`. Without this alias the task exists as a
+# crate nobody can invoke by the name every design document uses — the same
+# reachability failure this repository keeps hitting, one layer out.
+[alias]
+xtask = "run --quiet --package xtask --"

@@ -1,0 +1,54 @@
+-- The `mailbox_allowance` scheduler tick.
+--
+-- `0087_readiness_and_allowance.sql` created `mailbox_allowance`, one row per
+-- mailbox per day, "so every past day's ceiling is auditable against what was
+-- actually sent". Nothing ever wrote it. Its only writer,
+-- `tp_db::repo::mailbox::upsert_allowance`, had exactly one caller —
+-- `MailboxService::recompute_allowance` — and that had no production caller at
+-- all, so the table has been empty on every instance that has ever run.
+--
+-- Everything downstream read the empty table as a fact rather than as an
+-- absence:
+--
+--   * `accrued_ramp_days` counts rows `where accrued`, so it returned 0 for
+--     every mailbox for ever, and `ramp_day` is that count floored at 1. Every
+--     mailbox sat on ramp day 1 permanently.
+--   * the `days_warming` readiness gate counts the same rows against a
+--     `{"required": 14}` threshold, so it read `0 of 14` and could never clear.
+--   * the capacity planner's "the ramp each mailbox is actually on" found no
+--     row for anybody and fell back to the policy-default shape.
+--
+-- This row gives the sweep a producer. The handler is
+-- `tp_app::scheduler::mailbox_allowance::AllowanceTick`, registered in
+-- `backend/src/cli/worker.rs`, whose tests assert this name in both directions:
+-- a seeded tick with no handler is postponed unread once an interval for ever,
+-- which is precisely how `campaign_plan` stayed invisible.
+--
+-- Note what this does *not* change. The send path's ceiling is
+-- `mailbox.daily_campaign_limit`, read by `jobs::send_email::mailbox_daily_limit`
+-- and spent by `repo::scheduled_send::reserve_mailbox_day`; the per-day read of
+-- this table, `repo::mailbox::allowance`, has no caller. The empty table never
+-- throttled a campaign and filling it does not change what the sender sends.
+-- It makes the ramp, the readiness gate and the capacity projection describe
+-- something the system actually does.
+--
+-- Migrations are forward-only, so this is a new file rather than an edit to
+-- 0061. `on conflict do nothing` because a re-run must not fail and must not
+-- reset an operator's `next_run_at`.
+--
+-- 3600 s, matching `warmup_pair`: a ramp day is a *day*, so an hourly sweep is
+-- already 24 times more often than the quantity can change. It is hourly rather
+-- than daily because a workspace's day rolls over in its own timezone — an
+-- instance serving several zones has no single midnight to sweep at — and
+-- because today's row should reflect today as it happens rather than after a
+-- midnight batch. `recompute_allowance` is idempotent within a day, so the
+-- repetition cannot inflate a ramp.
+--
+-- objid 17 is the next free advisory lock id after 0184's sixteen; the column
+-- is `unique`, so a collision would fail this migration rather than silently
+-- serialise two unrelated ticks against each other.
+
+insert into scheduler_tick
+    (name, advisory_lock_objid, interval_seconds, requires_flag) values
+    ('mailbox_allowance', 17, 3600, null)
+on conflict (name) do nothing;

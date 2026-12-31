@@ -1,0 +1,76 @@
+---
+import '../../styles/global.css'
+import Brand from '../Brand.astro'
+import './access.css'
+import Access, { type Page, titles } from './Access'
+
+interface Props {
+  page: Page
+}
+
+const { page } = Astro.props
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <title>{titles[page]} | Outhey</title>
+  </head>
+  <body>
+    <main class="access">
+      <div class="access-panel">
+        <Brand />
+        <div class="access-body">
+          <Access page={page} client:load />
+          <noscript>Turn on JavaScript to use your account.</noscript>
+        </div>
+      </div>
+      <div class="airmail" aria-hidden="true">
+        <svg viewBox="0 0 700 820" preserveAspectRatio="xMidYMid slice" fill="none">
+          <g class="airmail-routes" stroke="var(--lavender)" stroke-width="1.4">
+            <path d="M-25 220C115 116 186 241 106 307S-20 245 72 185C205 94 468 189 530 -64"></path>
+            <path d="M196 893C123 688 194 607 404 683S697 723 743 566"></path>
+            <path d="M-16 659C27 514 81 425 202 457S180 630 129 556C85 490 203 372 413 377S681 296 733 207"
+            ></path>
+          </g>
+          <g class="airmail-envelope">
+            <g transform="translate(191 307) rotate(-14 163 111)">
+              <path fill="var(--lavender)" d="M8 36 159-65a19 19 0 0 1 21 0L329 36v192H8Z"></path>
+              <rect x="33" y="-31" width="271" height="221" rx="14" fill="var(--surface)"></rect>
+              <g
+                transform="translate(172 34)"
+                stroke="var(--good)"
+                stroke-width="7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m-26 1 14 14 39-39"></path>
+              </g>
+              <path d="M8 36 169 145 329 36v192H8Z" fill="var(--soft)"></path>
+              <path d="m8 228 145-97q16-12 32 0l144 97Z" fill="var(--surface)"></path>
+              <path d="m8 228 145-97q16-12 32 0l144 97" stroke="var(--rule)" stroke-width="2"></path>
+            </g>
+          </g>
+          <g transform="translate(548 204) rotate(14) scale(.77)">
+            <path d="M0 32 114 0 78 96 50 64 18 89 23 46Z" fill="var(--surface)"></path>
+            <path d="m23 46 91-46-64 64-32 25Z" fill="var(--lavender)"></path>
+            <path d="m18 89 96-89-91 46Z" fill="var(--soft)"></path>
+          </g>
+          <g fill="var(--sea)">
+            <path d="m98 428 8 23 23 9-23 8-8 23-8-23-23-8 23-9Z"></path>
+            <path d="m467 165 5 15 15 5-15 5-5 15-5-15-15-5 15-5Z"></path>
+          </g>
+          <g fill="var(--sun)">
+            <circle cx="145" cy="222" r="10"></circle>
+            <path d="m512 533 9 24 24 9-24 9-9 24-9-24-24-9 24-9Z"></path>
+          </g>
+        </svg>
+      </div>
+    </main>
+  </body>
+</html>

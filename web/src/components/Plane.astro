@@ -1,0 +1,88 @@
+---
+import { project, paints, type Motion } from '../lib/plane'
+interface Props {
+  motion?: Motion
+  id: string
+}
+const { motion = 'turn', id } = Astro.props
+const faces = project()
+---
+
+<svg
+  class="outhey-plane"
+  data-flight={motion}
+  aria-hidden="true"
+  viewBox="-4 -4 118 118"
+  width="34"
+  height="34"
+  fill="none"
+>
+  <defs
+    >{
+      Object.entries(paints).map(([part, colors]) => (
+        <linearGradient id={id + '-' + part} x1="0" y1="1" x2=".8" y2="0">
+          <>
+            <stop stop-color={colors[0]} />
+            <stop offset="1" stop-color={colors[1]} />
+          </>
+        </linearGradient>
+      ))
+    }</defs
+  >
+  <g
+    >{
+      faces.map(({ id: part, path }) => (
+        <path
+          data-face={part}
+          d={path}
+          fill={'url(#' + id + '-' + part + ')'}
+          stroke-linejoin="round"
+          stroke-width=".6"
+          stroke={'url(#' + id + '-' + part + ')'}
+        />
+      ))
+    }</g
+  >
+</svg>
+<script>
+  import { project, type Motion } from '../lib/plane'
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  for (const plane of document.querySelectorAll<SVGSVGElement>('[data-flight]')) {
+    const motion = plane.dataset.flight as Motion
+    const parent = plane.closest('a') ?? plane
+    const layer = plane.querySelector('g')!
+    const faces = new Map(Array.from(layer.querySelectorAll('path'), (el) => [el.dataset.face, el]))
+    let running = false
+    const play = (kind: Motion) => {
+      if (running || reduced.matches) return
+      running = true
+      const start = performance.now()
+      const duration = kind === 'turn' ? 1150 : 2350
+      const frame = (now: number) => {
+        const t = reduced.matches ? 1 : Math.min(1, Math.max(0, (now - start) / duration))
+        const pose = project(t, kind)
+        for (const [i, face] of pose.entries()) {
+          const element = faces.get(face.id)!
+          element.setAttribute('d', face.path)
+          if (layer.children[i] !== element) layer.insertBefore(element, layer.children[i] ?? null)
+        }
+        if (t < 1) requestAnimationFrame(frame)
+        else running = false
+      }
+      requestAnimationFrame(frame)
+    }
+    parent.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') play(motion)
+    })
+    if (motion !== 'turn') {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          play(motion)
+          observer.disconnect()
+        }
+      })
+      observer.observe(plane)
+      document.addEventListener('outhey:example', (event) => play((event as CustomEvent<Motion>).detail))
+    }
+  }
+</script>

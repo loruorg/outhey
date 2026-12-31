@@ -1,0 +1,72 @@
+name: outhey
+services:
+  web:
+    build: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${TP_HTTP_PORT:-127.0.0.1:4020}:8080"
+    depends_on:
+      app:
+        condition: service_healthy
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://outhey_runtime:${POSTGRES_APP_PASSWORD:?Run ./scripts/setup.sh}@db:5432/outhey
+      DATABASE_MIGRATION_URL: postgres://outhey:${POSTGRES_PASSWORD:?Run ./scripts/setup.sh}@db:5432/outhey
+      TP_BIND_ADDR: 0.0.0.0:3000
+      TP_DATA_DIR: /var/lib/outhey
+      TP_PUBLIC_URL: ${TP_PUBLIC_URL:-http://localhost:4020}
+    volumes:
+      - app-data:/var/lib/outhey
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+  db:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: outhey
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./scripts/setup.sh}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Run ./scripts/setup.sh}
+      POSTGRES_DB: outhey
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "outhey", "-d", "outhey"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  backup:
+    image: postgres:17-alpine
+    profiles: [backup]
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: outhey
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: outhey
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  backups:
+  app-data:
+  postgres:

@@ -1,0 +1,54 @@
+---
+source: crates/tp-domain/src/auth/permission.rs
+expression: matrix()
+---
+permission             owner admin editor viewer
+workspace_read           yes   yes   yes   yes
+workspace_write          yes   yes    no    no
+workspace_delete         yes    no    no    no
+ownership_transfer       yes    no    no    no
+resource_transfer        yes   yes    no    no
+member_read              yes   yes   yes   yes
+member_write             yes   yes    no    no
+invite_read              yes   yes    no    no
+invite_write             yes   yes    no    no
+api_key_read             yes   yes    no    no
+api_key_write            yes   yes    no    no
+webhook_read             yes   yes    no    no
+webhook_write            yes   yes    no    no
+integration_read         yes   yes    no    no
+integration_write        yes   yes    no    no
+automation_read          yes   yes   yes    no
+automation_write         yes   yes   yes    no
+billing_read             yes   yes    no    no
+billing_write            yes   yes    no    no
+audit_read               yes   yes    no    no
+mailbox_read             yes   yes   yes   yes
+mailbox_settings_write   yes   yes   yes   yes
+mailbox_connect          yes   yes   yes    no
+domain_read              yes   yes   yes   yes
+domain_write             yes   yes   yes    no
+warmup_read              yes   yes   yes   yes
+warmup_write             yes   yes   yes   yes
+placement_read           yes   yes   yes   yes
+placement_write          yes   yes   yes    no
+campaign_read            yes   yes   yes    no
+campaign_write           yes   yes   yes    no
+campaign_launch          yes   yes   yes    no
+lead_read                yes   yes   yes    no
+lead_write               yes   yes   yes    no
+lead_export              yes   yes   yes    no
+suppression_read         yes   yes   yes   yes
+suppression_write        yes   yes   yes    no
+inbox_read               yes   yes   yes   yes
+inbox_write              yes   yes   yes   yes
+inbox_send               yes   yes   yes   yes
+crm_read                 yes   yes   yes   yes
+crm_write                yes   yes   yes    no
+analytics_read           yes   yes   yes   yes
+agent_read               yes   yes   yes    no
+agent_write              yes   yes   yes    no
+ai_invoke                yes   yes   yes    no
+enrichment_invoke        yes   yes   yes    no
+job_read                 yes   yes   yes   yes
+job_write                yes   yes   yes    no

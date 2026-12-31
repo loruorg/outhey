@@ -1,0 +1,289 @@
+.social-view {
+  --social-radius: 9px;
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: clamp(18px, 2.5vw, 32px);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.social-view,
+.social-stack,
+.social-extra[open] .social-stack,
+.social-grid {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+  align-items: start;
+}
+.social-grid:has(> :nth-child(2)) {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  column-gap: clamp(32px, 4vw, 76px);
+}
+.social-panel {
+  min-width: 0;
+}
+.social-access {
+  color: var(--muted);
+}
+.social-access .lucide-check {
+  color: var(--good);
+}
+.social-view h2 {
+  font-size: 19px;
+  font-weight: 640;
+}
+.social-view h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.social-view h2 + form,
+.social-view form > p,
+.social-extra[open] .social-stack {
+  margin-top: 16px;
+}
+.social-view p,
+.social-view small,
+.social-view time {
+  color: var(--muted);
+}
+.social-view small,
+.social-view time {
+  font-size: 13px;
+  font-weight: 400;
+}
+.social-view .social-danger,
+.social-view [role='alert'],
+.social-post [data-status='failed'] {
+  color: var(--bad);
+}
+.social-view [role='status'],
+.social-post [data-status='succeeded'] {
+  color: var(--good);
+}
+.social-connect {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 430px;
+  margin: clamp(24px, 12vh, 150px) auto 0;
+  text-align: center;
+}
+.social-connect h2 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.25;
+}
+.social-connect .social-row {
+  margin-top: 12px;
+  justify-content: center;
+  gap: 18px;
+}
+.social-connect form {
+  width: 100%;
+  text-align: left;
+  animation: social-enter 0.18s var(--ease-out);
+}
+.social-connect form p {
+  margin: 0;
+  font-size: 13px;
+}
+.social-radio {
+  color: var(--accent);
+}
+.social-radio path {
+  transform-origin: center;
+  animation: social-signal 0.56s var(--ease-out);
+}
+.social-connect[aria-busy='true'] .social-radio path {
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes social-signal {
+  from {
+    transform: scaleX(0.72);
+  }
+}
+.social-spread,
+.social-row,
+.social-text,
+.social-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.social-row,
+.social-spread {
+  flex-wrap: wrap;
+}
+.social-spread {
+  justify-content: space-between;
+}
+.social-text {
+  width: max-content;
+  max-width: 100%;
+  min-height: 32px;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 550;
+}
+.social-text[aria-expanded='true'] .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.social-text svg {
+  transition: transform 0.18s var(--ease-out);
+}
+.social-view :is(legend, label, summary) {
+  font-weight: 520;
+}
+.social-view input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.social-view :is(input:not([type='checkbox']), textarea) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 12px;
+  margin-top: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: var(--social-radius);
+  font-weight: 400;
+}
+.social-view textarea {
+  resize: vertical;
+  min-height: 124px;
+}
+.social-count {
+  font-family: var(--mono);
+}
+.social-options {
+  display: grid;
+  gap: 4px;
+  max-height: 262px;
+  overflow: auto;
+  min-width: 0;
+}
+.social-options:empty {
+  display: none;
+}
+.social-options label {
+  padding: 9px 11px;
+  border-radius: var(--social-radius);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+.social-options label:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.social-options label:has(:checked) {
+  background: var(--soft);
+}
+.social-options legend {
+  margin-bottom: 6px;
+}
+.social-options small {
+  margin-left: 5px;
+}
+.social-mode {
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.social-mode button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  border-radius: var(--social-radius);
+  color: var(--muted);
+}
+.social-mode button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.social-time {
+  display: grid;
+  gap: 10px;
+  animation: social-enter 0.2s var(--ease-out);
+}
+.social-dial {
+  color: var(--accent);
+}
+.social-dial path {
+  transform-origin: center;
+  transition: transform 0.38s var(--ease-out);
+}
+.social-post {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 16px;
+  animation: social-enter 0.25s var(--ease-out);
+}
+.social-post p {
+  margin: 4px 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.social-post [data-status] {
+  font-size: 13px;
+  color: var(--accent);
+}
+.social-post [data-status='canceled'] {
+  color: var(--muted);
+}
+.social-spin {
+  animation: social-spin 0.9s linear infinite;
+}
+@keyframes social-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes social-enter {
+  from {
+    transform: translateY(4px);
+  }
+}
+@media (hover: hover) {
+  .social-text:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .social-options label:not(:has(:disabled)):hover {
+    background: var(--quiet);
+  }
+}
+@media (max-width: 1020px) {
+  .social-grid:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .social-connect {
+    margin-top: 7vh;
+  }
+  .social-view input:not([type='checkbox']),
+  .social-view textarea {
+    font-size: 16px;
+  }
+  .social-text {
+    min-height: 40px;
+  }
+  .social-view .social-time input {
+    appearance: none;
+    min-height: 46px;
+  }
+}

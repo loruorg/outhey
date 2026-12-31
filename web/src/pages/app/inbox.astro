@@ -1,0 +1,14 @@
+---
+import App from '../../layouts/App.astro'
+import Inbox from '../../components/inbox/Inbox'
+
+/**
+ * The unified inbox. Client-rendered, because it is authenticated, live, and
+ * behind `noindex` — none of which prerendering helps with. The shell, the
+ * navigation and the keyboard model are server-rendered around it.
+ */
+---
+
+<App title="Inbox" section="inbox">
+  <Inbox client:load />
+</App>

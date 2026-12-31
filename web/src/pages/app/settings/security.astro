@@ -1,0 +1,20 @@
+---
+import App from '../../../layouts/App.astro'
+import Security from '../../../components/settings/Security'
+
+/**
+ * Account security: enrolling a second factor, and the recovery codes that get
+ * you back in without it.
+ *
+ * The failure this screen exists to prevent is a locked-out account on an
+ * instance with nobody to appeal to. A self-hosted outhey has no support desk
+ * — if the authenticator is gone and the recovery codes were never saved, the
+ * account is gone. So the two irreversible moments are stated before they
+ * happen rather than confirmed after: the codes are shown exactly once, and
+ * turning the second factor off signs every session out.
+ */
+---
+
+<App title="Security" section="security" status="Two-factor · recovery codes">
+  <Security client:load />
+</App>

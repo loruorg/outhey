@@ -1,0 +1,85 @@
+[package]
+name = "tp-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Stripe. `reqwest` is no longer gated behind this: WP-12's outbound webhook
+# delivery needs an HTTP client in every build, including a pure self-host one,
+# because "webhooks" is listed as included on every pricing tier.
+billing = []
+
+[dependencies]
+tp-domain = { workspace = true }
+tp-db     = { workspace = true }
+tp-mail   = { workspace = true }
+
+tokio        = { workspace = true }
+tokio-util   = { workspace = true }
+tokio-stream = { workspace = true }
+futures      = { workspace = true }
+async-trait  = { workspace = true }
+
+sqlx         = { workspace = true }
+serde        = { workspace = true }
+utoipa       = { workspace = true }
+serde_json   = { workspace = true }
+thiserror    = { workspace = true }
+mcpd-sdk     = { workspace = true }
+tracing      = { workspace = true }
+metrics      = { workspace = true }
+chrono       = { workspace = true }
+chrono-tz    = { workspace = true }
+uuid         = { workspace = true }
+rand         = { workspace = true }
+# WP-07: the campaign hashes are all sha256 over a canonical serialisation —
+# `sequence_version.content_hash`, `campaign_policy.policy_hash`,
+# `clearance_run.{mailbox_set,identity,clearance}_hash` and the variant-assignment
+# draw. They are computed in the use-case layer because that is where the values
+# being hashed are assembled, so the digest has to be available here.
+sha2         = { workspace = true }
+# WP-12: HMAC-SHA256 over `"{timestamp}.{body}"` is the webhook signature a
+# receiver reimplements (design-api.md §5.4). It is computed here because this
+# is where the body being signed is serialized.
+hmac         = { workspace = true }
+hex          = { workspace = true }
+# WP-13: the workspace export is `jsonl` inside a `zip` with a `manifest.json`
+# (design-api.md §4.25), and its signed download token is base64url over an
+# HMAC. Both are built where the archive is built.
+base64       = { workspace = true }
+zip          = { workspace = true }
+url          = { workspace = true }
+governor     = { workspace = true }
+moka         = { workspace = true }
+secrecy      = { workspace = true }
+rust_decimal = { workspace = true }
+csv          = { workspace = true }
+liquid       = { workspace = true }
+ammonia      = { workspace = true }
+
+# Not optional: outbound webhook delivery is a shipped feature of every build,
+# and it POSTs through `tp_mail::egress::EgressGuard::http_client`, which hands
+# back a `reqwest::Client` pinned to the validated addresses.
+reqwest = { workspace = true }
+openidconnect = { workspace = true }
+http = { workspace = true }
+
+[dev-dependencies]
+insta       = { workspace = true }
+rstest      = { workspace = true }
+proptest    = { workspace = true }
+wiremock    = { workspace = true }
+# `reqwest` is built with `rustls-no-provider`, so it panics on
+# `Client::build()` until a CryptoProvider is installed. The binary does that as
+# the first statement of `main`; a test that drives the Stripe client against a
+# mock server has no `main`, so it installs the same provider itself.
+rustls = { workspace = true }
+serial_test = { workspace = true }
+fake        = { workspace = true }
+tempfile    = { workspace = true }

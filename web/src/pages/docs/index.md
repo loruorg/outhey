@@ -1,0 +1,29 @@
+---
+layout: ../../layouts/Guide.astro
+title: Outhey guides
+description: Connect mailboxes, start a campaign, handle replies and schedule social posts.
+---
+
+# Outhey guides
+
+## Send your first campaign
+
+1. [Start warmup](/docs/warmup) for mailboxes on different domains. Check the status of each sender.
+2. [Add leads](/docs/leads) from a CSV file or enter them one at a time.
+3. [Build a campaign](/docs/campaigns). Preview each email with a lead’s details, set the hours and run the launch checks.
+
+## Work with replies
+
+- [Manage replies](/docs/replies) in the shared inbox. Assign a conversation, leave a note or schedule a reply.
+- [Set up playbooks](/docs/playbooks) to route replies and stop follow-ups.
+
+## Publish social posts
+
+[Connect ViceVox](/docs/vicevox) to choose which accounts your team can use. Send a post now or schedule it for later.
+
+## Set up your installation
+
+- [Self-host Outhey](/docs/self-host)
+- [API access](/docs/api)
+- [Webhooks and connected apps](/docs/integrations)
+- [CLI and MCP server](/docs/agents)

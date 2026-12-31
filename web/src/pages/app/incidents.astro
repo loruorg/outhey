@@ -1,0 +1,14 @@
+---
+import App from '../../layouts/App.astro'
+import Incidents from '../../components/infra/Incidents'
+
+/**
+ * Incidents: what the protection system stopped, and the frozen evidence that
+ * justified stopping it. Client-rendered like the rest of the app surface:
+ * authenticated, live, `noindex`.
+ */
+---
+
+<App title="Incidents" section="measure">
+  <Incidents client:load />
+</App>

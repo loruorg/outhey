@@ -1,0 +1,13 @@
+---
+import App from '../../layouts/App.astro'
+import Warmup from '../../components/infra/Warmup'
+
+/**
+ * Warmup: the pools, the ramp, and readiness as a list of named conditions
+ * rather than a score. Client-rendered; authenticated, live, `noindex`.
+ */
+---
+
+<App title="Warmup" section="warmup">
+  <Warmup client:load />
+</App>

@@ -1,0 +1,60 @@
+-- 0200_metric_registry_grants.sql
+-- ---------------------------------------------------------------------------
+-- Let the application role publish the metric registry.
+--
+-- `0142_analytics_state.sql` creates `metric` — the published definition of
+-- every number this product reports, one row per metric, each carrying a
+-- `definition_hash` over its numerator, denominator, window rule, unit and
+-- sample floor. `GET /reports/definitions` serves it, under a preamble that
+-- says "these are the exact definitions every number in this workspace is
+-- computed from ... every export embeds that hash, so two reports that
+-- disagree can be shown to be measuring different things rather than argued
+-- about."
+--
+-- No migration has ever seeded it. Its only writer is
+-- `AnalyticsService::publish_registry` (crates/tp-app/src/services/analytics.rs),
+-- an upsert of the compile-time `METRICS` constant, and until this pass nothing
+-- called it: on a freshly migrated database `select count(*) from metric` is 0,
+-- so the endpoint answered with an empty list and the preamble described a
+-- registry that was not there.
+--
+-- `publish_registry` is now called from the head of every `analytics_rollup`
+-- tick (crates/tp-app/src/jobs/analytics_rollup.rs). That closes the wiring
+-- half. This migration closes the grant half — the same half `0195` had to fix
+-- for `plan`/`plan_price`, and for the same reason.
+--
+-- # Why the grant has to move, rather than the seeding
+--
+-- The rows are not writable as SQL without duplicating them. `definition_hash`
+-- is computed in Rust from the `MetricSpec` fields, and the whole point of the
+-- hash is that two reports quoting the same metric key can be shown to be
+-- measuring the same thing. A hand-maintained SQL copy of the catalogue is a
+-- second source of truth for exactly the value that exists to prove there is
+-- only one, and it would drift silently — the failure mode the hash is for.
+--
+-- So the registry stays generated from the constant, and the role that
+-- generates it is granted the write.
+--
+-- # Why insert and update, and not delete
+--
+-- `upsert_metric` upserts and never removes. A role that cannot DELETE cannot
+-- empty the registry that every report's provenance is checked against, and a
+-- metric that is retired from the constant should leave its published
+-- definition behind — an export made last month embeds that hash and must stay
+-- explicable.
+--
+-- # What was broken without it
+--
+-- A hardened deployment — one whose `DATABASE_URL` connects as a member of
+-- `outhey_app` rather than as the database owner — would run the tick every
+-- thirty seconds, fail on `permission denied for table metric`, and record the
+-- failure in `scheduler_tick.last_error` while the registry stayed empty for
+-- good. The bundled compose connects as the owner and would never have shown
+-- it. That asymmetry is precisely what `0195` was written about; this is the
+-- same lesson applied to the table `tests/catalogue_seeding.rs` names next.
+--
+-- A bare GRANT, matching 0164 and 0195: by the time this runs, the role exists
+-- and already holds SELECT on this table.
+-- ---------------------------------------------------------------------------
+
+grant insert, update on metric to outhey_app;

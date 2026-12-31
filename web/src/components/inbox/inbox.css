@@ -1,0 +1,111 @@
+.inbox-layout,
+.conversation-list {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.conversation-list {
+  flex-direction: column;
+  background: var(--surface);
+}
+.inbox-layout.reading .conversation-list {
+  flex: 0 0 clamp(322px, 32%, 460px);
+  border-right: 1px solid var(--rule);
+}
+.inbox-layout > section {
+  min-width: 0;
+}
+.inbox-tools {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.inbox-tools select {
+  flex: 1 1 106px;
+}
+.inbox-search {
+  flex: 1 0 100%;
+  color: var(--muted);
+}
+.inbox-search input[type='search'] {
+  flex: 1;
+}
+.conversation {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--rule);
+  transition: background 0.14s;
+}
+.conversation.selected,
+.conversation:hover {
+  background: var(--soft);
+}
+.conversation.current,
+.conversation.selected {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.conversation input {
+  accent-color: var(--accent);
+}
+.conversation button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  gap: 4px;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 13px 0;
+}
+.conversation button > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.conversation strong {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.conversation time,
+.conversation button > span:last-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.conversation time,
+.conversation small:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.conversation small {
+  font-size: inherit;
+}
+.conversation b,
+.conversation button > span:last-child svg {
+  color: var(--accent);
+}
+.inbox-blank {
+  margin: 12vh auto;
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  justify-items: center;
+  max-width: 330px;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.inbox-blank h2 {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+@media (max-width: 940px) {
+  .inbox-layout.reading .conversation-list {
+    display: none;
+  }
+}

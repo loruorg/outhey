@@ -1,0 +1,22 @@
+---
+import App from '../../layouts/App.astro'
+import Settings from '../../components/settings/Settings'
+
+/**
+ * The settings index — the target of `g s`, which until now was a dead
+ * shortcut on all fourteen app screens.
+ *
+ * It is a hub and an instance-state summary, not a page of forms. Each setting
+ * that has a screen keeps it; what this page adds is the thing a self-hosted
+ * install has nowhere else to say — which optional surfaces this instance is
+ * switched on for, read from `GET /system/info`, `GET /ai/model` and
+ * `GET /verification/policy` rather than assumed.
+ *
+ * Client-rendered for the same reasons as the rest of the app surface:
+ * authenticated, live, `noindex`.
+ */
+---
+
+<App title="Settings" section="settings" status="Instance state · sections">
+  <Settings client:load />
+</App>

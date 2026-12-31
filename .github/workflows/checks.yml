@@ -1,0 +1,64 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  WRANGLER_SEND_METRICS: 'false'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  web:
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","nc2"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+      - name: Check the web app
+        working-directory: web
+        run: |
+          npm install --prefix "$RUNNER_TEMP/outhey" pnpm@12.6.0
+          export PATH="$RUNNER_TEMP/outhey/node_modules/.bin:$PATH"
+          pnpm install --frozen-lockfile
+          pnpm format
+          pnpm lint
+          pnpm test
+          pnpm build
+          pnpm exec wrangler deploy --dry-run
+      - name: Check the CLI
+        working-directory: cli
+        run: npm run check
+
+  server:
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","nc2"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check formatting and lints
+        run: |
+          rustup show active-toolchain
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test the server
+        run: cargo test --workspace --locked
+      - name: Build the self-hosted server
+        run: cargo build --locked --no-default-features --bin outhey

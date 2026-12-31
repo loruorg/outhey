@@ -1,0 +1,51 @@
+---
+import Site from './Site.astro'
+interface Props {
+  frontmatter: { title: string; description: string }
+}
+const { title, description } = Astro.props.frontmatter
+---
+
+<Site title={title + ' | Outhey'} description={description}>
+  {
+    Astro.url.pathname.startsWith('/docs/') && (
+      <a class="back" href="/docs">
+        ← All guides
+      </a>
+    )
+  }
+  <article><slot /></article>
+</Site>
+<style>
+  .back {
+    display: inline-block;
+    margin-bottom: 22px;
+    font-size: 14px;
+  }
+  article {
+    overflow-wrap: anywhere;
+  }
+  article :global(li) {
+    margin-block: 8px;
+  }
+  article :global(h3) {
+    margin: 22px 0 8px;
+    font-weight: 640;
+  }
+  article :global(code) {
+    font-size: 0.88em;
+    font-family: var(--mono);
+  }
+  article :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow: auto;
+    border-collapse: collapse;
+  }
+  article :global(td),
+  article :global(th) {
+    padding: 9px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--rule);
+  }
+</style>

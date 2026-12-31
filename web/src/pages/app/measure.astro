@@ -1,0 +1,16 @@
+---
+import App from '../../layouts/App.astro'
+import Measure from '../../components/measure/Measure'
+
+/**
+ * Measure — the reporting surface.
+ *
+ * Client-rendered for the same reasons as the inbox: it is authenticated, live
+ * and `noindex` by virtue of the shell, none of which prerendering helps with.
+ * The shell, the rail and the keyboard model are server-rendered around it.
+ */
+---
+
+<App title="Measure" section="measure">
+  <Measure client:load />
+</App>

@@ -1,0 +1,20 @@
+---
+import App from '../../layouts/App.astro'
+import Ai from '../../components/ai/Ai'
+
+/**
+ * AI — prompts, the preview loop, generation history, review and briefs.
+ *
+ * Client-rendered for the same reasons as the inbox: it is authenticated, live
+ * and `noindex` by virtue of the shell, none of which prerendering helps with.
+ * The shell, the rail and the keyboard model are server-rendered around it.
+ *
+ * The whole surface is inert with no model provider configured, and says so in
+ * those words. That is a correctly working self-hosted instance, not a broken
+ * one — nothing else in the product depends on a model being present.
+ */
+---
+
+<App title="AI" section="ai">
+  <Ai client:load />
+</App>

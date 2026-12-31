@@ -1,0 +1,19 @@
+---
+import App from '../../../layouts/App.astro'
+import Notifications from '../../../components/infra/Notifications'
+
+/**
+ * Notification settings: channels, per-workspace routing policy, quiet hours,
+ * and the delivery log with its attempt history.
+ *
+ * The failure this screen exists to prevent is a paused campaign nobody hears
+ * about, so the routing state is stated rather than implied: an operator can see
+ * at a glance whether an alert of a given severity would actually reach them,
+ * and a channel that has never delivered successfully says so instead of looking
+ * configured.
+ */
+---
+
+<App title="Notifications" section="notifications" status="Channels · policy · delivery log">
+  <Notifications client:load />
+</App>

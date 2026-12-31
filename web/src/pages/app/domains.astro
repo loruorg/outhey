@@ -1,0 +1,14 @@
+---
+import App from '../../layouts/App.astro'
+import Domains from '../../components/infra/Domains'
+
+/**
+ * Sending domains, their generated records, and verification. Client-rendered
+ * for the same reasons as the rest of the app surface: authenticated, live,
+ * `noindex`.
+ */
+---
+
+<App title="Domains" section="domains">
+  <Domains client:load />
+</App>

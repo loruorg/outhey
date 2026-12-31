@@ -1,0 +1,17 @@
+---
+import App from '../../layouts/App.astro'
+import Imports from '../../components/leads/Imports'
+
+/**
+ * Imports: the batch, the per-row outcome, and every rejected row with its
+ * named reason and a way to recover it.
+ *
+ * `section="leads"` on purpose — this is one of the three screens that answer
+ * for lead data, and they cross-link to each other rather than each taking a
+ * rail entry of its own.
+ */
+---
+
+<App title="Imports" section="leads">
+  <Imports client:load />
+</App>

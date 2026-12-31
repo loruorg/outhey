@@ -1,0 +1,205 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/geist-mono/index.css';
+
+:root {
+  color-scheme: light;
+  --paper: #f7f7fa;
+  --surface: #fff;
+  --ink: #191821;
+  --muted: #656370;
+  --rule: #e6e5eb;
+  --soft: #efedff;
+  --accent: #623ee7;
+  --on-accent: #fff;
+  --good: #087954;
+  --bad: #bc3441;
+  --warn: #945006;
+  --reverse: #fff;
+  --strong: #191821;
+  --quiet: #f0eff4;
+  --sea: #36bd99;
+  --lavender: #a48cf8;
+  --sun: #ffa766;
+  --rose: #ef7867;
+  --shadow: 0 16px 48px #21154412, 0 2px 6px #20153a08;
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #131318;
+    --surface: #1c1b23;
+    --ink: #f6f5fc;
+    --muted: #b7b4c4;
+    --rule: #35343f;
+    --soft: #322951;
+    --accent: #bba8ff;
+    --on-accent: #23153e;
+    --good: #65d5b0;
+    --bad: #ff989c;
+    --warn: #ffc47e;
+    --strong: #efedf9;
+    --reverse: #1a1823;
+    --quiet: #292833;
+    --shadow: 0 16px 50px #03020b33, 0 3px 6px #03020b24;
+  }
+}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-rule: var(--rule);
+  --color-stock: var(--surface);
+  --color-stock-sunk: var(--paper);
+  --color-stock-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-ink-deep: var(--strong);
+  --color-ink-raised: var(--muted);
+  --color-body: var(--ink);
+  --color-body-quiet: var(--muted);
+  --color-reverse: var(--reverse);
+  --color-reverse-quiet: var(--reverse);
+  --color-verified: var(--good);
+  --color-revision: var(--bad);
+  --color-conformance: var(--warn);
+  --font-text: var(--font);
+  --font-display: var(--font);
+  --font-record: var(--mono);
+}
+@layer base {
+  html {
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+    scroll-padding-top: 3rem;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--soft);
+    color: var(--ink);
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  dialog {
+    color: var(--ink);
+    background: var(--surface);
+    border-radius: 18px;
+    margin: auto;
+    max-width: calc(100vw - 32px);
+    max-height: 85dvh;
+    box-shadow: var(--shadow);
+  }
+  dialog::backdrop {
+    background: color-mix(in srgb, var(--strong) 26%, transparent);
+  }
+}
+@layer components {
+  .measure {
+    max-width: 68ch;
+  }
+  .record {
+    font-family: var(--mono);
+    font-size: 0.77rem;
+    line-height: 1.58;
+    font-variant-ligatures: none;
+  }
+  .keyword {
+    font-size: 0.8rem;
+    color: var(--warn);
+    font-weight: 600;
+  }
+  .revised {
+    position: relative;
+    padding-inline-start: 12px;
+    box-shadow: inset 3px 0 var(--bad);
+  }
+  .brand {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    width: max-content;
+    font: 740 23px/1 var(--font);
+    color: var(--ink);
+  }
+  .brand .outhey-plane {
+    width: 34px;
+    height: 34px;
+  }
+  .action,
+  .secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font-weight: 550;
+    font-size: 14px;
+    line-height: 1.2;
+    padding: 12px 18px;
+    min-height: 42px;
+    border-radius: 10px;
+    transition:
+      transform 0.15s var(--ease-out),
+      background 0.15s ease;
+  }
+  .action {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .secondary {
+    background: var(--quiet);
+    color: var(--ink);
+  }
+  .action:active,
+  .secondary:active {
+    transform: scale(0.98);
+  }
+  .action:disabled,
+  .secondary:disabled {
+    opacity: 0.6;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .action:hover {
+      background: color-mix(in srgb, var(--accent), var(--ink) 12%);
+    }
+    .secondary:hover {
+      background: var(--rule);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

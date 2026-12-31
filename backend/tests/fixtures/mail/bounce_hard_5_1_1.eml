@@ -1,0 +1,53 @@
+Return-Path: <>
+Received: from mx.acme.com (mx.acme.com [203.0.113.10])
+	by mail.acme.com with ESMTPS id abc123
+	for <bounces@acme.com>; Tue, 14 Nov 2023 22:13:25 +0000 (UTC)
+From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
+To: bounces+c1s2@acme.com
+Subject: Delivery Status Notification (Failure)
+Message-ID: <dsn-hard-1@googlemail.com>
+Date: Tue, 14 Nov 2023 22:13:25 +0000
+Content-Type: multipart/report; report-type=delivery-status;
+	boundary="0000000000009ab1c105f8a1b2c3"
+MIME-Version: 1.0
+Auto-Submitted: auto-replied
+
+--0000000000009ab1c105f8a1b2c3
+Content-Type: text/plain; charset="UTF-8"
+
+** Address not found **
+
+Your message wasn't delivered to nobody@example.com because the address
+couldn't be found, or is unable to receive mail.
+
+The response was:
+
+550 5.1.1 The email account that you tried to reach does not exist.
+
+--0000000000009ab1c105f8a1b2c3
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; googlemail.com
+Arrival-Date: Tue, 14 Nov 2023 22:13:20 +0000 (UTC)
+X-Original-Message-ID: <step1-abc@acme.com>
+
+Final-Recipient: rfc822; nobody@example.com
+Action: failed
+Status: 5.1.1
+Remote-MTA: dns; mx.example.com. (192.0.2.25)
+Diagnostic-Code: smtp; 550-5.1.1 The email account that you tried to reach does not
+ exist. Please try double-checking the recipient's email address for typos.
+Last-Attempt-Date: Tue, 14 Nov 2023 22:13:24 +0000 (UTC)
+
+--0000000000009ab1c105f8a1b2c3
+Content-Type: message/rfc822
+
+From: Amy <amy@acme.com>
+To: nobody@example.com
+Subject: Quick question
+Message-ID: <step1-abc@acme.com>
+Date: Tue, 14 Nov 2023 22:13:20 +0000
+
+Hello there.
+
+--0000000000009ab1c105f8a1b2c3--

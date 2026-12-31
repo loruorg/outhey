@@ -1,0 +1,341 @@
+.connect-page {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 34px);
+  font-size: 14px;
+  line-height: 1.45;
+  container-type: inline-size;
+}
+.connect-page h2 {
+  font-size: 18px;
+  font-weight: 630;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.connect-page h3,
+.connect-page legend {
+  font-size: 14px;
+  font-weight: 610;
+}
+.connect-page p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.connect-page small {
+  display: block;
+  font-size: 13px;
+  font-weight: 420;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.connect-page :is(.connect-alert, [role='alert']) {
+  color: var(--bad);
+}
+.connect-page .connect-warn {
+  color: var(--warn);
+}
+.connect-page .connect-good {
+  color: var(--good);
+}
+.connect-page button:disabled {
+  opacity: 0.6;
+}
+.connect-head,
+.connect-line,
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.connect-head {
+  justify-content: space-between;
+}
+.connect-actions {
+  justify-content: flex-end;
+  gap: 5px;
+}
+.connect-tab,
+.connect-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 9px;
+  gap: 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 540;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+a.connect-button {
+  justify-self: start;
+  color: var(--accent);
+}
+.connect-tab[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.connect-list {
+  min-width: 0;
+}
+.connect-list h2 {
+  margin-bottom: 8px;
+}
+.connect-row {
+  display: grid;
+  grid-template-columns: 22px minmax(140px, 1fr) minmax(170px, auto) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  font-size: 13px;
+}
+.connect-row + .connect-row {
+  border-top: 1px solid var(--rule);
+}
+.connect-info {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.connect-row .connect-actions {
+  gap: 2px;
+}
+.connect-directory {
+  display: grid;
+  margin-top: -10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+  gap: 10px;
+}
+.connect-link {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 22px 1fr 16px;
+  gap: 12px;
+  text-align: left;
+  padding: 18px;
+  background: var(--paper);
+  border-radius: 12px;
+  font-weight: 590;
+  transition: background-color 160ms var(--ease-out);
+}
+.connect-link small {
+  margin-top: 3px;
+}
+.connect-link svg:last-child {
+  color: var(--muted);
+  transition:
+    transform 170ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+@media (hover: hover) {
+  .connect-button:hover,
+  .connect-tab[aria-pressed='false']:hover,
+  .connect-choices label:hover {
+    background: var(--quiet);
+    color: var(--ink);
+  }
+  .connect-link:hover {
+    background: var(--soft);
+  }
+  .connect-link:hover svg:last-child {
+    color: var(--accent);
+    transform: scale(1.15);
+  }
+}
+.connect-docs {
+  max-width: 68ch;
+  font-size: 13px;
+}
+.connect-docs summary {
+  color: var(--muted);
+  font-weight: 540;
+}
+.connect-docs p {
+  margin-top: 10px;
+}
+.connect-panel {
+  width: 540px;
+  padding: clamp(16px, 3vw, 26px);
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+.connect-panel[open],
+.connect-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.connect-panel[open] {
+  animation: connect-in 215ms var(--ease-drawer);
+}
+@keyframes connect-in {
+  from {
+    transform: translateY(10px) scale(0.99);
+  }
+}
+.connect-panel .connect-head {
+  flex-wrap: nowrap;
+}
+.connect-panel .connect-head button {
+  flex-shrink: 0;
+}
+.connect-panel :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  min-width: 0;
+  background: var(--surface);
+  font-weight: 430;
+  color: var(--ink);
+  font-size: 14px;
+}
+.connect-line :is(input, select) {
+  flex: 1 1 120px;
+}
+.connect-fields {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.connect-fields label {
+  flex: 1 1 155px;
+}
+.connect-form label:not(.connect-choice) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 540;
+}
+.connect-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.connect-choice input {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.connect-search {
+  position: relative;
+  margin: 8px 0;
+}
+.connect-search svg {
+  position: absolute;
+  top: 12px;
+  left: 11px;
+  color: var(--muted);
+}
+.connect-panel .connect-search input[type='search'] {
+  padding-left: 34px;
+}
+.connect-form fieldset {
+  min-width: 0;
+}
+.connect-choices {
+  overflow-y: auto;
+  max-height: min(200px, 28dvh);
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+.connect-choices label {
+  padding: 8px;
+  border-radius: 8px;
+  font-weight: 540;
+}
+.connect-choices label:has(:checked) {
+  background: var(--soft);
+}
+.connect-choices small {
+  margin-top: 2px;
+}
+.connect-detail {
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.connect-detail summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.connect-detail summary::after {
+  content: '';
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  height: 7px;
+  width: 7px;
+  transform: rotate(45deg);
+  transition: transform 160ms var(--ease-out);
+}
+.connect-detail[open] summary::after {
+  transform: rotate(225deg);
+}
+.connect-detail summary span + span {
+  margin-left: auto;
+  text-align: right;
+}
+.connect-detail > :not(summary) {
+  margin-top: 8px;
+}
+.connect-detail :is(pre, code) {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.connect-detail pre {
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 12px;
+}
+@container (max-width: 750px) {
+  .connect-row {
+    grid-template-columns: 22px 1fr minmax(130px, auto);
+  }
+  .connect-row .connect-actions {
+    grid-column: 2/-1;
+    justify-content: flex-start;
+  }
+}
+@container (max-width: 500px) {
+  .connect-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .connect-info {
+    grid-column: 2/-1;
+  }
+  .connect-row .connect-actions {
+    grid-column: 1/-1;
+  }
+  .connect-tab {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .connect-link {
+    padding: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .connect-panel :is(input:not([type='checkbox']), select) {
+    font-size: 16px;
+  }
+}

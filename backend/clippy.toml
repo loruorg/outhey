@@ -1,0 +1,41 @@
+# Clippy configuration for the whole workspace.
+#
+# The *lint selection* lives in `Cargo.toml` `[workspace.lints.clippy]` — that is
+# where `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`,
+# `integer_division`, `float_cmp`, `dbg_macro`, `todo`, `print_stdout` and
+# `print_stderr` are set to `deny`. This file only tunes the lints that take a
+# configuration value.
+#
+# Deliberately conservative: `clippy.toml` is read for every crate in the
+# workspace, including `tp-domain`, which does not depend on tokio or sqlx. A
+# `disallowed-methods` entry naming a path that a crate cannot resolve is a
+# clippy error in that crate, so the "no bare `tokio::spawn`" rule is enforced
+# by review and by the CI grep described in design-backend.md §5.3 rather than
+# from here.
+
+msrv = "1.94"
+
+# This is an application, not a published library. Renaming a `pub` item is a
+# normal refactor, not a breaking change, so let clippy suggest the better shape.
+avoid-breaking-exported-api = false
+
+# Repository functions take (executor, workspace, id, …) by design — the
+# workspace argument is the tenancy boundary (design-backend.md §6.5) and must
+# not be bundled into a struct just to satisfy an arity lint.
+too-many-arguments-threshold = 10
+
+# `BoxFuture<'c, Result<T, DbError>>` in a `for<'c> Fn` bound is inherently
+# complex and is the signature the transaction helper needs.
+type-complexity-threshold = 350
+
+# Names clippy's `doc_markdown` lint would otherwise flag in doc comments.
+doc-valid-idents = [
+    "..",
+    "DKIM", "DMARC", "SPF", "MTA-STS", "TLS-RPT", "ARF", "DSN", "VERP",
+    "IMAP", "SMTP", "IDLE", "MIME", "UIDVALIDITY", "STARTTLS", "XOAUTH2",
+    "PostgreSQL", "Postgres", "PgBouncer", "OpenAPI", "OAuth", "OAuth2",
+    "OIDC", "SSO", "TOTP", "CSPRNG", "HKDF", "HMAC", "AEAD", "XChaCha20",
+    "ChaCha20", "Poly1305", "Argon2", "UUIDv7", "RFC", "JSON", "JSONB",
+    "SSE", "CORS", "CSRF", "SSRF", "MPP", "GDPR", "CIDR", "ACME",
+    "Prometheus", "OpenTelemetry", "OTLP", "Stripe", "outhey",
+]

@@ -1,0 +1,245 @@
+.workspace {
+  background: var(--paper);
+  font-size: 14px;
+}
+.app-frame {
+  display: flex;
+  min-height: 100dvh;
+}
+.rail {
+  display: none;
+  background: var(--surface);
+  width: 230px;
+  padding: 20px 14px 12px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+}
+.expanded .rail {
+  display: flex;
+  flex-direction: column;
+}
+.rail-brand,
+.user-menu,
+.workspace-select,
+.topbar,
+.open-search,
+.page-picker form,
+.icon-action,
+.rail nav a,
+.page-picker nav a:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rail-brand,
+.user-menu {
+  justify-content: space-between;
+  padding-inline: 8px;
+}
+.rail .brand {
+  font-size: 21px;
+}
+.rail .brand .outhey-plane {
+  width: 30px;
+  height: 30px;
+}
+.workspace-select {
+  position: relative;
+  background: var(--paper);
+  margin-block: 22px 16px;
+  border-radius: 10px;
+  padding-inline: 12px;
+}
+.workspace-select select {
+  padding-block: 11px;
+  min-width: 0;
+  flex: 1;
+  appearance: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 580;
+}
+.workspace-select select:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.rail nav,
+.page-picker nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.rail nav {
+  flex: 1;
+}
+.rail nav a,
+.page-picker nav a:not([hidden]) {
+  padding: 9px 12px;
+  gap: 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 490;
+  color: var(--muted);
+}
+.rail nav a {
+  margin-block: 2px;
+}
+.rail nav a.new-group {
+  margin-top: 18px;
+}
+.rail nav a[aria-current='page'] {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 600;
+}
+.user-menu {
+  padding-top: 16px;
+}
+.user-menu a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk {
+  min-width: 0;
+  flex: 1;
+}
+.topbar {
+  height: 66px;
+  padding: 0 26px;
+  gap: 12px;
+}
+.topbar h1 {
+  font-weight: 620;
+  font-size: 20px;
+  margin-right: auto;
+  line-height: 1.2;
+}
+.open-search,
+.icon-action {
+  color: var(--muted);
+  justify-content: center;
+  border-radius: 9px;
+  min-height: 34px;
+  min-width: 34px;
+}
+.open-search {
+  padding: 8px 12px;
+  background: var(--surface);
+  font-size: 13px;
+  gap: 8px;
+}
+.open-search kbd,
+.page-picker kbd {
+  font: 12px var(--mono);
+  margin-left: auto;
+}
+.open-search kbd {
+  margin-left: 26px;
+}
+.rail-close,
+.rail-scrim {
+  display: none;
+}
+.page-body {
+  margin: 0 22px 20px;
+  background: var(--surface);
+  border-radius: 18px;
+  min-height: calc(100dvh - 90px);
+  overflow-x: auto;
+}
+.live-overview {
+  background: var(--paper);
+  margin: 0;
+}
+.page-body
+  :where(button, input:not([type='checkbox'], [type='radio']), select, textarea):not([class*='rounded']) {
+  border-radius: 8px;
+}
+.page-body :where(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.page-picker {
+  width: 510px;
+  padding: 14px;
+}
+.page-picker form {
+  padding: 3px 6px 12px;
+  gap: 12px;
+}
+.page-picker nav {
+  max-height: 54dvh;
+}
+.page-picker input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+}
+.page-picker p,
+.shell-error {
+  color: var(--muted);
+  padding: 14px 8px 6px;
+  font-size: 13px;
+}
+.shell-error {
+  padding: 12px 24px;
+  color: var(--bad);
+}
+@media (hover: hover) {
+  .rail nav a:hover,
+  .icon-action:hover,
+  .open-search:hover,
+  .page-picker nav a:hover {
+    background: var(--quiet);
+    color: var(--ink);
+  }
+}
+@media (max-width: 900px) {
+  .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(83vw, 300px);
+    z-index: 12;
+    box-shadow: var(--shadow);
+  }
+  .rail-close {
+    display: flex;
+  }
+  .expanded .rail-scrim {
+    position: fixed;
+    inset: 0;
+    display: block;
+    background: #14102d55;
+    z-index: 11;
+  }
+  .expanded {
+    overflow: hidden;
+  }
+  .open-search {
+    background: none;
+    padding: 0;
+  }
+  .open-search span,
+  .open-search kbd,
+  .show-keys {
+    display: none;
+  }
+  .topbar {
+    padding: 0 14px;
+    gap: 6px;
+    height: 58px;
+  }
+  .topbar h1 {
+    font-size: 18px;
+  }
+  .page-body:not(.live-overview) {
+    margin: 0 8px 12px;
+    min-height: calc(100dvh - 70px);
+  }
+}

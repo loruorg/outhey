@@ -1,0 +1,18 @@
+---
+import App from '../../layouts/App.astro'
+import Operations from '../../components/infra/Operations'
+
+/**
+ * Instance operations: the queue, the scheduler, and the workspace event
+ * stream. This screen is the product's answer to `docs/self-host/runbook.md` —
+ * the procedures there open a database console, and every question they ask is
+ * one the software should be able to answer itself.
+ *
+ * Client-rendered for the same reasons as the rest of the app surface:
+ * authenticated, live, `noindex`.
+ */
+---
+
+<App title="Operations" section="operations" status="Queue · scheduler · events">
+  <Operations client:load />
+</App>

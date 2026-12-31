@@ -1,0 +1,14 @@
+---
+import App from '../../layouts/App.astro'
+import TrackingDomains from '../../components/infra/TrackingDomains'
+
+/**
+ * Tracking domains: the CNAME to publish, verification, and — kept separate on
+ * purpose — certificate status. Client-rendered like the rest of the app
+ * surface: authenticated, live, `noindex`.
+ */
+---
+
+<App title="Tracking domains" section="domains">
+  <TrackingDomains client:load />
+</App>

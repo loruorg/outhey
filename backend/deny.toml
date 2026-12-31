@@ -1,0 +1,109 @@
+# cargo-deny configuration.
+#
+# Run by CI (WP-20) and by `cargo xtask audit`. Four independent checks:
+# advisories (known vulnerabilities), licenses (what we are allowed to ship),
+# bans (duplicate and forbidden crates) and sources (where code may come from).
+#
+# The product is self-hosted: an operator runs this binary on their own machine
+# with their mailbox credentials in it. A supply-chain check that is advisory
+# only is not a check, so everything below denies rather than warns.
+
+[graph]
+# Only the targets we actually ship. Checking every target in the universe
+# reports advisories for code that is never compiled into our binary.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+all-features = true
+
+[output]
+feature-depth = 1
+
+# ─── advisories ──────────────────────────────────────────────────────────────
+[advisories]
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+# Every ignore needs a dated reason and an owner. An empty list is the goal
+# state; an entry here is a debt, not a decision.
+ignore = []
+
+# ─── licenses ────────────────────────────────────────────────────────────────
+# The binary is AGPL-3.0-or-later (SPEC.md §7.29, pending human confirmation).
+# AGPL is compatible with permissive dependency licenses; it is not compatible
+# with a copyleft dependency under a *different* strong copyleft, so those are
+# not on the allow list.
+[licenses]
+version = 2
+confidence-threshold = 0.93
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "BSL-1.0",
+    "MPL-2.0",       # file-level copyleft; linking is fine, we do not modify these files
+    "OpenSSL",
+    "AGPL-3.0",      # our own crates
+]
+
+# `ring` ships a bespoke license file that no SPDX expression describes.
+# It is the crypto provider for rustls across the whole workspace, so it is
+# clarified explicitly rather than by loosening the confidence threshold.
+[[licenses.clarify]]
+crate = "ring"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0e_ed23 }]
+
+[licenses.private]
+# Our own crates are not published; do not demand a license expression for them.
+ignore = true
+
+# ─── bans ────────────────────────────────────────────────────────────────────
+[bans]
+multiple-versions = "warn"        # tightened to "deny" once the graph is clean
+wildcards = "deny"                # a `*` version requirement is not reproducible
+allow-wildcard-paths = true       # path deps inside this workspace are fine
+highlight = "all"
+
+deny = [
+    # Native TLS pulls in the system OpenSSL, which defeats the static musl
+    # build in design-ops-security.md §4.5 and makes the image depend on the
+    # host's OpenSSL version. rustls is the only TLS stack in this workspace.
+    { crate = "openssl", reason = "rustls only; see design-ops-security.md §4.5" },
+    { crate = "openssl-sys", reason = "rustls only; see design-ops-security.md §4.5" },
+    { crate = "native-tls", reason = "rustls only; see design-ops-security.md §4.5" },
+    # A second async runtime in the graph means two reactors and two thread
+    # pools in one binary.
+    { crate = "async-std", reason = "tokio is the only runtime" },
+    # No Redis. SPEC.md §7.1 — Postgres-only is a binding decision.
+    { crate = "redis", reason = "SPEC.md §7.1: Postgres-only, no broker" },
+    { crate = "deadpool-redis", reason = "SPEC.md §7.1: Postgres-only, no broker" },
+    # Its build script downloads the Swagger UI distribution at compile time,
+    # which breaks the offline `docker build` requirement.
+    { crate = "utoipa-swagger-ui", reason = "design-backend.md §15.6: build-time network fetch" },
+]
+
+# Duplicates we have looked at and accepted, each with the reason it exists.
+skip = []
+
+# ─── sources ─────────────────────────────────────────────────────────────────
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# No git dependencies. A git dependency is an unversioned, unaudited, movable
+# target in a binary that holds mailbox passwords.
+allow-git = []

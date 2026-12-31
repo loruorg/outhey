@@ -1,0 +1,43 @@
+Return-Path: <>
+From: postmaster@mx.example.com
+To: bounces+c1s2@acme.com
+Subject: Warning: message delayed 4 hours
+Message-ID: <dsn-delay-1@mx.example.com>
+Date: Wed, 15 Nov 2023 02:13:25 +0000
+Content-Type: multipart/report; report-type=delivery-status;
+	boundary="delay-boundary-1"
+MIME-Version: 1.0
+Auto-Submitted: auto-replied
+
+--delay-boundary-1
+Content-Type: text/plain; charset="us-ascii"
+
+This is the mail system at host mx.example.com.
+
+####################################################################
+# THIS IS A WARNING ONLY.  YOU DO NOT NEED TO RESEND YOUR MESSAGE. #
+####################################################################
+
+Your message could not be delivered for more than 4 hours.
+It will be retried until it is 3 days old.
+
+--delay-boundary-1
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.example.com
+
+Final-Recipient: rfc822; slow@example.com
+Action: delayed
+Status: 4.4.7
+Diagnostic-Code: smtp; 451 4.4.7 Temporary server error. Please try again later.
+Will-Retry-Until: Sat, 18 Nov 2023 02:13:25 +0000
+
+--delay-boundary-1
+Content-Type: text/rfc822-headers
+
+From: Amy <amy@acme.com>
+To: slow@example.com
+Subject: Quick question
+Message-ID: <step1-delayed@acme.com>
+
+--delay-boundary-1--

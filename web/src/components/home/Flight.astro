@@ -1,0 +1,72 @@
+---
+import Plane from '../Plane.astro'
+---
+
+<div class="flight">
+  <svg class="trails" viewBox="0 0 1440 430" aria-hidden="true" fill="none">
+    <g stroke="var(--lavender)" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 9">
+      <path d="M-10 181C91 158 154 285 91 294C20 304 39 166 151 138"></path>
+      <path d="M1450 375C1379 373 1300 345 1296 303C1290 251 1370 260 1340 312C1313 357 1244 345 1193 289"
+      ></path>
+    </g>
+  </svg>
+  <div class="outgoing"><Plane id="outgoing" motion="launch" /></div>
+  <div class="incoming"><Plane id="incoming" motion="bank" /></div>
+</div>
+<style>
+  .flight {
+    pointer-events: none;
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: min(100%, 1570px);
+    aspect-ratio: 1440/430;
+    transform: translateX(-50%);
+    z-index: -1;
+  }
+  .trails {
+    width: 100%;
+    overflow: visible;
+  }
+  .outgoing,
+  .incoming {
+    position: absolute;
+    pointer-events: auto;
+  }
+  .outgoing {
+    left: 6.3%;
+    top: 9%;
+    width: 13%;
+    transform: rotate(-6deg);
+  }
+  .incoming {
+    right: 11.5%;
+    top: 49%;
+    width: 10.5%;
+    transform: scaleX(-1) rotate(3deg);
+  }
+  .flight :global(.outhey-plane) {
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  @media (max-width: 920px) {
+    .flight {
+      top: 32px;
+    }
+  }
+  @media (max-width: 730px) {
+    .flight {
+      top: 0;
+    }
+    .incoming,
+    .trails {
+      display: none;
+    }
+    .outgoing {
+      width: 50px;
+      top: -1px;
+      left: calc(50% - 25px);
+    }
+  }
+</style>

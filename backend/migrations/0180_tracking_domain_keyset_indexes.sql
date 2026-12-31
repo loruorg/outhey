@@ -1,0 +1,81 @@
+-- ---------------------------------------------------------------------------
+-- Indexes for the `tracking_domain` and `tracking_domain_check` keyset walks.
+--
+-- Numbered 0180 for the reason 0170 gives: versions need not be contiguous, and
+-- a distinctive number is a merge that does not have to be resolved.
+--
+-- ── What was missing ───────────────────────────────────────────────────────
+--
+-- Both listings in `v1/tracking_domains.rs` are keyset — they always have been,
+-- so this is not an offset paginator being rescued. What they lacked is an
+-- index that produces their ordering. Both order by `id desc`, and neither of
+-- the indexes 0082 created ends in `id`:
+--
+--   repo::tracking_domain::list
+--     where workspace_id = $1 and deleted_at is null
+--       and ($2::text is null or state = $2)
+--       and ($3::uuid is null or domain_id = $3)
+--       and ($4::uuid is null or id < $4)
+--     order by id desc limit $5
+--
+--   repo::tracking_domain::list_checks
+--     where workspace_id = $1 and tracking_domain_id = $2
+--       and ($3::text is null or kind = $3)
+--       and ($4::uuid is null or id < $4)
+--     order by id desc limit $5
+--
+-- `tracking_domain_workspace_idx (workspace_id, state)` satisfies the equality
+-- predicates and then hands the planner an unordered set, so every page is a
+-- sort of all the workspace's live tracking domains. `tracking_domain_check_idx
+-- (tracking_domain_id, kind, checked_at desc)` is worse for its query: it is
+-- ordered by `checked_at`, a different column from the one the cursor anchors
+-- on, and it does not lead with `workspace_id`.
+--
+-- The check table is the one that makes this worth a migration. A row is
+-- appended on every verification of every host — the scheduled re-checks as
+-- well as the operator pressing the button — so it is the only table here that
+-- grows without anyone doing anything, and its listing is the one an operator
+-- opens precisely when a domain has been failing for a while and therefore has
+-- the most rows. "Design for the hundredth row."
+--
+-- ── Purely additive ────────────────────────────────────────────────────────
+--
+-- Nothing is dropped and nothing in 0082 is rewritten. Two of the indexes below
+-- do make an existing one redundant on paper — `tracking_domain_keyset_idx`
+-- leads with the same column and predicate as `tracking_domain_workspace_idx` —
+-- but that index is declared in `docs/spec/design-schema.md` and
+-- `docs/spec/schema/20-mail-infra.md`, and dropping it here would leave the
+-- schema this instance runs disagreeing with the schema the specification
+-- states. The write cost of one extra index on a table that holds a handful of
+-- hosts per workspace is not worth buying that divergence.
+
+-- `tracking_domain`, both walks. One index, not two.
+--
+-- The `?state=` variant does not get its own `(workspace_id, state, id desc)`.
+-- The planner walks this index in `id desc` order and drops the rows whose
+-- state does not match, which is the right trade at this table's size: tracking
+-- hosts are provisioned by hand, one per sending domain and a few per
+-- workspace, so the filtered scan reads tens of rows to return a page of them.
+-- The sort — which was reading *every* live row per page, and is what this
+-- migration exists to remove — is gone either way. If a workspace ever holds
+-- enough tracking hosts for the discarded rows to matter, the composite is a
+-- one-line addition; adding it speculatively is an index paid for on every
+-- write against a cost nobody has measured.
+create index if not exists tracking_domain_keyset_idx
+    on tracking_domain (workspace_id, id desc)
+    where deleted_at is null;
+
+-- `tracking_domain_check`, both walks. `kind` sits between the equality columns
+-- and the sort column, so with `?kind=` given this is a three-column equality
+-- prefix followed by an ordered `id`; with it absent the planner still gets
+-- `(workspace_id, tracking_domain_id)` as an equality prefix and merges across
+-- the three values `kind` can take rather than sorting the history.
+create index if not exists tracking_domain_check_keyset_idx
+    on tracking_domain_check (workspace_id, tracking_domain_id, kind, id desc);
+
+-- `tracking_domain_check_idx (tracking_domain_id, kind, checked_at desc)` from
+-- 0082 is deliberately kept, and is not redundant with the above:
+-- `repo::latest_check` orders by `checked_at desc`, which is a genuinely
+-- different question from the cursor's `id desc`. `checked_at` is when the
+-- observation was made and `id` is when the row was minted; a check recorded
+-- from a queued job separates them. Two orderings, two indexes.

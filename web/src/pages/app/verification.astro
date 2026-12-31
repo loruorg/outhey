@@ -1,0 +1,19 @@
+---
+import App from '../../layouts/App.astro'
+import Verification from '../../components/leads/VerificationPage'
+
+/**
+ * Verification: what each status does at send time, what the workspace has
+ * actually recorded, what a run will cost before it is spent, and every run
+ * with the leads inside it.
+ *
+ * Client-rendered for the same reasons as the rest of the app shell — it is
+ * authenticated, live, keyset-paginated and behind `noindex`, none of which
+ * prerendering helps with. The shell, the rail and the keyboard model are
+ * server-rendered around it.
+ */
+---
+
+<App title="Verification" section="leads">
+  <Verification client:load />
+</App>

@@ -1,0 +1,289 @@
+.mail-controls {
+  font-size: 0.875rem;
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mail-connect {
+  max-width: 48rem;
+  width: 100%;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.mail-controls h2 {
+  font-size: 1.375rem;
+  font-weight: 630;
+  line-height: 1.2;
+  margin-bottom: 0.5rem;
+}
+.mail-controls p {
+  color: var(--muted);
+}
+.mail-controls a {
+  color: var(--accent);
+  font-weight: 550;
+}
+.mail-controls p[role='alert'] {
+  color: var(--bad);
+  margin: 0.6rem 0;
+}
+.mail-controls .mail-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink);
+  margin: 0.8rem 0;
+}
+.mail-controls fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.mail-controls fieldset fieldset {
+  margin-top: 1.25rem;
+}
+.mail-controls fieldset legend {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.mail-controls label {
+  font-weight: 520;
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.mail-controls :is(input:not([type='checkbox']), textarea, select) {
+  font: inherit;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  width: 100%;
+  min-width: 0;
+  border: none;
+  padding: 0.625rem 0.75rem;
+  font-weight: 420;
+}
+.mail-controls :is(input, textarea, select, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mail-controls .mail-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 430;
+  accent-color: var(--accent);
+}
+.mail-fields,
+.mail-host {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mail-host {
+  grid-template-columns: minmax(0, 1fr) 6rem 9rem;
+}
+.mail-fields label,
+.mail-host label {
+  margin: 0.6rem 0 0;
+}
+.mail-inline,
+.mail-providers {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.mail-inline {
+  margin-top: 1.1rem;
+}
+.mail-inline label {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.mail-providers {
+  margin-top: 1.25rem;
+}
+.mail-controls .mail-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 550;
+  transition:
+    background 0.16s,
+    color 0.16s,
+    transform 0.16s;
+}
+.mail-controls .mail-button:is([aria-pressed='true'], .mail-submit) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.mail-controls .mail-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.mail-controls .mail-button:enabled:hover {
+  transform: translateY(-1px);
+}
+.mail-controls .mail-button:active {
+  transform: translateY(1px);
+}
+.mail-probe {
+  margin-top: 0.9rem;
+}
+.mail-probe summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.mail-probe li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-block: 0.25rem;
+}
+.mail-probe li span:first-of-type {
+  flex: 1;
+  text-transform: capitalize;
+}
+.mail-probe li[data-state='ok'] svg {
+  color: var(--good);
+}
+.mail-probe li[data-state='failed'] {
+  color: var(--bad);
+}
+.mail-probe li[data-state='skipped'] {
+  color: var(--muted);
+}
+@media (max-width: 540px) {
+  .mail-fields,
+  .mail-host {
+    gap: 0.5rem;
+  }
+  .mail-host {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+  .mail-host label:first-of-type {
+    grid-column: 1/-1;
+  }
+  .mail-fields {
+    grid-template-columns: 1fr;
+  }
+  .mail-providers {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .mail-controls .mail-button {
+    padding-inline: 0.625rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mail-spin {
+    animation: mail-checking 1.2s linear infinite;
+  }
+  .mail-probe[open] li {
+    animation: mail-result 0.24s ease-out;
+  }
+  @keyframes mail-checking {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes mail-result {
+    from {
+      transform: translateY(3px);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-controls .mail-button {
+    transition: none;
+    transform: none !important;
+  }
+}
+.mail-ramp {
+  border-radius: 14px;
+  padding: 1rem;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.mail-ramp strong {
+  font-size: 1rem;
+  color: var(--ink);
+}
+.mail-ramp svg {
+  width: 100%;
+  height: 6rem;
+  margin: 0.9rem 0 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+.mail-ramp .future {
+  fill: color-mix(in srgb, var(--accent) 28%, var(--surface));
+}
+.mail-ramp .current {
+  fill: var(--accent);
+}
+.mail-ramp .past {
+  fill: var(--good);
+}
+.mail-ramp p {
+  margin-top: 0.6rem;
+}
+.mail-ramp .mail-cap {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mail-ramp rect {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: mail-growth 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes mail-growth {
+    from {
+      transform: scaleY(0.12);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+}
+.warmup-workspace .record:not(kbd) {
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.warmup-workspace .mail-tabs button {
+  font-size: 0.8125rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 9px;
+}
+.warmup-workspace .mail-tabs button[aria-current] {
+  background: var(--soft);
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 550;
+}
+.warmup-workspace input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.warmup-workspace li button[aria-current] {
+  background: var(--soft);
+}
+.warmup-workspace li button[aria-current] .text-body {
+  color: var(--accent);
+  font-weight: 550;
+}

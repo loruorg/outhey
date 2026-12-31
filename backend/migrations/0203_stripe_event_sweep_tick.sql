@@ -1,0 +1,55 @@
+-- The `stripe_event_sweep` scheduler tick.
+--
+-- `0163_stripe.sql` gave `stripe_event` a `status` column with `received`,
+-- `processing` and `failed` states, an `attempts` counter, and a partial index
+-- (`stripe_event_status_idx`) over exactly those three states. An index on
+-- "events that are not finished" only makes sense if something sweeps them.
+-- Nothing did: `repo::billing::pending_events` — written for this, and
+-- documented as "the sweeper's input" — had zero production callers.
+--
+-- The consequence is not a slow retry, it is a silent loss. The ingest writes
+-- the event row and enqueues `billing.stripe_event` in one transaction, so
+-- "recorded" and "will be processed" are the same fact right up until the job
+-- leaves the queue without the event being applied: a worker killed mid-flight,
+-- a deploy at the wrong second, or a job that exhausted its five default
+-- attempts during a Stripe outage. After that the row sits unfinished forever
+-- and the payment, upgrade or cancellation it carries never takes effect —
+-- while the webhook endpoint's `200`, an empty queue and a green dashboard all
+-- say the system is healthy.
+--
+-- `billing_reconcile` (objid 12) is not this, and its name is the reason the
+-- gap survived review: it pages workspaces and compares per-metric usage peaks.
+-- It never reads `stripe_event` and never enqueues anything.
+--
+-- The handler is `tp_app::jobs::usage_rollup::StripeEventSweepTick`, registered
+-- in `backend/src/cli/worker.rs`, whose tests assert this name in both
+-- directions — a seeded tick with no handler is postponed unread once an
+-- interval forever, which is precisely how `campaign_plan` stayed invisible.
+--
+-- 900 s. The sweeper only adopts events older than thirty minutes
+-- (`EVENT_SWEEP_AFTER_MINUTES`), which is itself wider than the queue's own
+-- retry curve for this kind, so a shorter interval would only re-ask the same
+-- question more often; a longer one would add to the delay before a genuinely
+-- lost payment is applied. It is a rescue path, not the delivery path.
+--
+-- `requires_flag = 'TP_BILLING_ENABLED'`, like the other two Stripe ticks: a
+-- self-hosted instance has no Stripe keys and must make zero outbound calls.
+-- The handler also refuses on its own — two guards, because the one that
+-- matters is whichever one a future refactor does not remove.
+--
+-- Migrations are forward-only, so this is a new file rather than an edit to
+-- 0061. `on conflict do nothing` because a re-run must not fail and must not
+-- reset an operator's `next_run_at`.
+--
+-- objid 18: 0061 seeded one through fifteen, 0184 took sixteen and
+-- 0204_mailbox_allowance_tick.sql takes seventeen. That is a statement about
+-- numbering, not ordering — 0204 applies after this file, and the ids only have
+-- to be distinct. The column is `unique`, so a collision would fail a migration
+-- loudly rather than silently serialise two unrelated ticks against each other,
+-- and `no_two_ticks_share_an_advisory_lock_objid` in src/cli/worker.rs catches
+-- it before anyone runs one.
+
+insert into scheduler_tick
+    (name, advisory_lock_objid, interval_seconds, requires_flag) values
+    ('stripe_event_sweep', 18, 900, 'TP_BILLING_ENABLED')
+on conflict (name) do nothing;

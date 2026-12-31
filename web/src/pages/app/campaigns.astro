@@ -1,0 +1,15 @@
+---
+import App from '../../layouts/App.astro'
+import Campaigns from '../../components/campaigns/Campaigns'
+
+/**
+ * The campaigns surface. Client-rendered for the same reasons as the inbox: it
+ * is authenticated, live and behind `noindex`, none of which prerendering
+ * helps. The shell, the rail and the keyboard model are server-rendered around
+ * it.
+ */
+---
+
+<App title="Campaigns" section="campaigns">
+  <Campaigns client:load />
+</App>

@@ -1,0 +1,25 @@
+---
+import App from '../../../layouts/App.astro'
+import Privacy from '../../../components/settings/PrivacyPage'
+
+/**
+ * Data and privacy: the workspace export, the erasure mechanism and its
+ * certificate, and the register of standing privacy directives.
+ *
+ * The failure this screen exists to prevent is a right that exists in the code
+ * and nowhere a person can reach. Every mechanism behind it was routed, tested
+ * and documented, and `docs/self-host/privacy.md` said in plain words that
+ * there was no screen for any of it — so "export your own data" was true of the
+ * API and false of the product.
+ *
+ * The second failure it exists to prevent is the opposite one. An export
+ * archive is workspace-wide, not subject-scoped, and its download link is the
+ * whole authorisation: both are stated on the screen, beside the controls they
+ * are about, because a panel that made this look like "download my data" would
+ * have shipped a breach with a button on it.
+ */
+---
+
+<App title="Data and privacy" section="privacy" status="Exports · erasure · directives">
+  <Privacy client:load />
+</App>

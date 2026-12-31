@@ -1,0 +1,26 @@
+Return-Path: <lead@example.com>
+From: "Lead Person" <lead@example.com>
+To: Amy <amy@acme.com>
+Subject: =?utf-8?B?UmU6IFF1aWNrIHF1ZXN0aW9u?=
+Message-ID: <reply-1@example.com>
+In-Reply-To: <step1-abc@acme.com>
+References: <step1-abc@acme.com>
+Date: Wed, 15 Nov 2023 10:04:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="reply-boundary"
+
+--reply-boundary
+Content-Type: text/plain; charset="utf-8"
+
+Sure, let's talk. Thursday works.
+
+On Tue, 14 Nov 2023 at 22:13, Amy <amy@acme.com> wrote:
+> Hello there.
+
+--reply-boundary
+Content-Type: text/html; charset="utf-8"
+
+<div>Sure, let's talk. Thursday works.</div>
+<img src="https://track.example/open.gif?id=1" width="1" height="1">
+
+--reply-boundary--

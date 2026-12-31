@@ -1,0 +1,13 @@
+Return-Path: <lead@example.com>
+From: "Lead Person" <lead@example.com>
+To: Amy <amy@acme.com>
+Subject: Automatic reply: Quick question
+Message-ID: <ooo-1@example.com>
+In-Reply-To: <step1-abc@acme.com>
+References: <step1-abc@acme.com>
+Date: Wed, 15 Nov 2023 10:04:00 +0000
+Auto-Submitted: auto-replied
+X-Auto-Response-Suppress: All
+Content-Type: text/plain; charset="utf-8"
+
+I am out of the office until 24 November with limited access to email.

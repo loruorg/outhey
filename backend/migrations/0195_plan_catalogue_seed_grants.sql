@@ -1,0 +1,37 @@
+-- 0195_plan_catalogue_seed_grants.sql
+-- ---------------------------------------------------------------------------
+-- Let the application role write the plan catalogue at boot.
+--
+-- 0164_ops_grants.sql granted `outhey_app` SELECT and only SELECT on `plan`
+-- and `plan_price`, under the heading "the catalogues the application must not
+-- rewrite at runtime", with a trailing note reserving the boot-time catalogue
+-- refresh to the migrator role.
+--
+-- That refresh is `BillingService::seed_catalogue`, and it is the only thing in
+-- the product that writes `plan_price`. It now runs in the boot sequence of
+-- `outhey run` / `serve` / `worker` (src/cli/run.rs, step 3b), on the
+-- application pool — because the alternative was worse. Running it as the
+-- migrator would mean either:
+--
+--   * the running server permanently holds a DDL-capable DSN, which is the
+--     exact thing DATABASE_MIGRATION_URL exists to avoid; or
+--   * it runs only when a migration is pending, so an instance whose schema is
+--     already current never seeds and stays unbuyable.
+--
+-- So the grant moves instead. INSERT and UPDATE, not DELETE: the seeder upserts
+-- and never removes, and a role that cannot DELETE cannot empty the catalogue
+-- that decides what a customer is charged. Every other Stripe-facing table the
+-- app writes — workspace_subscription, entitlement, stripe_object_map — is
+-- already fully writable by this role, so this is not a new class of authority.
+--
+-- Without this, a hardened deployment (one whose DATABASE_URL connects as a
+-- member of outhey_app rather than as the owner) boots, logs
+-- "the plan catalogue could not be seeded", and answers `unknown_plan` to every
+-- checkout. The bundled compose connects as the database owner and would never
+-- have shown the fault.
+--
+-- A bare GRANT, matching 0164: by the time this runs, 0164 has already granted
+-- SELECT on the same two tables to the same role, so the role exists.
+-- ---------------------------------------------------------------------------
+
+grant insert, update on plan, plan_price to outhey_app;

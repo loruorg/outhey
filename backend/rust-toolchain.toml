@@ -1,0 +1,7 @@
+# Pinned, not `stable`. A self-hosted product whose `docker build` breaks because
+# upstream Rust shipped a new lint is a support burden. Bump deliberately, in its
+# own commit.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -1,0 +1,14 @@
+---
+import App from '../../layouts/App.astro'
+import Mailboxes from '../../components/infra/Mailboxes'
+
+/**
+ * The sending estate. Client-rendered, because it is authenticated, live and
+ * behind `noindex` — none of which prerendering helps with. The shell, the rail
+ * navigation and the sequence shortcuts are server-rendered around it.
+ */
+---
+
+<App title="Mailboxes" section="mailboxes">
+  <Mailboxes client:load />
+</App>
