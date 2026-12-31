@@ -1,40 +1,10 @@
-//! First-user bootstrap: the token, the race guard, the setup transaction.
+//! The first setup transaction writes the owner and the single-use
+//! `instance_bootstrap` record together. That record closes setup even if the
+//! server cannot delete the token file.
 //!
-//! A fresh instance has no accounts, so it has no way to authenticate anybody —
-//! and `TP_DISABLE_REGISTRATION` defaults to **on**, because a self-hosted box
-//! reachable from the internet with open signup is a public mail relay waiting
-//! to happen. Something has to break that circle exactly once.
-//!
-//! # The token is the one the banner prints
-//!
-//! There is deliberately **no second token minted here**. `src/banner.rs`
-//! already establishes one at boot and prints the setup URL with it, in this
-//! order of precedence:
-//!
-//! 1. `TP_BOOTSTRAP_TOKEN`, when the operator supplied one;
-//! 2. `$TP_DATA_DIR/bootstrap-token.txt`, created on first boot with `0600`;
-//! 3. neither, when `TP_PUBLIC_URL` is loopback — a local trial stays
-//!    frictionless and nobody else can reach it anyway
-//!    (design-ops-security.md §6.3).
-//!
-//! This module reads the same three, in the same order. A service that minted
-//! its own would print one token and accept a different one, which is the kind
-//! of bug that only shows up in front of a new user.
-//!
-//! # Single-use, and expiring
-//!
-//! - **Single-use** is enforced by `instance_bootstrap`, a one-row table with
-//!   `boolean primary key default true check (id)`. Once that row exists,
-//!   `/setup` is `410 setup_complete` permanently, with no code path that
-//!   re-enables it — so even a leaked token afterwards is worth nothing. The
-//!   file is deleted on success as well, but the table is what makes it true.
-//! - **Expiring** applies to the generated file token: [`FILE_TOKEN_TTL`] from
-//!   the file's own mtime, so a token left in a container log or a terminal
-//!   scrollback from last month stops being a credential. A token the operator
-//!   configured does not expire — its lifetime is theirs to manage, and
-//!   silently invalidating it would strand somebody mid-deploy.
-//! - **Compared in constant time**, against `sha256(token)` rather than the
-//!   token, so neither the comparison nor a heap dump hands it over.
+//! A configured token takes priority. Otherwise, a loopback installation
+//! needs no token. Other installations read a file that expires after
+//! [`FILE_TOKEN_TTL`]. The startup message names the source only.
 
 use std::path::PathBuf;
 
@@ -48,12 +18,7 @@ use tp_db::repo::user as user_repo;
 use crate::AppCtx;
 use crate::services::identity::{AuthError, ClientInfo, IdentityService, Registered, Registration};
 
-/// How long a **generated** bootstrap token stays valid, from the moment the
-/// file was written.
-///
-/// A week is long enough for somebody to install on Friday and finish on
-/// Monday; short enough that an abandoned instance is not left with a live
-/// setup credential on disk indefinitely.
+/// A generated token expires seven days after the server writes it.
 pub const FILE_TOKEN_TTL: Duration = Duration::days(7);
 
 /// The file `src/banner.rs` writes a generated token to.
@@ -114,7 +79,7 @@ impl BootstrapService {
         Ok(user_repo::bootstrap_completed(&mut conn).await?)
     }
 
-    /// What setup wants, for the banner and for `GET /system/info`.
+    /// The startup banner and the setup form share this check.
     pub async fn state(&self) -> Result<BootstrapState, AuthError> {
         if self.is_complete().await? {
             return Ok(BootstrapState::Complete);
@@ -123,11 +88,7 @@ impl BootstrapService {
         Ok(BootstrapState::Pending { source, expires_at })
     }
 
-    /// Where the accepted token comes from, and when it lapses.
-    ///
-    /// Mirrors `src/banner.rs`'s precedence exactly. If the two ever disagree
-    /// the instance prints one token and accepts another, so this order is the
-    /// contract between them.
+    /// Return the active token source and any expiration time.
     #[must_use]
     pub fn token_source(&self) -> (TokenSource, Option<DateTime<Utc>>) {
         if self.ctx.config().security.bootstrap_token.is_some() {
@@ -257,8 +218,6 @@ mod tests {
 
     #[tokio::test]
     async fn the_token_the_banner_wrote_is_the_token_that_is_accepted() {
-        // The whole point: one token, printed and accepted. A service that
-        // minted its own would print one and accept another.
         let (service, _dir) = service_with(|_| {});
         std::fs::write(service.token_path(), "b4nn3r-token\n").expect("writes");
 

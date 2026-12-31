@@ -14,3 +14,9 @@ Internet Technology Services LLC runs [outhey.com](https://outhey.com). You can 
 For help with Outhey, write to [support@outhey.com](mailto:support@outhey.com). To report unwanted email, include the sender and the message ID. Remove private text and attachments first.
 
 For other questions, write to [hello@outhey.com](mailto:hello@outhey.com).
+
+## Logo files
+
+Download the [SVG](/mark.svg), [transparent PNG](/outhey.png), or [3D model](/outhey.glb).
+
+The animated SVG files show the plane [taking off](/outhey-launch.svg), [banking](/outhey-bank.svg), [turning](/outhey-turn.svg), [gliding](/outhey-glide.svg), and [slowing down](/outhey-brake.svg). Each file shows a still plane if your device has reduced motion on.

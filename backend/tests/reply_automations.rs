@@ -192,6 +192,92 @@ async fn a_worker_retry_cannot_duplicate_a_task_or_draft() -> Result<(), Box<dyn
 }
 
 #[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL"]
+async fn reply_webhooks_follow_subscriptions_even_with_rules_paused()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::TestCtx::on(common::require_database_url())
+        .with_system_clock()
+        .build();
+    let owner = common::register_owner(&ctx, "reply-hook").await;
+    let workspace = owner.workspace_id;
+    let scope = WorkspaceScope::system_for(workspace);
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let mailbox = seed(&mut tx, workspace, owner.user.id).await?;
+    sqlx::query("update automation set enabled = false where workspace_id = $1")
+        .bind(workspace)
+        .execute(&mut *tx)
+        .await?;
+    let personal = Uuid::now_v7();
+    let automatic = Uuid::now_v7();
+    for (endpoint, kind) in [
+        (personal, "reply_received"),
+        (automatic, "auto_reply_received"),
+    ] {
+        sqlx::query(
+            "insert into webhook (id, workspace_id, url, campaign_id)
+             select $2, workspace_id, 'https://example.invalid/receiver', id
+             from campaign where workspace_id = $1",
+        )
+        .bind(workspace)
+        .bind(endpoint)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("insert into webhook_subscription (webhook_id, event_type) values ($1, $2)")
+            .bind(endpoint)
+            .bind(kind)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    let inbox = InboxService::new(ctx.clone());
+    for (endpoint, auto) in [(personal, false), (automatic, true)] {
+        let reply = InboundMessage {
+            mailbox_id: Some(mailbox),
+            message_id: Some(format!("<{endpoint}@example.com>")),
+            in_reply_to: Some(ORIGINAL.to_owned()),
+            from_email: ADDRESS.to_owned(),
+            to_emails: vec!["sender@example.org".to_owned()],
+            subject: Some("Private subject".to_owned()),
+            text_body: Some("Private answer".to_owned()),
+            auto_submitted: auto.then(|| "auto-replied".to_owned()),
+            ..InboundMessage::default()
+        };
+        let Ingested::Stored {
+            thread_id,
+            message_id,
+            ..
+        } = inbox.ingest(workspace, &reply).await?
+        else {
+            return Err("missing reply".into());
+        };
+        assert!(matches!(
+            inbox.ingest(workspace, &reply).await?,
+            Ingested::Duplicate
+        ));
+        let queued = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
+            "select (j.payload->>'webhook_id')::uuid, e.data from job j
+             join event e on e.workspace_id = j.workspace_id and e.id = (j.payload->>'event_id')::uuid
+             where j.workspace_id = $1 and j.kind = 'webhook.deliver' and e.resource_id = $2",
+        )
+        .bind(workspace)
+        .bind(message_id)
+        .fetch_all(&mut *scope.acquire(ctx.pool()).await?)
+        .await?;
+        let [(destination, data)] = queued.as_slice() else {
+            return Err("a reply must queue exactly one matching webhook".into());
+        };
+        assert_eq!(*destination, endpoint);
+        assert_eq!(data["thread_id"], json!(thread_id));
+        assert_eq!(data["message_id"], json!(message_id));
+        assert_eq!(data["mailbox_id"], json!(mailbox));
+        assert!(data["lead_id"].is_string() && data["campaign_id"].is_string());
+        assert!(data["received_at"].is_string());
+        assert_eq!(data.as_object().map(serde_json::Map::len), Some(6));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn unlimited_instance_calls_do_not_need_a_database() -> Result<(), Box<dyn std::error::Error>>
 {
     use tp_db::repo::ai_prompt;

@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Play, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, Play, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../../lib/session'
 import { Conditions, Steps } from './Steps'
@@ -268,6 +268,21 @@ export default function Editor({ initial, members, labels, onLabel, onClose, onS
                 <Play />
                 Try a sample
               </button>
+              <section className="ar-webhook">
+                <h3>Send a webhook</h3>
+                <p>
+                  In Integrations, choose{' '}
+                  <strong>
+                    {flow.trigger === 'auto_reply' ? 'Auto reply received' : 'Reply received'}
+                  </strong>{' '}
+                  and select a campaign.
+                  {flow.trigger === 'unsubscribe' && ' This event includes all personal replies.'}
+                </p>
+                <p>Webhooks use their own filters. They still run when this rule is paused.</p>
+                <a href="/app/integrations" target="_blank" rel="noopener noreferrer">
+                  Open integrations <ArrowUpRight aria-hidden="true" />
+                </a>
+              </section>
             </>
           )}
         </aside>

@@ -83,3 +83,5 @@ const card =
   title('outhey.com', 74, 548, 32, '#625f74', 510) +
   '</svg>'
 writeFileSync('public/share.png', new Resvg(card).render().asPng())
+
+await import('./logo.mjs')

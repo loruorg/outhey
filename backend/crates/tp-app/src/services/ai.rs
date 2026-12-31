@@ -268,10 +268,8 @@ impl Wire {
 ///   [`Purpose::Integration`]: HTTPS only, port 443, and no private, loopback or
 ///   link-local destination unless the operator allow-listed the CIDR.
 ///
-/// Treating the second as the first is a server-side request forgery: a member
-/// could point `base_url` at `http://169.254.169.254/` and have the instance dial
-/// its own cloud metadata service, returning up to 400 characters of whatever
-/// answered in the `ModelError::Failed` detail.
+/// This separation prevents a workspace from directing the worker to the
+/// host's private services.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provenance {
     /// Set in the process environment by the operator.
@@ -585,8 +583,11 @@ impl HttpModel {
             .guard
             .http_client(self.endpoint.provenance.purpose(), &url)
             .await
-            .map_err(|error| {
-                ModelError::Failed(format!("the endpoint is not reachable: {error}"))
+            .map_err(|_| {
+                ModelError::Failed(
+                    "Cannot reach the model. Check the provider URL and network settings."
+                        .to_owned(),
+                )
             })?;
         let response = client
             .post(url)
@@ -595,29 +596,27 @@ impl HttpModel {
             .json(&self.body(request))
             .send()
             .await
-            .map_err(|error| ModelError::Failed(format!("the endpoint did not answer: {error}")))?;
+            .map_err(|_| ModelError::Failed("The model did not respond. Try again.".to_owned()))?;
 
         let status = response.status();
-        let body = response.text().await.map_err(|error| {
-            ModelError::Failed(format!("the answer could not be read: {error}"))
-        })?;
         if !status.is_success() {
-            // The provider's own message is carried through verbatim and
-            // truncated. An operator debugging their own key needs to read what
-            // their own vendor said, not our paraphrase of it.
-            let truncated: String = body.chars().take(400).collect();
-            let detail: &str = if truncated.trim().is_empty() {
-                "no body"
-            } else {
-                &truncated
+            // A provider error can echo keys or private parts of a reply.
+            let action = match status.as_u16() {
+                401 | 403 => "Check the API key and model permissions.",
+                402 => "Check the provider account balance.",
+                429 | 500..=599 => "Wait and try again.",
+                _ => "Check the model ID and request settings.",
             };
             return Err(ModelError::Failed(format!(
-                "{} answered {}: {detail}",
-                self.endpoint.slug, status
+                "The model provider returned HTTP {}. {action}",
+                status.as_u16()
             )));
         }
-        let payload: serde_json::Value = serde_json::from_str(&body)
-            .map_err(|error| ModelError::Failed(format!("the answer was not JSON: {error}")))?;
+        let payload: serde_json::Value = response.json().await.map_err(|_| {
+            ModelError::Failed(
+                "The model returned an invalid response. Check its settings.".to_owned(),
+            )
+        })?;
         self.parse(&payload)
     }
 }

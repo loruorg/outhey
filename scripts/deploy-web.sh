@@ -5,8 +5,8 @@ export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true ASTRO_TELEMETRY_DIS
 exec 9>"${TMPDIR:-/tmp}/outhey-web-deploy.lock"
 lockf 9
 git fetch --quiet origin main
-if [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-  echo 'Deploy from a clean copy of origin/main. Check local changes and push them first.' >&2
+if [ -n "$(git status --porcelain -- web)" ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+  echo 'Deploy from origin/main. Commit and push the web changes first.' >&2
   exit 1
 fi
 scratch=$(mktemp -d)

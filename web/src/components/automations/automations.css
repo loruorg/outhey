@@ -177,6 +177,18 @@
   position: sticky;
   top: 16px;
 }
+.ar-webhook {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+}
+.ar-webhook strong {
+  color: var(--ink);
+}
+.ar-webhook a {
+  background: var(--soft);
+}
 .ar label {
   display: grid;
   gap: 6px;

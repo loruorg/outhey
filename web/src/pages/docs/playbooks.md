@@ -26,6 +26,19 @@ Add **Suggest reply** to a rule for lead replies. The suggestion appears in the 
 
 Use **Stop follow-ups** when a matching reply should end the sequence for that lead.
 
+## Send reply events to another app
+
+In the rule editor, select **Open integrations**. [Integrations](/app/integrations) opens in a new tab so you can keep editing the rule.
+
+1. Choose a destination, enter a name and paste the webhook URL.
+2. Select one campaign or **All campaigns**.
+3. Choose **Reply received** for personal replies, including requests to unsubscribe. Choose **Auto reply received** for automatic replies.
+4. Select **Add connection**. For a custom endpoint, save the [signing secret](/docs/integrations).
+
+Outhey queues the event when it saves a reply from a lead. Webhooks use the campaign and event filters on the connection. Rule conditions and the pause switch do not affect delivery. **Run test** in the rule editor sends nothing.
+
+A webhook receives the message, thread, lead, mailbox and campaign IDs and the receipt time. It receives no subject, message text or email address. Use `data.thread_id` to open the conversation at `/app/inbox?thread=<thread_id>`.
+
 ## Review drafts from an assistant
 
 Open [Assistant](/app/automations?tab=assistant) to set up automatic drafts. OpenRouter receives reply text and label definitions. Draft requests also include your [default brief](/app/ai).

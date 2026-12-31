@@ -51,7 +51,7 @@ function pose(t: number, motion: Motion): Pose {
 }
 
 // Both wings hinge on the spine. The camera stays above the sheet as the nose banks.
-export function project(t = 0, motion: Motion = 'turn') {
+export function mesh(t = 0, motion: Motion = 'turn') {
   const p = pose(t, motion)
   const view = ([x, y, z]: Vertex): Vertex => {
     const [side, height] = spin(y, z, p.bank)
@@ -72,13 +72,15 @@ export function project(t = 0, motion: Motion = 'turn') {
       { id: sign < 0 ? 'inside' : 'keel', v: [nose, tail, inner] },
     ]
   })
-  return faces
-    .map((face) => ({
-      id: face.id,
-      path: 'M' + face.v.map(([x, y]) => x + ' ' + y).join('L') + 'Z',
-      depth: face.v.reduce((sum, v) => sum + v[2], 0),
-    }))
-    .sort((a, b) => a.depth - b.depth)
+  return faces.sort((a, b) => a.v.reduce((s, v) => s + v[2], 0) - b.v.reduce((s, v) => s + v[2], 0))
+}
+
+export function project(t = 0, motion: Motion = 'turn') {
+  return mesh(t, motion).map((face) => ({
+    id: face.id,
+    path: 'M' + face.v.map(([x, y]) => x + ' ' + y).join('L') + 'Z',
+    depth: face.v.reduce((sum, v) => sum + v[2], 0),
+  }))
 }
 export const paints: Record<string, readonly [string, string]> = {
   left: ['#7145f2', '#aa90ff'],
