@@ -2,6 +2,7 @@
 import App from '../../layouts/App.astro'
 import Calendar from '../../components/crm/Calendar'
 ---
+
 <App title="Calendar" section="calendar">
-  <Calendar client:load />
+  <Calendar client:only="react" />
 </App>

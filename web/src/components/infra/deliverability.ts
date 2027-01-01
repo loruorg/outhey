@@ -210,7 +210,7 @@ export const TRACKING_STEPS = [
   {
     id: 'issuing_cert',
     label: 'Certificate issued',
-    detail: 'A certificate for this exact hostname. Without one, every tracked link fails.',
+    detail: 'A certificate for this host. Tracked links fail without it.',
   },
   { id: 'active', label: 'Serving links', detail: 'Tracked links on this host work.' },
 ] as const
@@ -400,7 +400,7 @@ export const RESUME_MODES = [
   {
     id: 'half_rate',
     label: 'Resume at half rate',
-    detail: 'The default. Sending restarts at half the rate that produced this incident.',
+    detail: 'Sending starts again at half the rate.',
   },
   {
     id: 'kept_paused',
@@ -410,8 +410,7 @@ export const RESUME_MODES = [
   {
     id: 'full_rate',
     label: 'Resume at full rate',
-    detail:
-      'Back to the rate that produced this incident. Needs a written reason, which is stored on the incident.',
+    detail: 'Sending starts again at the full rate. Write a reason.',
   },
 ] as const
 
@@ -445,15 +444,15 @@ export const SCOPE_LABEL: Readonly<Record<string, string>> = {
  */
 export const ACTION_LABEL: Readonly<Record<string, string>> = {
   none: 'Nothing was stopped',
-  raise_incident_only: 'Nothing was stopped — this rule only opens an incident',
+  raise_incident_only: 'Nothing stopped. This rule only reports.',
   pause_campaign: 'The campaign was paused',
   pause_domain_campaigns: 'Every campaign sending from this domain was paused',
   pause_workspace_sending: 'All sending in this workspace was paused',
-  quarantine_mailbox: 'The mailbox was quarantined — warmup continues',
+  quarantine_mailbox: 'The mailbox stopped sending campaigns. Warmup continues.',
   remove_from_rotation: 'The mailbox was taken out of rotation',
-  stop_campaign_sends: 'Campaign sending from this mailbox stopped — warmup continues',
+  stop_campaign_sends: 'Campaigns from this mailbox stopped. Warmup continues.',
   halt_domain_provider: 'Sending from this domain through that provider was halted',
-  back_off_recipient_domain: 'Sending to that recipient domain was backed off — no lead was suppressed',
+  back_off_recipient_domain: 'Sending to that domain slowed down. No lead was blocked.',
   reduce_provider_rate: 'The send rate to that provider was reduced',
   block_send: 'The send was blocked',
 }
@@ -583,22 +582,21 @@ export function autoActionAccount(
     return {
       acted: true,
       headline: ACTION_LABEL[incident.action_taken] ?? incident.action_taken,
-      because: 'Automatic action fires on reputation signals only, so this was a deliverability signal — not underperformance.',
+      because: 'Mail was refused or reported, so sending stopped.',
     }
   }
   if (ruleAction === 'none' || ruleAction === 'raise_incident_only') {
     return {
       acted: false,
       headline: 'Nothing was stopped',
-      because:
-        'This rule never acts. It watches performance, and automatic action is reserved for reputation — an unsubscribe spike or a reply collapse opens an incident and leaves sending exactly where it was.',
+      because: 'This rule reports only. Sending continues.',
     }
   }
   if (ruleAction !== undefined && armed === false) {
     return {
       acted: false,
       headline: 'Nothing was stopped',
-      because: `This rule can act — it is set to ${ACTION_LABEL[ruleAction] ?? ruleAction} — but automatic action was disarmed when it fired.`,
+      because: `This rule can stop sending (${ACTION_LABEL[ruleAction] ?? ruleAction}), but automatic action was off at that time.`,
     }
   }
   return {

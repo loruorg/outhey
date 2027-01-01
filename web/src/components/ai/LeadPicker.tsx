@@ -96,7 +96,7 @@ export default function LeadPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="name, email or company"
-          className="record w-64 border border-stock-rule bg-stock px-3 py-1.5 text-body"
+          className="field w-64"
         />
         <Secondary onClick={() => setApplied(query.trim())}>Search</Secondary>
         <span className="record ml-auto text-body-quiet" aria-live="polite">
@@ -113,14 +113,9 @@ export default function LeadPicker({
         {state === 'ready' && leads.length === 0 && (
           <Empty title={applied === '' ? 'No leads yet' : 'Nothing matched'}>
             {applied === '' ? (
-              <p>
-                A preview runs against real rows, so there is nothing to preview against until this
-                workspace has leads. Import a list on the Leads screen first.
-              </p>
+              <p>A preview needs a lead. Import leads first.</p>
             ) : (
-              <p>
-                No lead matched “{applied}”. Clear the search to see the most recent rows.
-              </p>
+              <p>No lead matched “{applied}”. Clear the search to see the most recent rows.</p>
             )}
           </Empty>
         )}
@@ -185,9 +180,7 @@ export default function LeadPicker({
               </tbody>
             </table>
             <p className="measure record mt-2 text-body-quiet">
-              Blank cells are shown as “not known” rather than hidden. A lead missing an input the
-              version declares is skipped by the run before any token is spent, and choosing one on
-              purpose is the fastest way to see that happen.
+              If a lead has no value that the prompt needs, the run skips it at no cost.
             </p>
           </div>
         )}

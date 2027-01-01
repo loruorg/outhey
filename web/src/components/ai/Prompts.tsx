@@ -56,16 +56,16 @@ export default function Prompts({ briefs, model }: { briefs: Brief[]; model: Mod
   }
 
   return (
-    <div className="px-6 py-8">
+    <div className="px-5 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="font-display text-lg font-semibold text-body">Prompts</h2>
+        <h2 className="heading">Prompts</h2>
         <Secondary onClick={() => setCreating((value) => !value)}>
           {creating ? 'Cancel' : 'New prompt'}
         </Secondary>
       </div>
 
       {creating && (
-        <div className="tp-settle mt-6 border-b border-stock-rule pb-8">
+        <div className="tp-settle mt-6 pb-8">
           <NewPrompt
             onCreated={(created) => {
               setCreating(false)
@@ -82,14 +82,11 @@ export default function Prompts({ briefs, model }: { briefs: Brief[]; model: Mod
 
         {state === 'ready' && prompts.length === 0 && !creating && (
           <Empty title="No prompts yet">
-            <p>
-              A prompt is a template, a model and the rules its output has to satisfy. Write one, preview it
-              against a handful of real leads, read what comes back, and only then commit it to a list.
-            </p>
+            <p>A prompt writes a text for each lead. Try it on a few leads before you run it on a list.</p>
             <p>
               {model.configured
                 ? 'A model is configured, so a preview will really call it.'
-                : 'No model is configured yet, so you can write and version prompts here but not run them.'}
+                : 'Set up a model to run prompts.'}
             </p>
           </Empty>
         )}
@@ -107,7 +104,7 @@ export default function Prompts({ briefs, model }: { briefs: Brief[]; model: Mod
                     Review
                   </th>
                   <th scope="col" className="record py-1 font-normal text-body-quiet">
-                    Empty cell
+                    If empty
                   </th>
                   <th scope="col" className="record py-1 font-normal text-body-quiet">
                     Changed
@@ -134,7 +131,9 @@ export default function Prompts({ briefs, model }: { briefs: Brief[]; model: Mod
                       {prompt.require_review ? (
                         <span className="text-body">required</span>
                       ) : (
-                        <span className="text-revision">off — output can reach a campaign unread</span>
+                        <span className="text-revision">
+                          off, campaigns can use the text without a review
+                        </span>
                       )}
                     </td>
                     <td className="record py-2 text-body">
@@ -196,7 +195,7 @@ function NewPrompt({ onCreated }: { onCreated: (created: PromptCreated) => void 
 
   return (
     <div className="max-w-2xl">
-      <h3 className="font-display text-base font-semibold text-body">New prompt</h3>
+      <h3 className="heading">New prompt</h3>
       <TextField id="tp-p-name" label="Name" value={name} onChange={setName} />
       <AreaField
         id="tp-p-template"
@@ -229,11 +228,10 @@ function NewPrompt({ onCreated }: { onCreated: (created: PromptCreated) => void 
         A person reads every produced line before a campaign can use it
       </label>
       <p className="measure record mt-1 text-body-quiet">
-        Leave this on. With it off, text a model wrote reaches prospects having been read by nobody, and a
-        bad line is discovered from a spam folder.
+        Keep this on. A person then reads each text before a lead gets it.
       </p>
 
-      {error !== '' && <p className="record mt-3 border-l-2 border-revision pl-3 text-revision">{error}</p>}
+      {error !== '' && <p className="record mt-3 text-revision">{error}</p>}
 
       <div className="mt-4">
         <Primary

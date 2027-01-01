@@ -35,7 +35,7 @@ export function DomainDkim({ domain, status, busy, onSave }: Props) {
 
   return (
     <form
-      className="border-b border-rule px-6 py-5 text-sm"
+      className="border-b border-rule px-5 py-4 text-sm"
       onSubmit={(event) => {
         event.preventDefault()
         if (!busy && !error && changed) void onSave(selectors)

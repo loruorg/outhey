@@ -89,9 +89,9 @@ export default function MailboxDetail({
   return (
     <section
       aria-label={`Detail for ${mailbox.email}`}
-      className="flex min-h-0 flex-col border-l border-stock-rule lg:w-[30rem] lg:shrink-0"
+      className="flex min-h-0 flex-col lg:w-[30rem] lg:shrink-0"
     >
-      <div className="flex items-baseline justify-between gap-4 border-b border-stock-rule px-6 py-4">
+      <div className="flex items-baseline justify-between gap-4 px-5 py-3">
         <div className="min-w-0">
           <p className="record truncate text-body">{mailbox.email}</p>
           <p className="record truncate text-body-quiet">
@@ -99,32 +99,25 @@ export default function MailboxDetail({
             {mailbox.esp ? ` · ${mailbox.esp}` : ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="record shrink-0 text-body-quiet transition-colors duration-150 hover:text-body"
-        >
-          Close <kbd className="text-[0.625rem]">Esc</kbd>
+        <button type="button" onClick={onClose} className="plain shrink-0">
+          Close <kbd>Esc</kbd>
         </button>
       </div>
 
       <MailboxConnection mailbox={mailbox} onChecked={onChecked} />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-2">
-        {TABS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setTab(entry.id)}
-            aria-current={tab === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              tab === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="bar">
+        <div className="tabs">
+          {TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setTab(entry.id)}
+              aria-current={tab === entry.id ? 'true' : undefined}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {state === 'loading' && <Loading what="this mailbox" />}
@@ -135,8 +128,8 @@ export default function MailboxDetail({
       {state === 'ready' && (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === 'signals' && health && (
-            <div className="px-6 py-5">
-              <Heading>What is happening to this mailbox</Heading>
+            <div className="px-5 py-4">
+              <Heading>Health</Heading>
 
               <p className="measure record mt-2 text-body-quiet">
                 {health.attention ? (
@@ -146,11 +139,11 @@ export default function MailboxDetail({
                     the single worst signal by severity class — not an average and not a blend.
                   </>
                 ) : (
-                  'No measured signal is over its threshold. Unmeasured signals are excluded from this ranking and listed below with the reason.'
+                  'All measured signals are within their limits. Signals without data are listed below.'
                 )}
               </p>
 
-              <ul className="mt-5 border-t border-stock-rule">
+              <ul className="mt-5">
                 {health.signals.map((signal) => {
                   const meta = SIGNALS[signal.key]
                   const measured = signal.state === 'measured' && signal.value !== null
@@ -160,9 +153,9 @@ export default function MailboxDetail({
                       ? meta?.unit === 'ratio'
                         ? ratio(signal.value)
                         : count(signal.value)
-                      : '—'
+                      : 'N/A'
                   return (
-                    <li key={signal.key} className="border-b border-stock-rule py-2">
+                    <li key={signal.key} className="py-2">
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="min-w-0 flex-1 text-body">
                           {meta?.label ?? signal.key}
@@ -190,24 +183,24 @@ export default function MailboxDetail({
                       )}
 
                       {open && (
-                        <dl className="record mt-3 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 border-l-2 border-stock-rule pl-4 text-body-quiet">
+                        <dl className="record mt-3 grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1 sunk text-body-quiet">
                           <dt>Computed from</dt>
                           <dd className="text-body">{meta?.source ?? 'Not documented here.'}</dd>
 
                           <dt>Window</dt>
-                          <dd className="text-body">{meta?.window ?? '—'}</dd>
+                          <dd className="text-body">{meta?.window ?? 'N/A'}</dd>
 
                           <dt>Numerator</dt>
                           <dd className="text-body">
                             {signal.numerator === null || signal.numerator === undefined
-                              ? '—'
+                              ? 'N/A'
                               : count(signal.numerator)}
                           </dd>
 
                           <dt>Denominator</dt>
                           <dd className="text-body">
                             {signal.denominator === null || signal.denominator === undefined
-                              ? '—'
+                              ? 'N/A'
                               : count(signal.denominator)}
                           </dd>
 
@@ -221,20 +214,20 @@ export default function MailboxDetail({
                           <dt>Evidence rows</dt>
                           <dd className="text-body">
                             {signal.evidence_count === null || signal.evidence_count === undefined
-                              ? '—'
+                              ? 'N/A'
                               : count(signal.evidence_count)}
                           </dd>
 
                           <dt>Action at threshold</dt>
-                          <dd className="text-body">{meta?.action ?? '—'}</dd>
+                          <dd className="text-body">{meta?.action ?? 'N/A'}</dd>
 
                           <dt>Affects rotation</dt>
                           <dd className="text-body">
                             {meta === undefined
-                              ? '—'
+                              ? 'N/A'
                               : meta.affectsRotation
                                 ? 'Yes'
-                                : 'No — reported, never an input to rotation'}
+                                : 'No, for information only'}
                           </dd>
 
                           <dt>Computed</dt>
@@ -258,19 +251,19 @@ export default function MailboxDetail({
           )}
 
           {tab === 'readiness' && readiness && (
-            <div className="px-6 py-5">
-              <Heading>What this mailbox may do today</Heading>
+            <div className="px-5 py-4">
+              <Heading>Sending today</Heading>
               <p className="measure record mt-2 text-body-quiet">
                 {readiness.ready
-                  ? 'No gate is blocking. Ready means exactly that — not that every gate passed.'
-                  : 'At least one gate is blocking. The gate names itself here, on the estate row, and on any campaign that selected this mailbox.'}
+                  ? 'Nothing blocks this mailbox.'
+                  : 'At least one check blocks this mailbox.'}
               </p>
 
-              <ul className="mt-5 border-t border-stock-rule">
+              <ul className="mt-5">
                 {readiness.gates.map((gate) => {
                   const meta = GATES[gate.key]
                   return (
-                    <li key={gate.key} className="border-b border-stock-rule py-2">
+                    <li key={gate.key} className="py-2">
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="min-w-0 flex-1 text-body">
                           {meta?.label ?? gate.key}
@@ -316,24 +309,19 @@ export default function MailboxDetail({
           )}
 
           {tab === 'timeline' && timeline && (
-            <div className="px-6 py-5">
-              <Heading>Why it is in this state</Heading>
+            <div className="px-5 py-4">
+              <Heading>History</Heading>
               {timeline.data.length === 0 ? (
                 <p className="measure record mt-2 text-body-quiet">
-                  Nothing has changed on this mailbox yet. Every state transition is written here with the
-                  reason code that caused it, so "why is this not sending" is one click rather than an
-                  investigation.
+                  No changes yet. Each change appears here with its reason.
                 </p>
               ) : (
-                <ul className="mt-4 border-t border-stock-rule">
+                <ul className="mt-4">
                   {timeline.data.map((entry, index) => (
-                    <li
-                      key={`${entry.occurred_at}-${entry.dimension}-${index}`}
-                      className="border-b border-stock-rule py-2"
-                    >
+                    <li key={`${entry.occurred_at}-${entry.dimension}-${index}`} className="py-2">
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="record min-w-0 flex-1 text-body">
-                          {entry.dimension}: {entry.from_value ?? '—'} → {entry.to_value}
+                          {entry.dimension}: {entry.from_value ?? 'N/A'} → {entry.to_value}
                         </span>
                         <span className="record shrink-0 text-body-quiet">
                           {relative(entry.occurred_at, now)}

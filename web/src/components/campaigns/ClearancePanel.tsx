@@ -22,6 +22,43 @@ interface Props {
   onFix: (tab: CampaignTab) => void
 }
 
+const names: Record<string, string> = {
+  audience_non_empty: 'Leads',
+  capacity_vs_list_size: 'Time for the whole list',
+  cross_campaign_overlap: 'Leads in other campaigns',
+  dkim_verified: 'DKIM',
+  dmarc_present: 'DMARC',
+  eligible_mailbox_present: 'Mailboxes',
+  followup_capacity: 'Time for the follow-ups',
+  mailbox_warmth: 'Warmup',
+  provider_mix: 'Provider matching',
+  render_check: 'Text of each email',
+  reply_ingestion_working: 'Replies',
+  schedule_can_place_allocation: 'Sending window',
+  sender_identification_present: 'Sender details',
+  spam_signal_scan: 'Spam words',
+  spf_passing: 'SPF',
+  step_bodies_present: 'Message',
+  step_one_subject_present: 'Subject',
+  suppression_import_present: 'Blocked addresses',
+  suppression_overlap: 'Blocked leads',
+  tracking_domain_ready: 'Tracking domain',
+  unsubscribe_header_required: 'One-click unsubscribe',
+  unsubscribe_mechanism: 'Unsubscribe link',
+  variable_coverage: 'Lead fields',
+}
+function verdict({ outcome, severity }: ClearanceCheck) {
+  if (outcome === 'pass') return 'good'
+  if (outcome === 'skipped') return 'skipped'
+  return severity === 'blocking' ? 'blocks' : 'warning'
+}
+const faces = {
+  good: { icon: CheckCircle2, tone: 'text-verified' },
+  skipped: { icon: CircleDashed, tone: 'text-body-quiet' },
+  blocks: { icon: CircleX, tone: 'text-revision' },
+  warning: { icon: TriangleAlert, tone: 'text-conformance' },
+} as const
+
 function destination(check: ClearanceCheck): CampaignTab {
   const key = check.fix_target || check.code
   if (/window|schedule|timezone/.test(key)) return 'Schedule'
@@ -191,43 +228,36 @@ export default function ClearancePanel({ campaign, controller, audience, onFix }
                   (item) => item.outcome === 'fail' || item.outcome === 'degraded',
                 )
                 return (
-                  <details key={result.id + group} open={failed.length > 0}>
+                  <details key={result.id + group} open={checks.some((item) => verdict(item) === 'blocks')}>
                     <summary className="cursor-pointer">
                       {humanize(group)} ·{' '}
                       {failed.length ? failed.length + ' to review' : checks.length + ' checked'}
                     </summary>
                     <ul>
                       {checks.map((check, i) => {
-                        const { outcome, severity, subject_label: label } = check
-                        const Icon =
-                          outcome === 'pass'
-                            ? CheckCircle2
-                            : outcome === 'skipped'
-                              ? CircleDashed
-                              : severity === 'blocking'
-                                ? CircleX
-                                : TriangleAlert
+                        const label = check.subject_label
+                        const { icon: Icon, tone } = faces[verdict(check)]
                         const fix = destination(check)
                         return (
                           <li key={i} className="cp-row py-2">
                             <div className="cp-inline">
-                              <Icon
-                                size={17}
-                                className={outcome === 'pass' ? 'cp-good' : 'text-revision'}
-                              />
+                              <Icon size={17} className={tone} />
                               <span>
-                                {humanize(check.code)}
+                                {names[check.code] ?? humanize(check.code)}
                                 {label && ' · ' + label}
-                                <small className="block">
-                                  {humanize(outcome)}
-                                  {check.message ? ' · ' + check.message : ''}
-                                </small>
+                                {check.message && <small className="block">{check.message}</small>}
                               </span>
                             </div>
-                            {failed.includes(check) && (
-                              <button onClick={() => onFix(fix)} className="cp-btn">
-                                {fix}
-                              </button>
+                            {check.code === 'suppression_import_present' && failed.includes(check) ? (
+                              <a href="/app/blocked" className="cp-btn">
+                                Block addresses
+                              </a>
+                            ) : (
+                              failed.includes(check) && (
+                                <button onClick={() => onFix(fix)} className="cp-btn">
+                                  {fix}
+                                </button>
+                              )
                             )}
                           </li>
                         )

@@ -65,21 +65,43 @@ export default function Settings() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {state === null && <Loading what="the instance state" />}
+      <section aria-labelledby="sections" className="px-5 py-4">
+        <h2 id="sections" className="sr-only">
+          Sections
+        </h2>
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {BUILT.map((section, index) => (
+            <li key={section.id}>
+              <a
+                ref={(node) => {
+                  links.current[index] = node
+                }}
+                href={section.href}
+                className="block h-full rounded-2xl bg-stock-sunk px-4 py-3 transition-colors duration-150 hover:bg-[var(--quiet)]"
+              >
+                <span className="heading">{section.title}</span>
+                <span className="record mt-0.5 block text-body-quiet">{section.summary}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {state === null && <Loading what="the server state" />}
 
       {state !== null && <InstanceStatePanel state={state} />}
 
       {state !== null && (
-        <div className="flex flex-wrap items-baseline gap-x-4 border-b border-stock-rule px-6 py-2">
+        <div className="flex flex-wrap items-baseline gap-x-4 px-5 py-2">
           <button
             type="button"
             onClick={() => {
               setNotice('')
               setReloads((n) => n + 1)
             }}
-            className="record text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain"
           >
-            Reload instance state
+            Reload
           </button>
           <p role="status" aria-live="polite" className="record text-body-quiet">
             {notice || ' '}
@@ -87,33 +109,7 @@ export default function Settings() {
         </div>
       )}
 
-      <section aria-labelledby="sections" className="px-6 py-5">
-        <h2 id="sections" className="font-display text-base font-semibold text-body">
-          Sections
-        </h2>
-        <ul className="mt-3 border-t border-stock-rule">
-          {BUILT.map((section, index) => (
-            <li key={section.id} className="border-b border-stock-rule">
-              <a
-                ref={(node) => {
-                  links.current[index] = node
-                }}
-                href={section.href}
-                className="block px-1 py-3 transition-colors duration-150 hover:bg-stock-sunk"
-              >
-                <span className="font-display font-semibold text-body">{section.title}</span>
-
-                <span className="measure record mt-1 block text-body-quiet">
-                  {section.summary}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-
-      </section>
-
-      <p className="record mt-auto border-t border-stock-rule px-6 py-2 text-body-quiet">
+      <p className="record mt-auto px-5 py-2 text-body-quiet">
         <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>?</kbd> all shortcuts
       </p>
     </div>

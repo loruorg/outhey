@@ -34,9 +34,7 @@ export default function BucketRows({ batchId, reasonCode, expected }: Props) {
           limit: String(PAGE),
         })
         if (after !== null) params.set('after', String(after))
-        const page = await get<ImportRow[]>(
-          `/leads/imports/${batchId}/rows?${params.toString()}`,
-        )
+        const page = await get<ImportRow[]>(`/leads/imports/${batchId}/rows?${params.toString()}`)
         setRows((prev) => (after === null ? page : [...prev, ...page]))
         setMore(page.length === PAGE)
         setState('ready')
@@ -54,23 +52,23 @@ export default function BucketRows({ batchId, reasonCode, expected }: Props) {
 
   const identify = (row: ImportRow): string => {
     const raw = row.raw
-    if (raw === null) return '—'
+    if (raw === null) return 'N/A'
     for (const key of ['email', 'Email', 'email_address', 'Email Address']) {
       const value = raw[key]
       if (value !== undefined && value.trim() !== '') return value
     }
     const first = Object.values(raw).find((value) => value.trim() !== '')
-    return first ?? '—'
+    return first ?? 'N/A'
   }
 
   return (
-    <div className="border-l-2 border-stock-rule bg-stock-sunk px-5 py-3">
+    <div className="sunk">
       {state === 'loading' && <p className="record text-body-quiet">Loading the rows…</p>}
       {state === 'error' && <p className="record text-revision">{error}</p>}
 
       {state === 'ready' && rows.length === 0 && (
         <p className="record text-body-quiet">
-          The ledger has no stored rows for this bucket. The rejects file carries them.
+          No rows are stored here. Download the rejects file to see them.
         </p>
       )}
 
@@ -86,7 +84,7 @@ export default function BucketRows({ batchId, reasonCode, expected }: Props) {
                   Value
                 </th>
                 <th scope="col" className="py-1 font-normal">
-                  What happened, and what fixes it
+                  Reason and fix
                 </th>
               </tr>
             </thead>
@@ -105,9 +103,7 @@ export default function BucketRows({ batchId, reasonCode, expected }: Props) {
                       <span className="ml-2 text-conformance">{row.suggested_fix}</span>
                     )}
                     {row.existing_lead_id !== null && (
-                      <span className="record ml-2 text-body-quiet">
-                        collides with an existing lead
-                      </span>
+                      <span className="record ml-2 text-body-quiet">collides with an existing lead</span>
                     )}
                   </td>
                 </tr>

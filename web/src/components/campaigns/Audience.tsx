@@ -605,9 +605,9 @@ function LeadChooser({
         </p>
       )}
       {state === 'ready' && rows.length > 0 && (
-        <ul className="mt-1 max-h-56 overflow-y-auto border border-stock-rule">
+        <ul className="mt-1 max-h-56 overflow-y-auto rounded-2xl bg-stock-sunk">
           {rows.map((lead) => (
-            <li key={lead.id} className="border-t border-stock-rule first:border-t-0">
+            <li key={lead.id} className="first:border-t-0">
               <label className="record flex flex-wrap items-baseline gap-x-3 px-2 py-1">
                 <input
                   type="checkbox"
@@ -639,7 +639,7 @@ function LeadChooser({
               <button
                 type="button"
                 onClick={() => toggle(lead)}
-                className="record border border-stock-rule px-2 py-0.5 text-body-quiet transition-colors duration-150 hover:text-body"
+                className="secondary text-body-quiet hover:text-body"
               >
                 {lead.email ?? ([lead.first_name, lead.last_name].filter(Boolean).join(' ') || lead.id)} ×
               </button>
@@ -653,7 +653,7 @@ function LeadChooser({
 
 function Figure({ label, value, emphasis = false }: { label: string; value: number; emphasis?: boolean }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-stock-rule py-1">
+    <div className="flex justify-between gap-4 py-1">
       <dt className="text-body-quiet">{label}</dt>
       <dd className={`tabular-nums ${emphasis ? 'font-semibold text-body' : 'text-body'}`}>
         {value.toLocaleString()}

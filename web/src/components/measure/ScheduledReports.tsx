@@ -66,7 +66,7 @@ export default function ScheduledReports() {
             <label className="grid min-w-0 gap-2">
               Frequency
               <select
-                className="rounded-lg border border-stock-rule bg-[var(--surface)] p-2"
+                className="field rounded-lg bg-[var(--surface)]"
                 value={cadence}
                 onChange={(event) => setCadence(event.currentTarget.value)}
               >
@@ -106,7 +106,7 @@ export default function ScheduledReports() {
               <h3 className="font-semibold">Recent reports</h3>
               <ul>
                 {schedule.reports.map((report) => (
-                  <li className="border-b border-stock-rule py-3 tabular-nums" key={report}>
+                  <li className="py-3 tabular-nums" key={report}>
                     {report}
                   </li>
                 ))}

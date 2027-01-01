@@ -2,17 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { get, isAbort, messageOf } from './api'
 import type { Generation, ListEnvelope, Prompt } from './types'
-import {
-  Empty,
-  Failed,
-  Loading,
-  ReviewMark,
-  Secondary,
-  StatusMark,
-  costText,
-  count,
-  stamp,
-} from './ui'
+import { Empty, Failed, Loading, ReviewMark, Secondary, StatusMark, costText, count, stamp } from './ui'
 
 /**
  * Every generation this workspace has committed, with what it cost and whether
@@ -111,7 +101,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
   const unpriced = rows.filter((row) => row.cost_source === 'none').length
 
   return (
-    <div className="px-6 py-8">
+    <div className="px-5 py-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div>
           <label htmlFor="tp-gen-prompt" className="record block text-body-quiet">
@@ -121,7 +111,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
             id="tp-gen-prompt"
             value={promptId}
             onChange={(event) => setPromptId(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             <option value="">all prompts</option>
             {prompts.map((prompt) => (
@@ -139,7 +129,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
             id="tp-gen-status"
             value={status}
             onChange={(event) => setStatus(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             <option value="">any</option>
             {STATUSES.map((value) => (
@@ -157,7 +147,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
             id="tp-gen-review"
             value={reviewState}
             onChange={(event) => setReviewState(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             <option value="">any</option>
             {REVIEW_STATES.map((value) => (
@@ -177,11 +167,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
 
         {state === 'ready' && rows.length === 0 && (
           <Empty title="No generations recorded">
-            <p>
-              Committed runs appear here with the model that answered, the tokens it reported and
-              whether a person has read the line. Previews are deliberately absent: they write
-              nothing, so there is nothing to list.
-            </p>
+            <p>Runs appear here with their model, tokens and review status. Previews are not saved.</p>
           </Empty>
         )}
 
@@ -193,13 +179,27 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
               </caption>
               <thead>
                 <tr className="border-b border-stock-rule">
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">When</th>
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">Prompt</th>
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">Status</th>
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">Model answered</th>
-                  <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Tokens</th>
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">Cost</th>
-                  <th scope="col" className="record py-1 font-normal text-body-quiet">Review</th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    When
+                  </th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    Prompt
+                  </th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    Status
+                  </th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    Model answered
+                  </th>
+                  <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                    Tokens
+                  </th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    Cost
+                  </th>
+                  <th scope="col" className="record py-1 font-normal text-body-quiet">
+                    Review
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -213,9 +213,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
                       <StatusMark status={row.status} />
                     </td>
                     <td className="record py-1.5 text-body">
-                      {row.model_id_returned ?? (
-                        <span className="text-body-quiet">not reported</span>
-                      )}
+                      {row.model_id_returned ?? <span className="text-body-quiet">not reported</span>}
                     </td>
                     <td className="record py-1.5 text-right tabular-nums text-body">
                       {count(row.tokens_in + row.tokens_out)}
@@ -229,9 +227,7 @@ export default function Generations({ prompts }: { prompts: Prompt[] }): ReactNo
                     <td className="py-1.5">
                       <ReviewMark state={row.review_state} />
                       {row.reviewed_at !== null && (
-                        <span className="record block text-body-quiet">
-                          {stamp(row.reviewed_at)}
-                        </span>
+                        <span className="record block text-body-quiet">{stamp(row.reviewed_at)}</span>
                       )}
                     </td>
                   </tr>

@@ -165,9 +165,7 @@ export interface CertificateView {
   signature_valid: boolean
 }
 
-export async function listSubjectRequests(
-  signal?: AbortSignal,
-): Promise<SubjectRequestListResponse> {
+export async function listSubjectRequests(signal?: AbortSignal): Promise<SubjectRequestListResponse> {
   return apiGet('/gdpr/subject_requests?limit=25', signal)
 }
 
@@ -246,8 +244,7 @@ export const DIRECTIVE_KINDS: readonly DirectiveKindOption[] = [
     label: 'Restriction of processing',
     citation: 'GDPR Art. 18',
     enforcement: 'suppression',
-    effect:
-      'Writes a hash-only suppression entry on the removable global-do-not-contact reason. Mail to this subject stops at enqueue and again at send.',
+    effect: 'Stops email to this person. You can unblock them.',
     regime: 'gdpr',
   },
   {
@@ -255,8 +252,7 @@ export const DIRECTIVE_KINDS: readonly DirectiveKindOption[] = [
     label: 'Objection to direct marketing',
     citation: 'GDPR Art. 21(2)',
     enforcement: 'suppression',
-    effect:
-      'Writes a hash-only suppression entry on the unsubscribe reason, which no operator here can remove. Art. 21(2) is absolute and the decision is the subject’s.',
+    effect: 'Stops email to this person. Nobody can unblock them.',
     regime: 'gdpr',
   },
   {
@@ -264,8 +260,7 @@ export const DIRECTIVE_KINDS: readonly DirectiveKindOption[] = [
     label: 'Opt out of sale or sharing',
     citation: 'CCPA/CPRA §1798.120',
     enforcement: 'register_only',
-    effect:
-      'Recorded against the subject’s digest and readable back. Nothing in this build consults it for you, because nothing in this build sells or shares — the disclosure happens wherever you configured one.',
+    effect: 'Recorded. Check it before you share data.',
     regime: 'ccpa',
   },
   {
@@ -273,8 +268,7 @@ export const DIRECTIVE_KINDS: readonly DirectiveKindOption[] = [
     label: 'Limit sensitive personal information',
     citation: 'CCPA/CPRA §1798.121',
     enforcement: 'register_only',
-    effect:
-      'Recorded and readable back. Same caveat: acting on it happens at the boundaries you built, not here.',
+    effect: 'Recorded. Check it before you share data.',
     regime: 'ccpa',
   },
 ]
@@ -304,10 +298,8 @@ export const DIRECTIVE_SOURCES: readonly { value: string; label: string }[] = [
  */
 export function regimesFor(kind: DirectiveKindOption): readonly { value: string; label: string }[] {
   return [
-    kind.regime === 'gdpr'
-      ? { value: 'gdpr', label: 'GDPR' }
-      : { value: 'ccpa', label: 'CCPA / CPRA' },
-    { value: 'other', label: 'Neither — a promise made outside both statutes' },
+    kind.regime === 'gdpr' ? { value: 'gdpr', label: 'GDPR' } : { value: 'ccpa', label: 'CCPA / CPRA' },
+    { value: 'other', label: 'Neither, a promise of your own' },
   ]
 }
 
@@ -315,10 +307,7 @@ export async function listDirectives(
   includeRevoked: boolean,
   signal?: AbortSignal,
 ): Promise<DirectiveListResponse> {
-  return apiGet(
-    `/gdpr/directives?limit=50&include_revoked=${includeRevoked ? 'true' : 'false'}`,
-    signal,
-  )
+  return apiGet(`/gdpr/directives?limit=50&include_revoked=${includeRevoked ? 'true' : 'false'}`, signal)
 }
 
 /** What the record form sends. Every field is a word the server checks. */
@@ -365,9 +354,9 @@ export function bytes(value: number): string {
 
 /** A timestamp written out in full. Exports and erasures are dated evidence. */
 export function stamp(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return 'N/A'
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   return at.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',

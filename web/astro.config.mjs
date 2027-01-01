@@ -9,6 +9,9 @@ export default defineConfig({
   build: { format: 'file', inlineStylesheets: 'never' },
   integrations: [react()],
   devToolbar: { enabled: false },
+  markdown: {
+    shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+  },
   vite: {
     plugins: [tailwindcss()],
     server: {

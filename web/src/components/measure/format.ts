@@ -17,7 +17,7 @@ export function count(value: number): string {
 
 /** `3.40%`, or an em dash when there is nothing to render. */
 export function percent(value: number | null | undefined, digits = 2): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  if (value === null || value === undefined || !Number.isFinite(value)) return 'N/A'
   return `${(value * 100).toFixed(digits)}%`
 }
 
@@ -45,9 +45,9 @@ export function lag(seconds: number): string {
 
 /** An ISO instant as a fixed, sortable local stamp. Never "3 days ago". */
 export function stamp(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return 'N/A'
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   const pad = (n: number): string => `${n}`.padStart(2, '0')
   return (
     `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ` +
@@ -68,11 +68,7 @@ export function humanise(token: string): string {
 }
 
 /** The value of a metric, in its own unit. */
-export function metricValue(
-  unit: string,
-  value: number | null,
-  numerator: number,
-): string {
+export function metricValue(unit: string, value: number | null, numerator: number): string {
   if (unit === 'count') return count(numerator)
   if (unit === 'currency_cents') return cents(numerator)
   return percent(value)

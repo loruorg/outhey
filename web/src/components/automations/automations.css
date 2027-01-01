@@ -1,8 +1,8 @@
 .ar {
-  max-width: 1320px;
+  max-width: 1180px;
   width: 100%;
   margin-inline: auto;
-  padding: clamp(16px, 3vw, 40px);
+  padding: clamp(14px, 1.8vw, 24px);
   font-size: 14px;
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -15,15 +15,15 @@
   line-height: 1.55;
 }
 .ar h2 {
-  font-size: 20px;
-  font-weight: 620;
+  font-size: var(--title);
+  font-weight: 600;
 }
 .ar h3,
 .ar strong {
   font-weight: 600;
 }
 .ar h3 {
-  font-size: 16px;
+  font-size: 14px;
 }
 .ar svg {
   width: 16px;
@@ -36,13 +36,14 @@
   gap: 7px;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
-  border-radius: 9px;
-  padding: 7px 11px;
-  font-weight: 520;
+  min-height: var(--control);
+  border-radius: var(--pill);
+  padding: 0 13px;
+  font-size: 13px;
+  font-weight: 530;
 }
 .ar button {
-  background: var(--surface);
+  background: var(--quiet);
   transition:
     background-color 160ms var(--ease-out),
     transform 140ms var(--ease-out);
@@ -54,10 +55,12 @@
   color: var(--muted);
   background: var(--quiet);
 }
-.ar button[aria-pressed='true'],
+.ar .ar-tools > button[aria-pressed='false'] {
+  color: var(--muted);
+  background: none;
+}
 .ar button.ar-add {
-  background: var(--soft);
-  color: var(--accent);
+  background: var(--quiet);
 }
 .ar button.ar-primary:not(:disabled) {
   background: var(--accent);
@@ -95,36 +98,35 @@
   justify-content: space-between;
 }
 .ar-tools {
-  margin-bottom: 24px;
-  gap: 6px;
+  margin-bottom: 14px;
+  gap: 2px;
 }
 .ar-fill {
   flex: 1;
   min-width: 0;
 }
 .ar-confirm {
-  background: var(--surface);
+  background: var(--paper);
   padding: 14px;
-  border-radius: 14px;
-  margin-bottom: 16px;
+  border-radius: 16px;
+  margin-bottom: 10px;
 }
 .ar-section {
   display: grid;
   gap: 10px;
-  margin: 24px auto 40px;
+  margin: 14px auto 28px;
 }
 .ar-recipes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 12px;
-  margin-top: 8px;
+  gap: 8px;
 }
 .ar .ar-link {
   display: grid;
   gap: 6px;
   justify-content: stretch;
   text-align: left;
-  padding: 20px;
+  padding: 16px;
   flex: 1;
   min-width: 0;
   font-weight: 400;
@@ -144,8 +146,8 @@
 .ar .ar-link,
 .ar-block,
 .ar-sample {
-  background: var(--surface);
-  border-radius: 14px;
+  background: var(--paper);
+  border-radius: 18px;
 }
 .ar-rule {
   padding-right: 16px;
@@ -164,7 +166,7 @@
 .ar-log,
 .ar-block,
 .ar-sample {
-  padding: 20px;
+  padding: 16px;
 }
 .ar-grid {
   display: grid;
@@ -180,14 +182,13 @@
 .ar-webhook {
   display: grid;
   gap: 10px;
-  border-top: 1px solid var(--rule);
-  padding-top: 16px;
+  padding-top: 8px;
 }
 .ar-webhook strong {
   color: var(--ink);
 }
 .ar-webhook a {
-  background: var(--soft);
+  background: var(--quiet);
 }
 .ar label {
   display: grid;
@@ -200,10 +201,12 @@
   min-width: 0;
   max-width: 100%;
   font-size: 14px;
-  background: var(--paper);
+  min-height: 36px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
   color: var(--ink);
-  border-radius: 9px;
-  padding: 10px;
+  border-radius: var(--field);
+  padding: 7px 11px;
   font-weight: 420;
 }
 .ar :is(input:not([type='checkbox']), textarea) {
@@ -262,16 +265,16 @@
   margin-bottom: 10px;
 }
 .ar-result {
-  background: var(--paper);
-  padding: 15px;
-  border-radius: 9px;
+  background: var(--surface);
+  padding: 12px 14px;
+  border-radius: 12px;
 }
 .ar-text {
   white-space: pre-wrap;
 }
 @media (hover: hover) {
   .ar button:not(:disabled, :active):hover {
-    background: var(--quiet);
+    background: var(--rule);
   }
   .ar button.ar-primary:not(:disabled):hover {
     background: color-mix(in srgb, var(--accent) 88%, var(--ink));
@@ -369,10 +372,6 @@
   .ar-assistant {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.ar {
-  background: var(--paper);
-  border-radius: 16px;
 }
 .ar .ar-link .ar-route,
 .ar .ar-link .ar-route span {

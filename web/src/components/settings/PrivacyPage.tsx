@@ -47,32 +47,21 @@ export default function Privacy() {
   }, [guard])
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-8">
+    <div className="mx-auto w-full max-w-3xl px-5 py-5">
       <section aria-labelledby="overview">
         <h2 id="overview" className="sr-only">
-          What this screen does
+          Your data
         </h2>
         <p className="measure record text-body">
-          Two things you can run from here, and one register you can keep. None of them makes you
-          compliant with anything: you run this instance, so you are the controller under the GDPR
-          and the business under the CCPA, and the obligation is yours. What this screen gives you
-          is the set of mechanisms to point at while you discharge it.
+          Export the workspace, erase a person, or record a privacy request. You are responsible for how you
+          handle personal data.
         </p>
 
         <p className="measure record mt-3 text-body-quiet">
-          This panel is three of the mechanisms, and the page it comes from lists more. What this
-          instance prunes and how long it keeps it is read out of the retention catalogue at{' '}
-          <code className="text-body">GET /api/v1/gdpr/retention</code>, and a machine-readable
-          statement of which right is served which way is at{' '}
-          <code className="text-body">GET /api/v1/gdpr/rights</code>. Both answer today, and both
-          are read with curl.
+          See how long Outhey keeps data at <code className="text-body">GET /api/v1/gdpr/retention</code>.
         </p>
 
-        <p className="measure record mt-3 text-body-quiet">
-          Each section below reads its own endpoints under its own permission — exports, the erasure
-          register and the directive register are gated separately — so a section that reports a
-          refusal is telling you about your access, not about your data.
-        </p>
+        <p className="measure record mt-3 text-body-quiet">Your role decides which sections you can see.</p>
       </section>
 
       <PrivacyExports />

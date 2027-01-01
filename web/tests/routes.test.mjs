@@ -41,6 +41,8 @@ test('the browser and agents receive the format they request', () => {
     ['/docs', 'text/html', '/docs.html'],
     ['/docs/self-host', 'text/markdown', '/docs/self-host.md'],
     ['/about.md', 'text/html', '/about.md'],
+    ['/compare', '*/*', '/compare.html'],
+    ['/compare/instantly', 'text/markdown', '/compare/instantly.md'],
     ['/app', 'text/html', '/app.html'],
     ['/app/settings/privacy', '*/*', '/app/settings/privacy.html'],
     ['/_astro/site.js', '*/*', '/_astro/site.js'],

@@ -46,12 +46,12 @@ const SERIES: readonly SeriesOption[] = [
   {
     id: 'attempted',
     label: 'Sends attempted',
-    note: 'Every campaign send this instance handed to a receiving server. Warmup traffic is counted separately and is not in this number.',
+    note: 'Campaign emails that Outhey tried to send. Warmup email is not included.',
   },
   {
     id: 'accepted',
     label: 'Accepted by the receiver',
-    note: 'The receiving server returned a 2xx at the end of the SMTP conversation. Acceptance is not placement: it says the message was taken, not where it landed.',
+    note: 'Emails that the receiving server accepted. This does not show the folder.',
   },
   {
     id: 'hard_bounce',
@@ -61,17 +61,17 @@ const SERIES: readonly SeriesOption[] = [
   {
     id: 'block',
     label: 'Blocks',
-    note: 'The receiver refused the mail because of who sent it or what it said. The lead is never suppressed for a sender-side block.',
+    note: 'The server refused the email because of the sender or the content. The lead stays active.',
   },
   {
     id: 'complaint',
     label: 'Complaints',
-    note: 'A feedback-loop report from a provider that publishes one. Providers that publish none contribute no complaints at all — unmeasured, not clean.',
+    note: 'Complaints that providers report. Some providers report none.',
   },
   {
     id: 'leads_replied',
     label: 'Leads that replied',
-    note: 'Distinct leads with at least one human reply in the window. Auto-replies are excluded and counted on their own.',
+    note: 'Leads with at least one personal reply. Automatic replies do not count.',
   },
 ] as const
 
@@ -124,7 +124,7 @@ export default function Trend({ range }: { range: Range }): ReactNode {
           id="trend-series"
           value={seriesId}
           onChange={(event) => setSeriesId(event.target.value as keyof Measures)}
-          className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+          className="field"
         >
           {SERIES.map((s) => (
             <option key={s.id} value={s.id}>
@@ -132,34 +132,21 @@ export default function Trend({ range }: { range: Range }): ReactNode {
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          aria-pressed={asTable}
-          onClick={() => setAsTable((prev) => !prev)}
-          className={`record ml-auto transition-colors duration-150 ${
-            asTable
-              ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-              : 'text-body-quiet hover:text-body'
-          }`}
-        >
-          Table view
-        </button>
+        <span className="tabs ml-auto">
+          <button type="button" aria-pressed={asTable} onClick={() => setAsTable((prev) => !prev)}>
+            Table view
+          </button>
+        </span>
       </div>
 
       <p className="measure mt-2 text-sm text-body-quiet">{series?.note}</p>
 
       <div className="mt-4">
         {state === 'loading' && <Loading what="the daily series" />}
-        {state === 'error' && (
-          <Failed what="The daily series" detail={detail} onRetry={() => load()} />
-        )}
+        {state === 'error' && <Failed what="The daily series" detail={detail} onRetry={() => load()} />}
         {state === 'ready' && points.length === 0 && (
-          <Empty title="No days with activity in this range">
-            <p>
-              A day appears here once this instance has attempted at least one send on it. Days
-              with no activity are never drawn as zero — a zero nobody measured is a claim, and
-              this surface does not make claims on the operator's behalf.
-            </p>
+          <Empty title="No emails in this period">
+            <p>A day appears here after its first email.</p>
           </Empty>
         )}
         {state === 'ready' && points.length > 0 && series && (
@@ -170,9 +157,8 @@ export default function Trend({ range }: { range: Range }): ReactNode {
               <Columns points={points} series={series} />
             )}
             <p className="measure record mt-3 text-body-quiet">
-              {points.length} {points.length === 1 ? 'day' : 'days'} with activity between{' '}
-              {range.from} and {range.to} ({range.timezone}). Days with no activity are absent from
-              the axis rather than drawn as zero.
+              {points.length} {points.length === 1 ? 'day' : 'days'} with email from {range.from} to{' '}
+              {range.to} ({range.timezone})
             </p>
           </>
         )}
@@ -193,13 +179,7 @@ function ticksFor(max: number): number[] {
   return out
 }
 
-function Columns({
-  points,
-  series,
-}: {
-  points: SeriesPoint[]
-  series: SeriesOption
-}): ReactNode {
+function Columns({ points, series }: { points: SeriesPoint[]; series: SeriesOption }): ReactNode {
   const hostRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(720)
   const [active, setActive] = useState<number | null>(null)
@@ -215,10 +195,7 @@ function Columns({
     return () => observer.disconnect()
   }, [])
 
-  const values = useMemo(
-    () => points.map((point) => point.measures[series.id]),
-    [points, series.id],
-  )
+  const values = useMemo(() => points.map((point) => point.measures[series.id]), [points, series.id])
 
   const max = values.reduce((a, b) => Math.max(a, b), 0)
   const ticks = ticksFor(max)
@@ -386,7 +363,7 @@ function Columns({
 
       {activePoint && (
         <div
-          className="record pointer-events-none absolute top-0 border border-stock-rule bg-stock px-3 py-1.5 text-body"
+          className="record pointer-events-none absolute top-0 rounded-2xl bg-stock-sunk px-3 py-1.5 text-body"
           style={{
             left: Math.min(
               Math.max(LEFT_GUTTER + band * (active ?? 0) + band / 2 - 70, 0),
@@ -409,13 +386,7 @@ function Columns({
 }
 
 /** The table twin. Every value the chart draws is readable here. */
-function SeriesTable({
-  points,
-  series,
-}: {
-  points: SeriesPoint[]
-  series: SeriesOption
-}): ReactNode {
+function SeriesTable({ points, series }: { points: SeriesPoint[]; series: SeriesOption }): ReactNode {
   return (
     <div className="max-h-96 overflow-auto">
       <table className="record w-full border-collapse text-left">

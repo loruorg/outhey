@@ -36,6 +36,14 @@ const { title, description } = Astro.props.frontmatter
     font-size: 0.88em;
     font-family: var(--mono);
   }
+  article :global(.astro-code span) {
+    color: var(--shiki-light);
+  }
+  @media (prefers-color-scheme: dark) {
+    article :global(.astro-code span) {
+      color: var(--shiki-dark);
+    }
+  }
   article :global(table) {
     display: block;
     max-width: 100%;

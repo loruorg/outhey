@@ -387,7 +387,7 @@ export default function Team() {
     session?.workspaces.find((row) => row.id === session.active_workspace_id) ?? session?.workspaces[0]
   return (
     <div className="team-page">
-      <nav aria-label="Team settings">
+      <nav className="tabs" aria-label="Team settings">
         {Object.entries(sections).map(([key, text]) => (
           <a key={key} href={'#' + key} aria-current={section === key ? 'page' : undefined}>
             {text}

@@ -5,24 +5,20 @@
   overflow: auto;
   color: var(--ink);
   background: var(--surface);
-  border-radius: 15px;
+  border-radius: 20px;
   box-shadow: var(--shadow);
 }
 .work-dialog::backdrop {
   background: color-mix(in srgb, var(--strong) 26%, transparent);
-  backdrop-filter: blur(3px);
 }
 .work-dialog header,
 .work-dialog footer {
   justify-content: space-between;
-  padding: 15px 20px;
+  padding: 14px 18px;
 }
 .work-dialog h2 {
-  font-size: 18px;
-  font-weight: 650;
-}
-.work-dialog footer {
-  border-top: 1px solid var(--rule);
+  font-size: var(--title);
+  font-weight: 600;
 }
 .work-line,
 .work-split,
@@ -36,13 +32,13 @@
   font-size: 13px;
 }
 .work-button {
-  padding: 7px 11px;
+  min-height: var(--control);
+  padding: 0 13px;
+  border-radius: var(--pill);
+  background: var(--quiet);
   font-size: 13px;
-  min-height: 34px;
-  border-radius: 9px;
   font-weight: 550;
   line-height: 1.3;
-  background: var(--soft);
   color: var(--ink);
   cursor: pointer;
   justify-content: center;
@@ -56,13 +52,13 @@
   color: var(--on-accent);
 }
 .work-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+  background: var(--rule);
 }
 .work-button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 85%, var(--ink));
 }
 .work-button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 .work-button:disabled {
   opacity: 0.58;
@@ -100,13 +96,14 @@
 }
 .work-form :is(input:not([type='checkbox']), select, textarea),
 .work-line :is(select, input:not([type='checkbox'])) {
-  padding: 8px 10px;
+  min-height: var(--control);
+  padding: 6px 10px;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--rule);
+  box-shadow: inset 0 0 0 1px var(--rule);
   color: var(--ink);
   background: var(--surface);
-  border-radius: 9px;
+  border-radius: var(--field);
   font: inherit;
   line-height: 1.4;
 }
@@ -139,15 +136,11 @@
   }
 }
 
-.leads-view .record:not(td, th, kbd) {
-  font-family: var(--font);
-  font-size: 13px;
-}
 .leads-view .record input[type='checkbox'] {
   accent-color: var(--accent);
 }
 .leads-view tbody tr:hover {
-  background: var(--soft);
+  background: var(--paper);
 }
 .leads-view .record:focus-visible {
   outline-color: var(--accent);

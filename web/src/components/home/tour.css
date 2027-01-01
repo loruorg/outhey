@@ -1,298 +1,280 @@
-.tour-tabs {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  margin: 0 auto 24px;
-  flex-wrap: wrap;
+.tour {
+  padding: 8px;
+  border-radius: 28px;
+  background: var(--card);
 }
-.tour-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border-radius: 10px;
-  padding: 11px 18px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 530;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease;
-}
-.tour-tabs button[aria-pressed='true'] {
-  background: var(--soft);
-  color: var(--accent);
-}
-.tour-tabs button:hover {
-  color: var(--accent);
-}
-.stage {
-  background: linear-gradient(120deg, #ddd7ff, #b7adfa 40%, #e7deff 85%, #ffdeca);
-  border-radius: 30px;
-  padding: 34px 36px 0;
-  overflow: hidden;
-  position: relative;
-  isolation: isolate;
-}
-.stage:before,
-.stage:after {
-  content: '';
-  position: absolute;
-  width: 130%;
-  height: 110%;
-  left: -34%;
-  top: -25%;
-  transform: rotate(-19deg);
-  border: 44px solid #ffffff2b;
-  border-radius: 50%;
-  z-index: -1;
-}
-.stage:after {
-  left: 3%;
-  top: 35%;
-  border-width: 60px;
-}
-.example {
-  padding: 26px 30px 30px;
-  background: var(--paper);
-  border-radius: 19px 19px 0 0;
-  box-shadow: 0 16px 50px #2f196a24;
-  display: grid;
-  gap: 14px;
-  animation: show-example 0.3s var(--ease-out);
-}
-@keyframes show-example {
-  from {
-    transform: translateY(8px);
-    opacity: 0.75;
-  }
-  to {
-    transform: none;
-    opacity: 1;
-  }
-}
-.demo-head {
+.tour-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
-  gap: 10px;
+  padding: 0 0 8px;
 }
-.demo-head h2 {
-  font-size: 23px;
-  line-height: 1.2;
-  font-weight: 635;
+.tour-sound {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--pill);
+  color: var(--muted);
 }
-.demo-head > span,
-.day-range {
+.tour .stage {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 424px;
+}
+.tour :is(.stat-group, .chart, .pair > *) {
+  background: var(--canvas);
+  border-radius: 20px;
+}
+.tour-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 6px;
   font-size: 13px;
   color: var(--muted);
 }
-.day-range {
-  display: flex;
-  gap: 9px;
+.tour-caption a {
+  display: inline-flex;
   align-items: center;
-  background: var(--surface);
-  padding: 10px 13px;
-  border-radius: 10px;
-  position: relative;
+  gap: 4px;
+  white-space: nowrap;
   color: var(--ink);
-  font-weight: 500;
-}
-.day-range select {
-  appearance: none;
-  margin: -10px -36px -10px -38px;
-  padding: 10px 36px 10px 38px;
-  background: transparent;
-  cursor: pointer;
-  position: relative;
-  z-index: 1;
-  outline-offset: 1px;
-  border-radius: 9px;
-}
-.example-caption {
-  padding: 20px 0;
-  display: flex;
-  gap: 14px;
-  justify-content: space-between;
-  font-size: 14px;
-  color: var(--muted);
-}
-.example-caption a {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--accent);
   font-weight: 550;
 }
-.example-pair {
+.pair {
   display: grid;
   grid-template-columns: 2fr 3fr;
-  gap: 14px;
-  min-height: 446px;
+  gap: 8px;
+  min-height: 424px;
 }
-.example-pair > div {
+.pair > :is(div, form) {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  justify-content: center;
   align-items: flex-start;
-  background: var(--surface);
-  border-radius: 16px;
-  padding: clamp(20px, 3vw, 52px);
+  justify-content: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 32px;
 }
-.example-pair > div > svg {
-  color: var(--accent);
+.pair h3 {
+  font-size: 20px;
+  font-weight: 620;
+  line-height: 1.25;
 }
-.example-pair h3 {
-  font-size: 24px;
-  font-weight: 610;
-  line-height: 1.18;
-}
-.example-pair p {
+.pair p {
   color: var(--muted);
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.5;
 }
-.example-pair label {
-  display: block;
+.pair form p {
+  margin-top: -8px;
+}
+.pair label {
+  display: grid;
+  gap: 8px;
+  width: 100%;
   font-size: 14px;
-  width: 100%;
 }
-.example-pair label b {
-  float: right;
+.pair label > span {
+  display: flex;
+  justify-content: space-between;
 }
-.example-pair input {
-  width: 100%;
+.pair input[type='range'] {
   accent-color: var(--accent);
-  margin-top: 10px;
 }
-.example-pair output {
-  background: var(--soft);
-  color: var(--accent);
-  border-radius: 10px;
-  padding: 12px;
-  font-weight: 540;
-  font-size: 14px;
+.pair input[type='time'] {
+  padding: 8px 12px;
+  border-radius: var(--field);
+  background: var(--card);
+}
+.pair output {
   display: flex;
   align-items: center;
-  gap: 10px;
-  animation: show-example 0.2s var(--ease-out);
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--accent);
 }
-.example-pair .example-bars {
-  flex-flow: row wrap;
-  gap: 5px;
+.pair .ramp {
+  flex-direction: row;
   align-items: stretch;
+  gap: 6px;
 }
-.example-bars > div {
+.ramp > div {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   font-size: 12px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.example-bars > div > div {
+.ramp > div > div {
   flex: 1;
-  background: var(--accent);
-  border-radius: 6px 6px 0 0;
   width: 100%;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 38%, var(--canvas));
   transform-origin: bottom;
-  transition: transform 0.22s var(--ease-out);
 }
-.example-bars small {
-  width: 100%;
-  text-align: center;
-  color: var(--muted);
-  padding-top: 12px;
+.ramp [data-full='true'] {
+  background: var(--accent);
 }
-.conversations button {
-  display: flex;
+.pair .people {
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 2px;
+  padding: 8px;
+}
+.people button {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
   text-align: left;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  border-radius: 12px;
-  width: 100%;
+  font-size: 14px;
+  border-radius: 14px;
+  transition: background-color 0.15s ease;
+}
+.people b {
+  font-weight: 580;
+}
+.people span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.people button[aria-pressed='true'] {
+  background: var(--card);
+}
+.pair .talk {
+  align-items: stretch;
+  gap: 10px;
+}
+.pair .talk p {
+  max-width: 78%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--card);
+}
+.pair .talk .mine {
+  align-self: flex-end;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.pair .talk .theirs {
+  align-self: flex-start;
+  transform-origin: left bottom;
+}
+.talk .theirs[data-shown='false'] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+}
+.talk ol {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
   font-size: 14px;
 }
-.conversations button[aria-pressed='true'] {
-  background: var(--soft);
+.talk li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.talk li[data-stopped='true'] {
   color: var(--accent);
+  font-weight: 560;
 }
-.conversations b {
-  display: block;
-  font-weight: 620;
+.pair .queue {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 32px;
 }
-@media (prefers-color-scheme: dark) {
-  .stage {
-    background: linear-gradient(120deg, #493c70, #6c53ac, #483876);
+.queue li {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 14px;
+}
+.queue b {
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+@media (hover: hover) {
+  .people button:hover,
+  .tour-sound:hover {
+    background: var(--card);
+  }
+  .tour-sound:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ramp > div > div {
+    transition:
+      transform 0.3s var(--ease-out),
+      background-color 0.3s ease;
+  }
+  .ramp > div:nth-child(n + 5) > div {
+    transition-delay: 0.03s;
+  }
+  .ramp > div:nth-child(n + 9) > div {
+    transition-delay: 0.06s;
+  }
+  .talk .theirs[data-shown='true'] {
+    transition:
+      transform 0.32s cubic-bezier(0.34, 1.36, 0.64, 1),
+      opacity 0.16s ease;
+  }
+  .queue li {
+    transition:
+      transform 0.3s var(--ease-out),
+      opacity 0.2s ease;
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-14px) scale(0.98);
+    }
   }
 }
 @media (max-width: 730px) {
-  .tour-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 3px;
-    margin-bottom: 18px;
+  .tour {
+    padding: 6px;
+    border-radius: 22px;
   }
-  .tour-tabs button {
-    font-size: 13px;
-    padding: 10px 4px;
-    gap: 6px;
-  }
-  .stage {
-    padding: 14px 10px 0;
-    border-radius: 18px;
-  }
-  .example {
-    border-radius: 12px 12px 0 0;
-    padding: 13px 10px;
-    gap: 9px;
-  }
-  .demo-head {
-    margin: 3px 1px 6px;
-  }
-  .demo-head h2 {
-    font-size: 16px;
-  }
-  .day-range {
-    font-size: 11px;
+  .tour-head {
     gap: 4px;
-    padding: 8px;
   }
-  .day-range svg:first-child {
-    display: none;
+  .tour-head .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .day-range select {
-    padding: 8px 26px 8px 8px;
-    margin: -8px -26px -8px -8px;
+  .tour :is(.stat-group, .chart, .pair > *) {
+    border-radius: 16px;
   }
-  .example-pair {
+  .pair {
     grid-template-columns: 1fr;
-    min-height: auto;
-    gap: 9px;
+    min-height: 0;
   }
-  .example-pair > div {
-    gap: 14px;
+  .pair > :is(div, form),
+  .pair .queue {
+    padding: 20px;
   }
-  .example-pair .conversations {
-    padding: 10px;
+  .pair .ramp {
+    min-height: 210px;
     gap: 4px;
   }
-  .conversations button {
-    padding: 9px;
-  }
-  .example-bars {
-    min-height: 240px;
-  }
-  .example-caption {
-    flex-direction: column;
-    gap: 5px;
-    padding: 12px 8px;
-  }
-  .example-caption p {
-    font-size: 13px;
+  .tour-caption {
+    align-items: flex-start;
+    padding: 10px 8px 6px;
   }
 }

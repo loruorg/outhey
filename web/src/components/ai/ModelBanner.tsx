@@ -6,7 +6,7 @@ export default function ModelBanner({ status }: { status: ModelStatus }): ReactN
   const Icon = status.configured ? (status.is_local ? ShieldCheck : ShieldAlert) : Cpu
 
   return (
-    <div className="border-b border-stock-rule bg-stock-sunk px-6 py-3">
+    <div className="bg-stock-sunk px-5 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <span
           className={`record inline-flex items-center gap-1.5 font-semibold tracking-[0.06em] uppercase ${

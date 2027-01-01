@@ -7,11 +7,11 @@
 .mail-connect {
   max-width: 48rem;
   width: 100%;
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: clamp(14px, 1.8vw, 22px);
 }
 .mail-controls h2 {
-  font-size: 1.375rem;
-  font-weight: 630;
+  font-size: var(--title);
+  font-weight: 600;
   line-height: 1.2;
   margin-bottom: 0.5rem;
 }
@@ -57,12 +57,13 @@
   font: inherit;
   background: var(--surface);
   color: var(--ink);
-  border-radius: 9px;
+  border-radius: var(--field);
   box-shadow: inset 0 0 0 1px var(--rule);
   width: 100%;
   min-width: 0;
+  min-height: 36px;
   border: none;
-  padding: 0.625rem 0.75rem;
+  padding: 7px 11px;
   font-weight: 420;
 }
 .mail-controls :is(input, textarea, select, button):focus-visible {
@@ -111,10 +112,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 2.625rem;
-  padding: 0.55rem 0.9rem;
-  border-radius: 9px;
-  background: var(--soft);
+  min-height: var(--control);
+  padding: 0 13px;
+  border-radius: var(--pill);
+  background: var(--quiet);
   color: var(--ink);
   font-weight: 550;
   transition:
@@ -130,11 +131,11 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
-.mail-controls .mail-button:enabled:hover {
-  transform: translateY(-1px);
+.mail-controls .mail-button:enabled:not(.mail-submit, [aria-pressed='true']):hover {
+  background: var(--rule);
 }
 .mail-controls .mail-button:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 .mail-probe {
   margin-top: 0.9rem;
@@ -212,10 +213,9 @@
   }
 }
 .mail-ramp {
-  border-radius: 14px;
-  padding: 1rem;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--rule);
+  border-radius: var(--box);
+  padding: 14px 16px;
+  background: var(--paper);
   color: var(--muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -228,7 +228,6 @@
   width: 100%;
   height: 6rem;
   margin: 0.9rem 0 0.25rem;
-  border-bottom: 1px solid var(--rule);
 }
 .mail-ramp .future {
   fill: color-mix(in srgb, var(--accent) 28%, var(--surface));
@@ -262,28 +261,13 @@
 }
 .warmup-workspace .record:not(kbd) {
   font-family: inherit;
-  font-size: 0.875rem;
+  font-size: 13px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-}
-.warmup-workspace .mail-tabs button {
-  font-size: 0.8125rem;
-  padding: 0.4rem 0.55rem;
-  border-radius: 9px;
-}
-.warmup-workspace .mail-tabs button[aria-current] {
-  background: var(--soft);
-  color: var(--accent);
-  text-decoration: none;
-  font-weight: 550;
 }
 .warmup-workspace input[type='checkbox'] {
   accent-color: var(--accent);
 }
 .warmup-workspace li button[aria-current] {
-  background: var(--soft);
-}
-.warmup-workspace li button[aria-current] .text-body {
-  color: var(--accent);
-  font-weight: 550;
+  background: var(--quiet);
 }

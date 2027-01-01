@@ -196,7 +196,7 @@ export default function Composer({
   if (!open) return null
 
   return (
-    <div ref={rootRef} className="border-t border-stock-rule bg-stock-sunk px-6 py-4" aria-label="Reply">
+    <div ref={rootRef} className="bg-stock-sunk px-5 py-3" aria-label="Reply">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <div className="min-w-0">
           {/* Shown, not assumed: the address is read back from the mailbox
@@ -220,10 +220,10 @@ export default function Composer({
           type="button"
           onClick={onClose}
           disabled={sending}
-          className="record flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
+          className="plain flex items-center gap-1"
         >
           <X aria-hidden="true" className="size-3.5" />
-          Close <kbd className="text-[0.625rem]">Esc</kbd>
+          Close <kbd>Esc</kbd>
         </button>
       </div>
 
@@ -249,13 +249,12 @@ export default function Composer({
         spellCheck
         placeholder="Write a reply"
         disabled={sending}
-        className="mt-3 w-full resize-y border border-stock-rule bg-stock px-3 py-2 text-body placeholder:text-body-quiet"
+        className="field mt-3 w-full resize-y"
       />
 
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         <button type="button" onClick={submit} disabled={!canSend} className="work-button primary">
-          {sending ? 'Queuing…' : later ? 'Schedule' : 'Send'}{' '}
-          <kbd className="ml-1 text-[0.625rem]">⌘⏎</kbd>
+          {sending ? 'Queuing…' : later ? 'Schedule' : 'Send'} <kbd className="ml-1">⌘⏎</kbd>
         </button>
 
         <label className="record flex items-center gap-2 text-body-quiet">
@@ -282,7 +281,7 @@ export default function Composer({
               value={sendAtLocal}
               min={nowLocalValue()}
               onChange={(event) => setSendAtLocal(event.target.value)}
-              className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field"
             />
             <span className="record text-body-quiet">
               Local time. The mailbox send limit still applies.
@@ -293,8 +292,8 @@ export default function Composer({
 
       {localError !== null && <p className="record mt-2 text-revision">{localError}</p>}
       {sendError !== null && (
-        <div className="mt-3 border-l-2 border-revision pl-3">
-          <p className="record text-revision">We could not confirm the reply.</p>
+        <div className="mt-3 sunk">
+          <p className="record text-revision">Outhey could not confirm the reply.</p>
           <p className="measure record text-body-quiet">{sendError}</p>
           <p className="measure record text-body-quiet">
             Your draft is still here. Retry without changes to avoid a duplicate.
@@ -302,7 +301,7 @@ export default function Composer({
         </div>
       )}
 
-      <details className="mt-4 border-t border-stock-rule pt-3">
+      <details className="mt-4 pt-3">
         <summary className="record text-body">Internal note</summary>
         <label htmlFor={`${fieldId}-note`} className="record text-body-quiet">
           Only your workspace can see this note.
@@ -315,15 +314,15 @@ export default function Composer({
             if (noteState === 'saved') setNoteState('idle')
           }}
           rows={2}
-          className="mt-2 w-full resize-y border border-stock-rule bg-stock px-3 py-2 text-body placeholder:text-body-quiet"
-          placeholder="What a colleague picking this up needs to know."
+          className="field mt-2 w-full resize-y"
+          placeholder="What your team needs to know"
         />
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <button
             type="button"
             onClick={() => void saveNote()}
             disabled={noteState === 'saving'}
-            className="record border border-stock-rule px-3 py-1 text-body transition-colors duration-150 hover:bg-stock disabled:opacity-60"
+            className="secondary hover:bg-stock"
           >
             {noteState === 'saving' ? 'Saving…' : 'Save note'}
           </button>

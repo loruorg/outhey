@@ -97,7 +97,7 @@ export default function WarmupPools({
   )
 
   return (
-    <section className="border-b border-stock-rule px-6 py-6">
+    <section className="px-5 py-5">
       <Heading>Pools</Heading>
       <p className="measure record mt-1 text-body-quiet">
         A private pool only exchanges mail within your workspace. A shared pool can include other workspaces
@@ -108,17 +108,17 @@ export default function WarmupPools({
       {state === 'error' && <Failed what="Pools did not load." detail={error} onRetry={load} />}
 
       {state === 'ready' && pools.length === 0 && (
-        <Empty headline="No pool exists yet">
+        <Empty headline="No pools yet">
           <p>Start warmup to create a private pool, or create one below.</p>
         </Empty>
       )}
 
       {state === 'ready' && pools.length > 0 && (
-        <ul className="mt-4 border-t border-stock-rule">
+        <ul className="mt-4">
           {pools.map((pool) => {
             const open = pool.id === openId
             return (
-              <li key={pool.id} className="border-b border-stock-rule">
+              <li key={pool.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
                   <button
                     type="button"
@@ -145,10 +145,8 @@ export default function WarmupPools({
 
                 {pool.concentrated ? (
                   <p className="measure record pb-2 text-conformance">
-                    This pool is concentrated — one provider, or fewer than two domains. Mail exchanged
-                    inside a single provider is very often not evaluated for SPF, DKIM or DMARC at all, so a
-                    placement figure measured in this pool tells you about your own filters and very little
-                    else.
+                    Most mailboxes in this pool use one provider or one domain. Add others to make the
+                    results useful.
                   </p>
                 ) : null}
 
@@ -158,16 +156,16 @@ export default function WarmupPools({
                     {memberError && <p className="measure record text-revision">{memberError}</p>}
                     {members && members.length === 0 && (
                       <p className="measure record text-body-quiet">
-                        No mailbox has joined this pool. Enable warmup on a mailbox to enrol it.
+                        No mailbox yet. Start warmup on a mailbox to add it.
                       </p>
                     )}
                     {members && members.length > 0 && (
                       <>
-                        <ul className="border-t border-stock-rule">
+                        <ul>
                           {members.map((member) => (
                             <li
                               key={member.id}
-                              className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-stock-rule py-1"
+                              className="flex flex-wrap items-baseline justify-between gap-x-4 py-1"
                             >
                               <span className="record truncate text-body">
                                 {member.email ?? 'Mailbox in another workspace'}
@@ -212,7 +210,7 @@ export default function WarmupPools({
             onChange={(event) => setName(event.target.value)}
             maxLength={80}
             placeholder="Second brand"
-            className="record mt-1 w-64 border-b border-stock-rule bg-transparent py-1 text-body outline-none focus:border-ink"
+            className="record mt-1 w-64 bg-transparent py-1 text-body outline-none focus:border-ink"
           />
         </label>
         <label className="record flex flex-col text-body-quiet">
@@ -220,22 +218,18 @@ export default function WarmupPools({
           <select
             value={visibility}
             onChange={(event) => setVisibility(event.target.value)}
-            className="record mt-1 border-b border-stock-rule bg-transparent py-1 text-body outline-none focus:border-ink"
+            className="record mt-1 bg-transparent py-1 text-body outline-none focus:border-ink"
           >
             <option value="workspace">Private to this workspace</option>
             <option value="instance">Shared on this server</option>
           </select>
         </label>
-        <button
-          type="submit"
-          disabled={creating || name.trim().length === 0}
-          className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-50"
-        >
+        <button type="submit" disabled={creating || name.trim().length === 0} className="action">
           {creating ? 'Creating…' : 'Create pool'}
         </button>
       </form>
       <p className="measure record mt-1 text-body-quiet">
-        Only admins can create pools. Address details stay private in the member list for other workspaces.
+        Only admins can create pools. Members from other workspaces show no address.
       </p>
       {createError ? <p className="measure record mt-1 text-revision">{createError}</p> : null}
     </section>

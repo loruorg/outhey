@@ -75,13 +75,7 @@ export default function CapacityPlanner({ autoFocus = false }: Props) {
   }, [query])
 
   const field = useCallback(
-    (
-      id: string,
-      label: string,
-      value: string,
-      onChange: (next: string) => void,
-      focus = false,
-    ) => (
+    (id: string, label: string, value: string, onChange: (next: string) => void, focus = false) => (
       <label htmlFor={id} className="block">
         <span className="record block text-body-quiet">{label}</span>
         <input
@@ -92,7 +86,7 @@ export default function CapacityPlanner({ autoFocus = false }: Props) {
           value={value}
           autoFocus={focus}
           onChange={(event) => onChange(event.target.value)}
-          className="record mt-1 w-32 border border-stock-rule bg-stock px-2 py-1 text-body"
+          className="field mt-1 w-32"
         />
       </label>
     ),
@@ -100,12 +94,10 @@ export default function CapacityPlanner({ autoFocus = false }: Props) {
   )
 
   return (
-    <section className="border-b border-stock-rule px-6 py-6">
+    <section className="px-5 py-5">
       <Heading>Capacity</Heading>
       <p className="measure record mt-2 text-body-quiet">
-        State the volume you want to reach. The estate it requires follows, and the same
-        per-mailbox ceiling is enforced at send time — the plan is not advice you then have to
-        remember.
+        Enter the daily volume that you want. Outhey calculates the mailboxes and domains for it.
       </p>
 
       <div className="mt-5 flex flex-wrap items-start gap-x-8 gap-y-4">
@@ -114,17 +106,13 @@ export default function CapacityPlanner({ autoFocus = false }: Props) {
         {field('cap-density', 'Mailboxes per domain', perDomain, setPerDomain)}
       </div>
 
-      {state === 'error' && (
-        <p className="measure record mt-5 text-revision">{error}</p>
-      )}
+      {state === 'error' && <p className="measure record mt-5 text-revision">{error}</p>}
 
       {plan && (
         <div className="mt-6">
           <p className="measure text-body">
             <span className="record text-body-quiet">This plan needs </span>
-            <strong className="record text-body">
-              {count(plan.mailboxes_required)} mailboxes
-            </strong>
+            <strong className="record text-body">{count(plan.mailboxes_required)} mailboxes</strong>
             <span className="record text-body-quiet"> across </span>
             <strong className="record text-body">{count(plan.domains_required)} domains</strong>
             <span className="record text-body-quiet">
@@ -134,26 +122,22 @@ export default function CapacityPlanner({ autoFocus = false }: Props) {
             </span>
           </p>
 
-          <dl className="record mt-5 grid max-w-2xl grid-cols-[1fr_auto] gap-x-8 border-t border-stock-rule">
-            <dt className="border-b border-stock-rule py-1.5 text-body-quiet">
-              What the estate you have can send today
-            </dt>
-            <dd className="border-b border-stock-rule py-1.5 text-right text-body">
-              {count(plan.current_daily_capacity)}/day
-            </dd>
+          <dl className="record mt-5 grid max-w-2xl grid-cols-[1fr_auto] gap-x-8">
+            <dt className="py-1.5 text-body-quiet">Your mailboxes can send today</dt>
+            <dd className="py-1.5 text-right text-body">{count(plan.current_daily_capacity)}/day</dd>
 
-            <dt className="border-b border-stock-rule py-1.5 text-body-quiet">Mailboxes to add</dt>
+            <dt className="py-1.5 text-body-quiet">Mailboxes to add</dt>
             <dd
-              className={`border-b border-stock-rule py-1.5 text-right ${
+              className={`py-1.5 text-right ${
                 plan.mailboxes_to_add > 0 ? 'text-conformance' : 'text-verified'
               }`}
             >
               {count(plan.mailboxes_to_add)}
             </dd>
 
-            <dt className="border-b border-stock-rule py-1.5 text-body-quiet">Domains to add</dt>
+            <dt className="py-1.5 text-body-quiet">Domains to add</dt>
             <dd
-              className={`border-b border-stock-rule py-1.5 text-right ${
+              className={`py-1.5 text-right ${
                 plan.domains_to_add > 0 ? 'text-conformance' : 'text-verified'
               }`}
             >

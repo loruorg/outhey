@@ -153,10 +153,10 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
         cancelKeyRef.current,
       )
       setJob(cancelled)
-      setNotice('Run cancelled. Units that already answered keep their outcome and their cost.')
+      setNotice('Run canceled. Finished checks keep their result and cost.')
       onChanged()
     } catch (cause) {
-      setNotice(messageOf(cause, 'The run was not cancelled.'))
+      setNotice(messageOf(cause, 'The run was not canceled.'))
     } finally {
       setCancelling(false)
     }
@@ -185,11 +185,11 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
     job.projected_cost_max !== null
 
   return (
-    <div className="tp-q-settle border border-stock-rule">
+    <div className="tp-q-settle rounded-2xl bg-stock-sunk">
       <Announce message={notice} />
 
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-stock-rule bg-stock-sunk px-5 py-3">
-        <h3 className="font-display text-base font-semibold text-body">
+      <div className="bar bg-stock-sunk">
+        <h3 className="heading">
           Run{' '}
           <span className="record" title={job.id}>
             {job.id.slice(0, 8)}
@@ -202,11 +202,7 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
           {' · '}
           {job.scope_mode.replace(/_/g, ' ')} · submitted {stamp(job.created_at)}
         </p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="record inline-flex items-center gap-1.5 text-body-quiet transition-colors duration-150 hover:text-body"
-        >
+        <button type="button" onClick={onClose} className="plain inline-flex items-center gap-1.5">
           <X aria-hidden="true" className="h-3.5 w-3.5" />
           Close
         </button>
@@ -215,9 +211,7 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
       <div className="px-5 py-4">
         {/* Where it is. */}
         {progress === null ? (
-          <p className="record text-body-quiet">
-            This run pinned no units, so there is no progress to show.
-          </p>
+          <p className="record text-body-quiet">This run has no leads.</p>
         ) : (
           <>
             <Meter
@@ -240,43 +234,42 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
 
         {/* What it has cost. Measured beside projected, never in place of it. */}
         <dl className="record mt-5 grid max-w-3xl grid-cols-[14rem_1fr] gap-y-1.5">
-          <dt className="text-body-quiet">Spent so far, measured</dt>
+          <dt className="text-body-quiet">Cost so far</dt>
           <dd className="text-body">
             {money(job.actual_cost_amount, job.actual_cost_currency)}
-            {isZeroDecimal(job.actual_cost_amount) &&
-              ' — nothing has reached a paid call yet, or every answer came from cache'}
+            {isZeroDecimal(job.actual_cost_amount) && ', no paid check yet'}
           </dd>
 
-          <dt className="text-body-quiet">Projected when submitted</dt>
+          <dt className="text-body-quiet">Estimated cost</dt>
           <dd className={projected ? 'text-body' : 'text-body-quiet'}>
             {/* No currency is printed beside a projection: the job carries the
                 figures but not their currency, and stamping the budget cap's
                 currency onto them would be an assumption, not a reading. */}
             {projected
-              ? `${job.projected_cost_min ?? '0'} – ${job.projected_cost_max ?? '0'}, in the currency of the rate card that produced it`
-              : 'No projection — no rate card was recorded when this run was submitted. The measured figure above is still exact.'}
+              ? `${job.projected_cost_min ?? '0'} to ${job.projected_cost_max ?? '0'}, in the currency of your price`
+              : 'No estimate, because no price was recorded.'}
           </dd>
 
           {job.projected_calls_max !== null && (
             <>
-              <dt className="text-body-quiet">Calls projected</dt>
+              <dt className="text-body-quiet">Estimated checks</dt>
               <dd className="text-body">
                 {/* The two bounds are stored independently and either may be
                     absent. Printing `0` for an unrecorded floor would invent a
                     measurement — "0 – 4,000" reads as "it might cost nothing",
                     which is a claim the run never made. */}
                 {job.projected_calls_min === null
-                  ? `up to ${count(job.projected_calls_max)} — no lower bound was recorded for this run`
+                  ? `up to ${count(job.projected_calls_max)}`
                   : `${count(job.projected_calls_min)} – ${count(job.projected_calls_max)}`}
               </dd>
             </>
           )}
 
-          <dt className="text-body-quiet">Budget cap</dt>
+          <dt className="text-body-quiet">Budget</dt>
           <dd className={job.budget_cap_reached ? 'text-revision' : 'text-body'}>
             {job.budget_cap_amount === null
               ? 'None set. Nothing stops this run on spend.'
-              : `${money(job.budget_cap_amount, job.budget_cap_currency)} · on reaching it: ${job.on_budget_cap}`}
+              : `${money(job.budget_cap_amount, job.budget_cap_currency)} · then ${job.on_budget_cap}`}
             {job.budget_cap_reached && ' · reached'}
           </dd>
         </dl>
@@ -284,60 +277,45 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
         {/* The counts, which are also the filter. */}
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
           <span className="record text-body-quiet">Leads by outcome</span>
-          <button
-            type="button"
-            onClick={() => openUnits(null)}
-            aria-current={unitState === null && unitsState !== 'idle' ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              unitState === null && unitsState !== 'idle'
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            all {count(job.units_total)}
-          </button>
-          {UNIT_STATE_ORDER.filter((key) => (job.counts[key] ?? 0) > 0).map((key) => {
-            const value = job.counts[key] ?? 0
-            const selected = unitState === key
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => openUnits(key)}
-                aria-current={selected ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  selected
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : UNIT_TERMINAL.has(key) && key !== 'ok'
-                      ? 'text-revision hover:text-body'
-                      : 'text-body-quiet hover:text-body'
-                }`}
-              >
-                {key} {count(value)}
-              </button>
-            )
-          })}
+          <div className="tabs">
+            <button
+              type="button"
+              onClick={() => openUnits(null)}
+              aria-current={unitState === null && unitsState !== 'idle' ? 'true' : undefined}
+            >
+              all {count(job.units_total)}
+            </button>
+            {UNIT_STATE_ORDER.filter((key) => (job.counts[key] ?? 0) > 0).map((key) => {
+              const value = job.counts[key] ?? 0
+              const selected = unitState === key
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => openUnits(key)}
+                  aria-current={selected ? 'true' : undefined}
+                >
+                  {key} {count(value)}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {unitsState === 'idle' && (
-          <p className="record mt-3 text-body-quiet">
-            Pick an outcome above to page the leads behind it, by lead, with the reason each one
-            carries.
-          </p>
+          <p className="record mt-3 text-body-quiet">Select a result to see its leads.</p>
         )}
 
-        {unitsState === 'loading' && (
-          <p className="record mt-3 text-body-quiet">Loading the leads…</p>
-        )}
+        {unitsState === 'loading' && <p className="record mt-3 text-body-quiet">Loading the leads…</p>}
 
         {unitsState === 'error' && <p className="record mt-3 text-revision">{unitsError}</p>}
 
         {unitsState === 'ready' && units.length === 0 && (
           <div className="mt-4">
-            <Empty headline="No leads in that outcome">
+            <Empty headline="No leads with this result">
               <p>
-                The run reports a count for it, but the per-lead rows are no longer stored. They are
-                kept until {stamp(job.units_retained_until)}; the counts above are kept forever.
+                The leads of this result are no longer stored. Outhey kept them until{' '}
+                {stamp(job.units_retained_until)}.
               </p>
             </Empty>
           </div>
@@ -348,7 +326,7 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
             <div
               ref={windowed.scrollRef}
               onScroll={windowed.onScroll}
-              className="mt-4 max-h-96 overflow-y-auto border border-stock-rule"
+              className="mt-4 max-h-96 overflow-y-auto rounded-2xl bg-stock-sunk"
             >
               <table className="w-full border-collapse text-left">
                 <thead ref={headRef} className="sticky top-0 bg-stock">
@@ -371,9 +349,7 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {windowed.topPad > 0 && (
-                    <tr aria-hidden="true" style={{ height: windowed.topPad }} />
-                  )}
+                  {windowed.topPad > 0 && <tr aria-hidden="true" style={{ height: windowed.topPad }} />}
                   {visible.map((unit) => (
                     <tr key={unit.id} style={{ height: ROW_HEIGHT }}>
                       <td
@@ -390,7 +366,7 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
                         {unit.state}
                       </td>
                       <td className="record border-b border-stock-rule px-3 text-body-quiet">
-                        {unit.outcome_reason_code ?? '—'}
+                        {unit.outcome_reason_code ?? 'N/A'}
                       </td>
                       <td className="record border-b border-stock-rule px-3 tabular-nums text-body-quiet">
                         {unit.attempts}
@@ -414,20 +390,15 @@ export default function RunDetail({ jobId, onClose, onChanged }: Props) {
           </>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-stock-rule pt-4">
+        <div className="mt-6 flex flex-wrap items-center gap-4 pt-4">
           {live && (
-            <button
-              type="button"
-              onClick={() => void cancel()}
-              disabled={cancelling}
-              className="record border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk disabled:opacity-40"
-            >
+            <button type="button" onClick={() => void cancel()} disabled={cancelling} className="secondary">
               {cancelling ? 'Cancelling…' : 'Cancel this run'}
             </button>
           )}
           <p className="measure record text-body-quiet">
             {live
-              ? 'Cancelling stops the queue. Units that already answered keep their outcome and their cost — the money was spent, and a cancelled run reporting zero spend would be a lie.'
+              ? 'Cancel stops the checks that wait. Finished checks keep their result and cost.'
               : 'Per-lead rows are kept until ' +
                 stamp(job.units_retained_until) +
                 '. The counts and the spend are kept forever.'}

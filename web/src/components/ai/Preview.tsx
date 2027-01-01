@@ -338,7 +338,7 @@ export default function Preview({
             id="tp-run-version"
             value={effectiveVersion ?? ''}
             onChange={(event) => setRunVersion(Number(event.target.value))}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             {versions.map((version) => (
               <option key={version.id} value={version.version}>
@@ -352,15 +352,15 @@ export default function Preview({
 
         <div>
           <label htmlFor="tp-run-brief" className="record block text-body-quiet">
-            Brief grounding it
+            Brief
           </label>
           <select
             id="tp-run-brief"
             value={briefId}
             onChange={(event) => setBriefId(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
-            <option value="">none — the model gets no business context</option>
+            <option value="">none, the model knows only the prompt</option>
             {briefs.map((brief) => (
               <option key={brief.id} value={brief.id}>
                 {brief.name}
@@ -373,16 +373,12 @@ export default function Preview({
 
       {briefId === '' && (
         <p className="measure record mt-2 text-body-quiet">
-          With no brief, the model is told nothing about your offer, your audience or what disqualifies a
-          prospect. Output will still arrive; it will just be grounded on the template alone, and the run
-          records that it was.
+          Without a brief, the model knows nothing about your offer or your audience.
         </p>
       )}
 
       <div className="mt-6">
-        <h3 className="record text-body-quiet">
-          Rows to preview against — real leads, up to {PREVIEW_CEILING}
-        </h3>
+        <h3 className="record text-body-quiet">Leads for the preview, up to {PREVIEW_CEILING}</h3>
         <div className="mt-2">
           <LeadPicker
             selected={leadIds}
@@ -405,10 +401,7 @@ export default function Preview({
         <Primary onClick={() => void runPreview()} disabled={!canRun} title={runBlockedBecause}>
           {running ? 'Running…' : 'Run preview'}
         </Primary>
-        <span className="record text-body-quiet">
-          Calls the model and writes nothing — no cells, no cost rows, no review queue entries. Tokens are
-          spent, and shown below.
-        </span>
+        <span className="record text-body-quiet">A preview uses tokens and saves nothing.</span>
       </div>
 
       {runBlockedBecause !== undefined && (
@@ -422,22 +415,17 @@ export default function Preview({
         )}
 
         {runError === '' && preview === null && !running && (
-          <Empty title="Nothing has been run yet">
-            <p>
-              Choose rows above and run a preview. Output appears here only after the model has actually
-              produced it — this screen never shows an example generation, because an example is the one
-              thing that would teach you to trust text you have not read.
-            </p>
+          <Empty title="No preview yet">
+            <p>Choose leads and run a preview to see the text.</p>
           </Empty>
         )}
 
         {preview !== null && (
           <div className="tp-settle">
             {!previewIsCurrent && (
-              <p className="record border-l-2 border-revision pl-3 text-revision">
-                This preview was run against v{preview.version}; you are now set to run v{effectiveVersion}.
-                It is no longer evidence about what would be committed, so committing is closed until you
-                preview v{effectiveVersion}.
+              <p className="record text-revision">
+                This preview is for v{preview.version}. Run a preview of v{effectiveVersion} before you
+                continue.
               </p>
             )}
 
@@ -450,7 +438,7 @@ export default function Preview({
               <tbody>
                 <tr className="border-b border-stock-rule">
                   <th scope="row" className="record py-1.5 pr-4 text-left font-normal text-body">
-                    Rows sent
+                    Leads
                   </th>
                   <td className="record py-1.5 text-right tabular-nums text-body">
                     {count(preview.requested.length)}
@@ -467,8 +455,7 @@ export default function Preview({
                       {count(missingFromResponse)}
                     </td>
                     <td className="measure record py-1.5 pl-4 text-body-quiet">
-                      The server returned fewer rows than were sent. That is not expected; do not treat the
-                      rows below as covering the whole selection.
+                      The server returned fewer rows than you sent. Run the preview again.
                     </td>
                   </tr>
                 )}
@@ -499,27 +486,23 @@ export default function Preview({
                     Cost of this sample
                   </th>
                   <td className="record py-1.5 text-right tabular-nums text-body">
-                    {priced.length === 0 ? '—' : count(priced.length)}
+                    {priced.length === 0 ? 'N/A' : count(priced.length)}
                   </td>
                   <td className="measure record py-1.5 pl-4 text-body-quiet">
                     {priced.length === 0
-                      ? 'No row was priced, so this sample has no cost figure. That is “nobody priced it”, not “it was free”.'
-                      : `${count(priced.length)} of ${count(units.length)} rows priced${
-                          unpriced > 0
-                            ? `; the cost of the other ${count(unpriced)} is unknown and is not counted as zero`
-                            : ''
-                        }.`}
+                      ? 'No price is recorded for this model.'
+                      : `Cost of ${count(priced.length)} of ${count(units.length)} rows${unpriced > 0 ? `. The other ${count(unpriced)} have no price` : ''}.`}
                   </td>
                 </tr>
               </tbody>
             </table>
 
             {/* Per-row output. This is the part the operator is here to read. */}
-            <ul className="mt-6 border-t border-stock-rule">
+            <ul className="mt-6">
               {units.map((unit) => {
                 const isOpen = openRow === unit.lead_id
                 return (
-                  <li key={unit.lead_id} className="border-b border-stock-rule py-3">
+                  <li key={unit.lead_id} className="py-3">
                     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                       <StatusMark status={unit.status} />
                       <span className="record text-body">
@@ -533,34 +516,31 @@ export default function Preview({
                         type="button"
                         onClick={() => setOpenRow(isOpen ? null : unit.lead_id)}
                         aria-expanded={isOpen}
-                        className="record text-body-quiet transition-colors duration-150 hover:text-body"
+                        className="plain"
                       >
                         {isOpen ? 'Hide the prompt sent' : 'Show the prompt sent'}
                       </button>
                     </div>
 
                     {unit.output !== null && unit.output !== '' && (
-                      <p className="measure mt-2 border-l-2 border-stock-rule pl-3 text-body">
-                        {unit.output}
-                      </p>
+                      <p className="measure mt-2 sunk text-body">{unit.output}</p>
                     )}
 
                     {unit.missing_inputs.length > 0 && (
                       <p className="measure record mt-2 text-body-quiet">
-                        Skipped before any token was spent: this lead has no{' '}
-                        {unit.missing_inputs.join(', ')}. Nothing was charged for it.
+                        Skipped at no cost. This lead has no {unit.missing_inputs.join(', ')}.
                       </p>
                     )}
 
                     {unit.validator_failures.length > 0 && (
                       <p className="measure record mt-2 text-conformance">
-                        Held by your validators: {unit.validator_failures.join(', ')}.
+                        Failed your checks: {unit.validator_failures.join(', ')}.
                       </p>
                     )}
 
                     {unit.advisory_flags.length > 0 && (
                       <p className="measure record mt-2 text-body-quiet">
-                        Advisories: {unit.advisory_flags.join(', ')}. These do not block the row.
+                        Notes: {unit.advisory_flags.join(', ')}. These do not block the row.
                       </p>
                     )}
 
@@ -571,11 +551,8 @@ export default function Preview({
                     {isOpen && (
                       <div className="tp-reveal mt-2">
                         <div>
-                          <p className="record text-body-quiet">
-                            The prompt exactly as it was sent, so a bad answer is reproducible without
-                            guessing what the template rendered to:
-                          </p>
-                          <pre className="record mt-1 overflow-x-auto border border-stock-rule bg-stock-sunk px-3 py-2 whitespace-pre-wrap text-body">
+                          <p className="record text-body-quiet">The prompt as it was sent:</p>
+                          <pre className="record mt-1 overflow-x-auto rounded-2xl bg-stock-sunk px-3 py-2 whitespace-pre-wrap text-body">
                             {unit.rendered_prompt}
                           </pre>
                         </div>
@@ -591,24 +568,23 @@ export default function Preview({
 
       {/* Stage 3 — commit, only once this version has been read. */}
       {preview !== null && (
-        <div className="mt-8 border-t border-stock-rule pt-6">
-          <h3 className="font-display text-base font-semibold text-body">Commit</h3>
+        <div className="mt-6">
+          <h3 className="heading">Run on leads</h3>
           <p className="measure record mt-1 text-body-quiet">
-            Writes a cell per lead, records the cost, and{' '}
+            Writes the text for each lead.{' '}
             {prompt.require_review
-              ? 'puts every produced line into the review queue, because this prompt requires review.'
-              : 'marks every produced line as not requiring review — this prompt has review switched off, so nothing will be read before a campaign can use it.'}
+              ? 'You review each text before a campaign can use it.'
+              : 'Campaigns can use the text without a review.'}
           </p>
 
           {!prompt.require_review && (
-            <p className="measure record mt-2 border-l-2 border-revision pl-3 text-revision">
-              Generated text reaching a campaign unreviewed is a reputation risk you cannot recall. Switch
-              review back on in this prompt's settings unless you have a specific reason not to.
+            <p className="measure record mt-2 text-revision">
+              Turn on review in the settings of this prompt, so that a person reads each text first.
             </p>
           )}
 
           <fieldset className="mt-4">
-            <legend className="record text-body-quiet">Rows to write</legend>
+            <legend className="record text-body-quiet">Leads</legend>
             <label className="record mt-1 flex items-baseline gap-2 text-body">
               <input
                 type="radio"
@@ -626,12 +602,8 @@ export default function Preview({
                 checked={scope === 'list'}
                 onChange={() => setScope('list')}
                 disabled={lists.length === 0}
-                className="accent-[var(--color-conformance)]"
-              />
-              A whole lead list
-              {lists.length === 0 && (
-                <span className="text-body-quiet">— no lists in this workspace yet</span>
-              )}
+              />{' '}
+              A whole list {lists.length === 0 && <span className="text-body-quiet">(no lists yet)</span>}
             </label>
             {scope === 'list' && (
               <div className="mt-2 pl-6">
@@ -642,7 +614,7 @@ export default function Preview({
                   id="tp-commit-list"
                   value={listId}
                   onChange={(event) => setListId(event.target.value)}
-                  className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+                  className="field"
                 >
                   <option value="">choose a list</option>
                   {lists.map((row) => (
@@ -653,12 +625,9 @@ export default function Preview({
                   ))}
                 </select>
                 <p className="measure record mt-2 text-body-quiet">
-                  There is no server-side bulk generation job today, so this runs from your browser in
-                  batches of {count(GENERATE_CEILING)} and stops at {count(COMMIT_CEILING)} rows in one
-                  pass. Keep the tab open; closing it stops the run where it got to, and the rows already
-                  written stay written.
-                  {chosenListRow?.count_is_estimate === true &&
-                    ' That list’s size is a planner estimate, so the number of rows written may differ from it.'}
+                  Keep this tab open. The run works in batches of {count(GENERATE_CEILING)} and stops at{' '}
+                  {count(COMMIT_CEILING)} leads. If you close the tab, the finished texts stay.
+                  {chosenListRow?.count_is_estimate === true && ' The size of this list is an estimate.'}
                 </p>
               </div>
             )}
@@ -674,11 +643,7 @@ export default function Preview({
                 !!model.limit_resets_at ||
                 (scope === 'list' && listId === '')
               }
-              title={
-                previewIsCurrent
-                  ? undefined
-                  : `Preview v${effectiveVersion} first — a preview of v${preview.version} is not evidence about it.`
-              }
+              title={previewIsCurrent ? undefined : `Run a preview of v${effectiveVersion} first.`}
             >
               {committing ? 'Writing…' : `Generate and record${prompt.require_review ? ' for review' : ''}`}
             </Primary>
@@ -686,9 +651,7 @@ export default function Preview({
               <Secondary onClick={() => (stopRef.current = true)}>Stop after this batch</Secondary>
             )}
             {!previewIsCurrent && (
-              <span className="record text-body-quiet">
-                Closed until v{effectiveVersion} has been previewed.
-              </span>
+              <span className="record text-body-quiet">Run a preview of v{effectiveVersion} first.</span>
             )}
           </div>
 
@@ -729,14 +692,13 @@ export default function Preview({
                 {[...new Set(committed.map((row) => row.status))].map((status) => (
                   <li key={status}>
                     {count(committed.filter((row) => row.status === status).length)}{' '}
-                    {statusLabel(status).toLowerCase()} — {statusNote(status)}
+                    {statusLabel(status).toLowerCase()}: {statusNote(status)}
                   </li>
                 ))}
               </ul>
               {committed.some((row) => row.status === 'ok') && prompt.require_review && (
                 <p className="measure record mt-2 text-body-quiet">
-                  Every produced line is now in the review queue. Nothing there is usable by a campaign
-                  until a person has read it.
+                  The texts wait for your review. Campaigns use them after you approve them.
                 </p>
               )}
             </div>

@@ -351,7 +351,7 @@ export function ContactTools({
     <>
       <button
         type="button"
-        className="record text-body-quiet hover:text-body disabled:opacity-40"
+        className="plain"
         disabled={disabled || ids.length > 10}
         title="Select up to 10 leads"
         onClick={() => setBatch({ tool: 'clay', ids })}
@@ -360,7 +360,7 @@ export function ContactTools({
       </button>
       <button
         type="button"
-        className="record text-body-quiet hover:text-body disabled:opacity-40"
+        className="plain"
         disabled={disabled || ids.length !== 1}
         title="Select one lead with a company domain"
         onClick={() => setBatch({ tool: 'companyenrich', ids })}

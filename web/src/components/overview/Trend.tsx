@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 export interface Day {
   label: string
@@ -21,8 +21,20 @@ function curve(values: number[], max: number) {
     .join(' ')
 }
 
-export default function Trend({ days }: { days: Day[] }) {
+export default function Trend({ days, control }: { days: Day[]; control?: ReactNode }) {
   const gid = useId().replaceAll(':', '')
+  const drawing = useRef<SVGSVGElement>(null)
+  const before = useRef(days.length)
+  // A new period draws from left to right. The first chart is there at once.
+  useEffect(() => {
+    if (before.current === days.length) return
+    before.current = days.length
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    drawing.current?.animate([{ clipPath: 'inset(-8px 100% -8px -8px)' }, { clipPath: 'inset(-8px)' }], {
+      duration: 620,
+      easing: 'cubic-bezier(0.45, 0, 0.15, 1)',
+    })
+  }, [days.length])
   const [selection, select] = useState<number | null>(null)
   const max = Math.max(1, ...days.flatMap((day) => [day.sent, day.warmup, day.replies]))
   const unit = Math.max(1, 10 ** Math.floor(Math.log10(max / 4)))
@@ -38,6 +50,7 @@ export default function Trend({ days }: { days: Day[] }) {
           <span>Warmup</span>
           <span>Replies</span>
         </div>
+        {control}
       </div>
       {days.length === 0 ? (
         <p className="chart-empty">Daily results appear after the first send.</p>
@@ -50,6 +63,7 @@ export default function Trend({ days }: { days: Day[] }) {
               </div>
             ))}
             <svg
+              ref={drawing}
               aria-hidden="true"
               width="100%"
               height="100%"
@@ -73,19 +87,18 @@ export default function Trend({ days }: { days: Day[] }) {
                     <path
                       d={path}
                       stroke={colors[i]}
-                      strokeWidth={2.7}
+                      strokeWidth={2}
                       vectorEffect="non-scaling-stroke"
                       fill="none"
                       strokeLinecap="round"
                     />
                     {point && (
-                      <circle
-                        cx={point[0]}
-                        cy={point[1]}
-                        r={4.5}
-                        fill={colors[i]}
-                        stroke="var(--surface)"
-                        strokeWidth={2}
+                      <path
+                        d={'M' + point[0] + ' ' + point[1] + 'h.01'}
+                        stroke={colors[i]}
+                        strokeWidth={9}
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
                       />
                     )}
                   </g>

@@ -70,14 +70,7 @@ function Unrecorded({ children }: { children: ReactNode }) {
   return <span className="text-body-quiet">{children}</span>
 }
 
-export default function DealDetail({
-  deal,
-  pipeline,
-  memberName,
-  campaignName,
-  onMoved,
-  onClose,
-}: Props) {
+export default function DealDetail({ deal, pipeline, memberName, campaignName, onMoved, onClose }: Props) {
   const [history, setHistory] = useState<StageInterval[]>([])
   const [historyPhase, setHistoryPhase] = useState<'loading' | 'ready' | 'error'>('loading')
   const [historyError, setHistoryError] = useState('')
@@ -161,9 +154,7 @@ export default function DealDetail({
         setNote('')
         loadHistory(deal.id)
         setMoveResult({
-          message: `Moved to ${target?.name ?? 'the stage'}${
-            target?.is_won ? ', which closes it won' : target?.is_lost ? ', which closes it lost' : ''
-          }. Recorded as a human move and sent to any deal_stage_changed subscriber.`,
+          message: `Moved to ${target?.name ?? 'the stage'}${target?.is_won ? ' and closed as won' : target?.is_lost ? ' and closed as lost' : ''}.`,
           tone: 'ok',
         })
       } catch (cause) {
@@ -194,13 +185,9 @@ export default function DealDetail({
 
   return (
     <section aria-label={`Deal: ${deal.title}`} className="flex min-h-0 flex-col">
-      <div className="flex items-start justify-between gap-4 border-b border-stock-rule px-6 py-4">
+      <div className="flex items-start justify-between gap-4 px-5 py-3">
         <div className="min-w-0">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="font-display text-lg font-semibold text-body outline-offset-4"
-          >
+          <h2 ref={headingRef} tabIndex={-1} className="heading outline-offset-4">
             {deal.title}
           </h2>
           <p className="record mt-1 text-body-quiet">
@@ -224,7 +211,7 @@ export default function DealDetail({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* ── what it is ─────────────────────────────────────────────── */}
-        <div className="border-b border-stock-rule px-6 py-4">
+        <div className="px-5 py-3">
           <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1">
             <Fact label="Status">
               <span className={statusInk(deal.status)}>{deal.status}</span>
@@ -247,9 +234,7 @@ export default function DealDetail({
             <Fact label="Person">
               {deal.lead_id ? (
                 <>
-                  {leadName ?? lead?.email ?? (
-                    <span title={deal.lead_id}>{shortId(deal.lead_id)}</span>
-                  )}
+                  {leadName ?? lead?.email ?? <span title={deal.lead_id}>{shortId(deal.lead_id)}</span>}
                   {lead?.company_name ? ` · ${lead.company_name}` : ''}
                   {leadProblem ? <Unrecorded> · {leadProblem}</Unrecorded> : ''}
                 </>
@@ -265,16 +250,14 @@ export default function DealDetail({
         </div>
 
         {/* ── moving it ──────────────────────────────────────────────── */}
-        <div className="border-b border-stock-rule px-6 py-4">
-          <h3 className="font-display text-base font-semibold text-body">Move it</h3>
+        <div className="px-5 py-3">
+          <h3 className="heading">Move it</h3>
           <p className="measure record mt-1 text-body-quiet">
-            A stage change is a human action and the API records it as one. Automation may open a
-            deal in the entry stage and nothing else, so a classifier that thinks a meeting was
-            booked reaches you as a suggestion — this is where a person confirms it.
+            Only a person can move a deal. Rules and labels can open one in the first stage.
           </p>
 
           <label className="record mt-3 block text-body-quiet" htmlFor="move-note">
-            Note for the history row (optional)
+            Note (optional)
           </label>
           <input
             id="move-note"
@@ -283,7 +266,7 @@ export default function DealDetail({
             maxLength={2000}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Why it moved"
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-1.5 text-body placeholder:text-body-quiet"
+            className="field mt-1 w-full"
           />
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -293,7 +276,7 @@ export default function DealDetail({
                 type="button"
                 disabled={movingTo !== null}
                 onClick={() => void move(target.id)}
-                className="record border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk disabled:opacity-60"
+                className="secondary"
               >
                 {movingTo === target.id ? 'Moving…' : target.name}
                 {target.is_won ? ' · won' : target.is_lost ? ' · lost' : ''}
@@ -313,8 +296,8 @@ export default function DealDetail({
         </div>
 
         {/* ── why it is here ─────────────────────────────────────────── */}
-        <div className="border-b border-stock-rule px-6 py-4">
-          <h3 className="font-display text-base font-semibold text-body">Why it is here</h3>
+        <div className="px-5 py-3">
+          <h3 className="heading">History</h3>
 
           {historyPhase === 'loading' && (
             <p className="record mt-2 text-body-quiet">Reading the stage history…</p>
@@ -323,21 +306,14 @@ export default function DealDetail({
           {historyPhase === 'error' && (
             <div className="mt-2">
               <p className="measure record text-revision">{historyError}</p>
-              <button
-                type="button"
-                onClick={() => loadHistory(deal.id)}
-                className="record mt-2 bg-ink px-3 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-              >
+              <button type="button" onClick={() => loadHistory(deal.id)} className="action mt-2">
                 Try again
               </button>
             </div>
           )}
 
           {historyPhase === 'ready' && history.length === 0 && (
-            <p className="measure record mt-2 text-body-quiet">
-              No stage intervals were recorded for this deal. Every move made through the API writes
-              one, so an empty history means this deal has not moved since it was opened.
-            </p>
+            <p className="measure record mt-2 text-body-quiet">This deal has not moved yet.</p>
           )}
 
           {historyPhase === 'ready' && history.length > 0 && (
@@ -345,15 +321,10 @@ export default function DealDetail({
               <ol className="mt-3">
                 {history.map((interval, index) => {
                   const to = stageById.get(interval.stage_id)
-                  const from = interval.from_stage_id
-                    ? stageById.get(interval.from_stage_id)
-                    : undefined
+                  const from = interval.from_stage_id ? stageById.get(interval.from_stage_id) : undefined
                   const held = span(interval.entered_at, interval.left_at, now)
                   return (
-                    <li
-                      key={`${interval.stage_id}-${interval.entered_at}-${index}`}
-                      className="border-l-2 border-stock-rule py-1 pl-4"
-                    >
+                    <li key={`${interval.stage_id}-${interval.entered_at}-${index}`} className="sunk">
                       <p className="record text-body">
                         {from ? `${from.name} → ` : 'Opened in '}
                         <span className="text-body">{to?.name ?? shortId(interval.stage_id)}</span>
@@ -369,19 +340,15 @@ export default function DealDetail({
                 })}
               </ol>
               <p className="measure record mt-3 text-body-quiet">
-                The history records the kind of actor, not which person: the API returns a source
-                and not a user, so this pane will not name one. An automation or a classifier can
-                only ever appear against the entry stage — the server refuses any non-human source
-                for every other column, which is what makes "who decided this was won" answerable
-                rather than a matter of trust.
+                The history shows if a person or a rule moved the deal.
               </p>
             </>
           )}
         </div>
 
         {/* ── where it came from ─────────────────────────────────────── */}
-        <div className="px-6 py-4">
-          <h3 className="font-display text-base font-semibold text-body">Where it came from</h3>
+        <div className="px-5 py-3">
+          <h3 className="heading">Source</h3>
           <dl className="mt-2 grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1">
             <Fact label="Campaign">
               {deal.source_campaign_id ? (
@@ -412,25 +379,15 @@ export default function DealDetail({
           </dl>
 
           {deal.source_thread_id ? (
-            <button
-              type="button"
-              onClick={() => setThreadOpen(true)}
-              className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-            >
+            <button type="button" onClick={() => setThreadOpen(true)} className="action mt-3">
               Open the conversation
             </button>
           ) : (
-            <p className="measure record mt-3 text-body-quiet">
-              This deal is not linked to a conversation. Deals opened by hand carry no thread unless
-              one was named when they were created.
-            </p>
+            <p className="measure record mt-3 text-body-quiet">This deal has no conversation.</p>
           )}
 
           <p className="measure record mt-3 text-body-quiet">
-            These fields are what the <span className="keyword">deal_*</span> webhooks carry, flat
-            and unchanged. This is a pipeline for outbound conversations, not a CRM: when the revenue
-            org lives in Salesforce or HubSpot, subscribe there and let this stay the place replies
-            get worked.
+            Webhooks send these fields when the deal changes.
           </p>
         </div>
       </div>

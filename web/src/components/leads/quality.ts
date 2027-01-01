@@ -425,14 +425,7 @@ export const IMPORT_STATES = [
 ] as const
 
 /** The row outcomes the ledger stores. */
-export const ROW_OUTCOMES = [
-  'created',
-  'updated',
-  'dropped',
-  'deferred',
-  'repaired',
-  'pending',
-] as const
+export const ROW_OUTCOMES = ['created', 'updated', 'dropped', 'deferred', 'repaired', 'pending'] as const
 
 /** The ink an import state is written in. */
 export function importStateTone(state: string): string {
@@ -525,12 +518,12 @@ export function money(amount: string, currency: string | null): string {
 
 /** The calendar day, in the operator's own reading. `—` when there is none. */
 export function day(iso: string | null): string {
-  return iso === null || iso === '' ? '—' : iso.slice(0, 10)
+  return iso === null || iso === '' ? 'N/A' : iso.slice(0, 10)
 }
 
 /** Day and minute — enough to tell two runs of the same afternoon apart. */
 export function stamp(iso: string | null): string {
-  if (iso === null || iso === '') return '—'
+  if (iso === null || iso === '') return 'N/A'
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return iso
   return `${iso.slice(0, 10)} ${at.toTimeString().slice(0, 5)}`
@@ -538,7 +531,7 @@ export function stamp(iso: string | null): string {
 
 /** A byte count at the precision a file listing wants. */
 export function bytes(value: number | null): string {
-  if (value === null) return '—'
+  if (value === null) return 'N/A'
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} kB`
   return `${(value / (1024 * 1024)).toFixed(1)} MB`

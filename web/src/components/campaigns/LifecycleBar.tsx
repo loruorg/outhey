@@ -297,7 +297,7 @@ export function RowLifecycleAction({
         onClick={running ? controller.pause : controller.resume}
         disabled={controller.busy !== ''}
         aria-label={`${label} ${campaign.name}`}
-        className="record inline-flex items-center gap-1.5 border border-stock-rule px-2 py-1 text-body transition-colors duration-150 hover:bg-stock-sunk disabled:cursor-not-allowed disabled:opacity-60"
+        className="secondary"
       >
         {running ? (
           <Pause aria-hidden="true" className="size-3" />

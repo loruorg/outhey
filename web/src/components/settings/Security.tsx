@@ -82,7 +82,7 @@ export default function Security() {
   if (status === null) return <Loading what="your security settings" />
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-8">
+    <div className="mx-auto w-full max-w-3xl px-5 py-5">
       {phase.kind === 'codes' ? (
         <RecoveryCodeSheet
           codes={phase.codes}
@@ -132,7 +132,7 @@ function Overview({
     try {
       onStarted(await startTotp())
     } catch (cause) {
-      setError(errorText(cause, 'The enrolment could not be started.'))
+      setError(errorText(cause, 'Setup did not start. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -141,21 +141,20 @@ function Overview({
   return (
     <div>
       <section>
-        <h2 className="font-display text-lg font-semibold text-body">Two-factor authentication</h2>
+        <h2 className="heading">Two-factor authentication</h2>
         <p className="measure record mt-2 text-body-quiet">
-          A time-based code from an authenticator app, required after your password. It is the one
-          control that still holds when a password has been reused, phished or leaked.
+          After your password, Outhey asks for a code from your authenticator app.
         </p>
 
-        <dl className="mt-6 border-t border-stock-rule">
-          <div className="flex items-baseline justify-between gap-4 border-b border-stock-rule py-3">
+        <dl className="mt-6">
+          <div className="flex items-baseline justify-between gap-4 py-3">
             <dt className="record text-body-quiet">Status</dt>
             <dd className={`record ${status.enabled ? 'text-verified' : 'text-body-quiet'}`}>
               {status.enabled ? 'Enabled' : 'Not enabled'}
             </dd>
           </div>
-          <div className="flex items-baseline justify-between gap-4 border-b border-stock-rule py-3">
-            <dt className="record text-body-quiet">Required for sensitive operations</dt>
+          <div className="flex items-baseline justify-between gap-4 py-3">
+            <dt className="record text-body-quiet">Asked before important changes</dt>
             <dd
               className={`record ${
                 status.workspace_requires_mfa === true ? 'text-verified' : 'text-body-quiet'
@@ -169,7 +168,7 @@ function Overview({
             </dd>
           </div>
           {status.enabled && (
-            <div className="flex items-baseline justify-between gap-4 border-b border-stock-rule py-3">
+            <div className="flex items-baseline justify-between gap-4 py-3">
               <dt className="record text-body-quiet">Recovery codes remaining</dt>
               <dd
                 className={`record ${
@@ -204,39 +203,30 @@ function Overview({
         */}
         <p className="measure record mt-6 text-body-quiet">
           {status.workspace_requires_mfa === null
-            ? 'Re-entering a second factor before a sensitive operation is a per-workspace setting, and you have no active workspace, so there is no policy to report here.'
+            ? 'Choose a workspace to see its rule.'
             : status.workspace_requires_mfa
-              ? 'This workspace requires a recently-entered second factor before deleting the workspace, transferring ownership, changing or removing a member, sending an invite, and creating, editing, rolling or revoking an API key.'
-              : 'This workspace does not require a second factor for sensitive operations, so deleting the workspace, transferring ownership, changing members, sending invites and managing API keys need only your existing session — enrolling below protects your sign-in, not those operations. This build ships no endpoint that turns the requirement on, and it is off by default, so changing it today means editing the workspace record in the database directly.'}{' '}
-          An API key is exempt either way, by design: a key cannot present a
-          second factor, so requests authenticated with one are never asked for
-          it. Treat a key as equivalent to the operations its scopes allow.
+              ? 'This workspace asks for a new code before you change members, API keys or the owner, or delete the workspace.'
+              : 'This workspace asks for no code when you change members, API keys or the owner. Two-factor authentication protects your sign-in.'}{' '}
+          API keys never need a code.
         </p>
 
         {status.enabled && status.recovery_codes_remaining === 0 && (
           <p className="measure record mt-4 text-revision">
-            You have no recovery codes left. If you lose your authenticator you will not be able to
-            sign in, and a self-hosted instance has no support desk that can let you back in.
-            Generate a new set.
+            You have no recovery codes left. Without them you lose your account if you lose your
+            authenticator. Create a new set.
           </p>
         )}
         {status.enabled && status.recovery_codes_remaining > 0 && status.recovery_codes_remaining <= 2 && (
           <p className="measure record mt-4 text-conformance">
-            Only {status.recovery_codes_remaining} recovery{' '}
-            {status.recovery_codes_remaining === 1 ? 'code is' : 'codes are'} left. Generating a new
-            set replaces the old one.
+            {status.recovery_codes_remaining} recovery{' '}
+            {status.recovery_codes_remaining === 1 ? 'code is' : 'codes are'} left. A new set replaces them.
           </p>
         )}
 
         {error !== '' && <p className="measure record mt-4 text-revision">{error}</p>}
 
         {!status.enabled && (
-          <button
-            type="button"
-            onClick={() => void begin()}
-            disabled={busy}
-            className="record mt-6 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-          >
+          <button type="button" onClick={() => void begin()} disabled={busy} className="action mt-6">
             {busy ? 'Starting…' : 'Set up two-factor authentication'}
           </button>
         )}
@@ -246,7 +236,7 @@ function Overview({
         <>
           <ProofAction
             title="Generate new recovery codes"
-            description="Replaces every code in your current set. The old codes stop working immediately, and the new ones are shown once."
+            description="The old codes stop working. You see the new ones once."
             submitLabel="Generate new codes"
             onSubmit={async (proof) => {
               const result = await regenerateRecoveryCodes(proof)
@@ -255,7 +245,7 @@ function Overview({
           />
           <ProofAction
             title="Turn off two-factor authentication"
-            description="Your account will be protected by its password alone. Every session is ended, including this one, so you will be signed out and have to sign in again."
+            description="Only your password will protect your account. You will be signed out on all devices."
             submitLabel="Turn off two-factor"
             destructive
             onSubmit={async (proof) => {
@@ -305,13 +295,9 @@ function Enrolment({
 
   return (
     <section>
-      <h2 className="font-display text-lg font-semibold text-body">
-        Set up two-factor authentication
-      </h2>
+      <h2 className="heading">Set up two-factor authentication</h2>
       <p className="measure record mt-2 text-body-quiet">
-        Scan this with an authenticator app, then enter the six-digit code it shows. Nothing is
-        enabled until that code is accepted — if the scan went wrong, the code will not match and
-        your account is untouched.
+        Scan this with your authenticator app. Then enter the six-digit code that it shows.
       </p>
 
       <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-start">
@@ -319,11 +305,9 @@ function Enrolment({
 
         <div className="min-w-0 flex-1">
           <h3 className="record text-body">Or enter the key by hand</h3>
-          <p className="measure record mt-1 text-body-quiet">
-            Use this if the camera will not focus, or if your app has no scanner.
-          </p>
+          <p className="measure record mt-1 text-body-quiet">Use this if you cannot scan the code.</p>
           <div className="mt-3 flex items-start gap-2">
-            <code className="record min-w-0 flex-1 break-all border border-stock-rule bg-stock-sunk px-3 py-2 text-body">
+            <code className="record min-w-0 flex-1 break-all rounded-2xl bg-stock-sunk px-3 py-2 text-body">
               {enrolment.secret.replace(/(.{4})/g, '$1 ').trim()}
             </code>
             <CopyButton
@@ -336,13 +320,13 @@ function Enrolment({
           </div>
           {copy.failed && (
             <p className="record mt-2 text-revision">
-              This browser would not let the page copy. Select the key and copy it yourself.
+              The browser blocked the copy. Select the key and copy it.
             </p>
           )}
         </div>
       </div>
 
-      <form onSubmit={(event) => void submit(event)} className="mt-8 border-t border-stock-rule pt-6">
+      <form onSubmit={(event) => void submit(event)} className="mt-6">
         <label htmlFor="totp-code" className="record block text-body">
           Six-digit code from your app
         </label>
@@ -358,13 +342,9 @@ function Enrolment({
             maxLength={16}
             autoFocus
             aria-describedby={error === '' ? undefined : 'totp-error'}
-            className="record w-40 border border-stock-rule bg-stock px-3 py-2 tracking-widest text-body focus:border-ink focus:outline-none"
+            className="field w-40 tracking-widest"
           />
-          <button
-            type="submit"
-            disabled={busy || code.trim() === ''}
-            className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy || code.trim() === ''} className="action">
             {busy ? 'Checking…' : 'Confirm and enable'}
           </button>
           <button
@@ -399,9 +379,8 @@ function Qr({ uri }: { uri: string }) {
     // An encoder that cannot represent this URI must say so, not draw a QR that
     // scans to the wrong secret. The manual key beside it still works.
     return (
-      <p className="measure record max-w-56 border border-stock-rule bg-stock-sunk px-3 py-3 text-revision">
-        This enrolment URI is too long to draw as a QR code. Enter the key by hand instead — it is
-        the same secret.
+      <p className="measure record max-w-56 rounded-2xl bg-stock-sunk px-3 py-3 text-revision">
+        The QR code cannot be shown. Enter the key by hand.
       </p>
     )
   }
@@ -416,7 +395,7 @@ function Qr({ uri }: { uri: string }) {
       height="208"
       role="img"
       aria-label="QR code for enrolling an authenticator app"
-      className="shrink-0 border border-stock-rule"
+      className="shrink-0 rounded-2xl bg-stock-sunk"
       shapeRendering="crispEdges"
     >
       <rect width={span} height={span} fill="var(--color-stock)" />
@@ -455,25 +434,20 @@ function RecoveryCodeSheet({
 
   return (
     <section>
-      <h2 className="font-display text-lg font-semibold text-body">
-        {reason === 'enrolled'
-          ? 'Two-factor authentication is on'
-          : 'Your new recovery codes'}
+      <h2 className="heading">
+        {reason === 'enrolled' ? 'Two-factor authentication is on' : 'Your new recovery codes'}
       </h2>
 
       {/* The whole point of this screen. Stated before the codes, in the
           strongest terms the copy allows, because it is true and irreversible. */}
-      <p className="measure record mt-3 border-l-2 border-revision pl-3 text-body">
-        <strong className="font-semibold">These codes are shown once.</strong> This is the only time
-        they will ever be displayed. There is no page and no endpoint that can show them again — if
-        you lose them and lose your authenticator, nobody can get you back into this account. Save
-        them somewhere you will still have if your phone is gone.
+      <p className="measure record mt-3 text-body">
+        <strong className="font-semibold">You see these codes once.</strong> Save them where you can find
+        them without your phone. Nobody can restore your account without a code.
       </p>
 
       <p className="measure record mt-3 text-body-quiet">
-        Each code works once, in place of a six-digit code.{' '}
-        {reason === 'regenerated' && 'Your previous codes have stopped working. '}
-        Using one does not turn two-factor off.
+        Each code works once in place of a six-digit code.{' '}
+        {reason === 'regenerated' && 'Your previous codes have stopped working.'}
       </p>
 
       <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-1 border-y border-stock-rule py-4 sm:grid-cols-2">
@@ -485,11 +459,7 @@ function RecoveryCodeSheet({
       </ul>
 
       <div className="mt-4 flex flex-wrap items-center gap-4">
-        <button
-          type="button"
-          onClick={() => copy.copy('codes', asText)}
-          className="record border border-stock-rule px-3 py-2 text-body transition-colors duration-150 hover:bg-stock-sunk"
-        >
+        <button type="button" onClick={() => copy.copy('codes', asText)} className="secondary">
           {copy.copied === 'codes' ? 'Copied' : 'Copy all'}
         </button>
         <a
@@ -506,8 +476,7 @@ function RecoveryCodeSheet({
       </div>
       {copy.failed && (
         <p className="record mt-2 text-revision">
-          This browser would not let the page copy. Select the codes and copy them yourself, or use
-          the download.
+          The browser blocked the copy. Select the codes, or download them.
         </p>
       )}
 
@@ -518,15 +487,10 @@ function RecoveryCodeSheet({
           onChange={(event) => setAcknowledged(event.target.checked)}
           className="mt-1"
         />
-        <span className="measure">I have saved these codes somewhere safe.</span>
+        <span className="measure">I saved these codes.</span>
       </label>
 
-      <button
-        type="button"
-        onClick={onDone}
-        disabled={!acknowledged}
-        className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-      >
+      <button type="button" onClick={onDone} disabled={!acknowledged} className="action mt-4">
         Done
       </button>
     </section>
@@ -595,16 +559,12 @@ function ProofAction({
         : 'A six-digit code from your app'
 
   return (
-    <section className="mt-10 border-t border-stock-rule pt-6">
+    <section className="mt-10 pt-6">
       <h3 className={`record ${destructive ? 'text-revision' : 'text-body'}`}>{title}</h3>
       <p className="measure record mt-1 text-body-quiet">{description}</p>
 
       {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="record mt-3 border border-stock-rule px-3 py-2 text-body transition-colors duration-150 hover:bg-stock-sunk"
-        >
+        <button type="button" onClick={() => setOpen(true)} className="secondary mt-3">
           {submitLabel}
         </button>
       ) : (
@@ -646,7 +606,7 @@ function ProofAction({
               type={kind === 'password' ? 'password' : 'text'}
               inputMode={kind === 'code' ? 'numeric' : 'text'}
               autoComplete={kind === 'password' ? 'current-password' : 'one-time-code'}
-              className="record w-64 border border-stock-rule bg-stock px-3 py-2 text-body focus:border-ink focus:outline-none"
+              className="field w-64"
             />
             <button
               type="submit"

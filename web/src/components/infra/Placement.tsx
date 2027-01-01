@@ -149,7 +149,7 @@ export default function Placement() {
             return (
               <li
                 key={t.id}
-                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stock-rule bg-[var(--surface)] p-4"
+                className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl rounded-2xl bg-stock-sunk bg-[var(--surface)] p-4"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 font-medium">

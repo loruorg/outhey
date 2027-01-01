@@ -224,11 +224,7 @@ export default function Mailboxes() {
       setNotice(
         refused === 0
           ? `${verb} ${ok} mailboxes.`
-          : `${verb} ${ok}. ${refused} refused — ${
-              firstRefusal && firstRefusal.status === 'rejected'
-                ? errorText(firstRefusal.reason, 'no reason given')
-                : 'no reason given'
-            }`,
+          : `${verb} ${ok}. ${refused} refused: ${firstRefusal && firstRefusal.status === 'rejected' ? errorText(firstRefusal.reason, 'no reason given') : 'no reason given'}`,
       )
       setBusy(false)
       load(search)
@@ -315,9 +311,7 @@ export default function Mailboxes() {
         changes: patch,
       })
       setNotice(
-        `${result.updated} mailboxes updated${
-          result.not_found > 0 ? `, ${result.not_found} not found here` : ''
-        }. ${patchKeys.length} of 8 fields were sent; the rest were left as they were.`,
+        `${result.updated} mailboxes updated${result.not_found > 0 ? `, ${result.not_found} not found here` : ''}.`,
       )
       setEditing(false)
       setEdit(EMPTY_EDIT)
@@ -348,7 +342,7 @@ export default function Mailboxes() {
           onChange={(event) =>
             setEdit((prev) => ({ ...prev, [key]: { ...field, value: event.target.value } }))
           }
-          className="record min-w-0 flex-1 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet disabled:opacity-50"
+          className="field min-w-0 flex-1 disabled:opacity-50"
         />
         <label className="record flex shrink-0 items-center gap-1 text-body-quiet">
           <input
@@ -367,22 +361,19 @@ export default function Mailboxes() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-2">
-        {VIEWS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setView(entry.id)}
-            aria-current={view === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              view === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="bar">
+        <div className="tabs">
+          {VIEWS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setView(entry.id)}
+              aria-current={view === entry.id ? 'true' : undefined}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {view === 'capacity' && (
@@ -399,22 +390,19 @@ export default function Mailboxes() {
 
       {view === 'estate' && (
         <>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-3">
-            {FILTERS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setFilter(entry.id)}
-                aria-current={filter === entry.id ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  filter === entry.id
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : 'text-body-quiet hover:text-body'
-                }`}
-              >
-                {entry.label}
-              </button>
-            ))}
+          <div className="bar">
+            <div className="tabs">
+              {FILTERS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setFilter(entry.id)}
+                  aria-current={filter === entry.id ? 'true' : undefined}
+                >
+                  {entry.label}
+                </button>
+              ))}
+            </div>
             <label htmlFor="mailbox-search" className="sr-only">
               Search mailboxes
             </label>
@@ -425,7 +413,7 @@ export default function Mailboxes() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="address, sender name or tag"
-              className="record ml-auto w-56 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+              className="field ml-auto w-56"
             />
             <span className="record text-body-quiet">
               {state === 'ready' ? `${visible.length} of ${rows.length}` : ''}
@@ -433,13 +421,13 @@ export default function Mailboxes() {
           </div>
 
           {selected.size > 0 && (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-stock-rule bg-stock-sunk px-6 py-2">
+            <div className="bar bg-stock-sunk">
               <span className="record text-body">{selected.size} selected</span>
               <button
                 type="button"
                 disabled={busy || pausable.length === 0}
                 onClick={() => pauseSelected(pausable)}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
+                className="plain"
               >
                 Pause {pausable.length}
               </button>
@@ -447,7 +435,7 @@ export default function Mailboxes() {
                 type="button"
                 disabled={busy || resumable.length === 0}
                 onClick={() => resumeSelected(resumable)}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
+                className="plain"
               >
                 Resume {resumable.length}
               </button>
@@ -455,26 +443,21 @@ export default function Mailboxes() {
                 type="button"
                 onClick={() => setEditing((prev) => !prev)}
                 aria-expanded={editing}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body"
+                className="plain"
               >
                 Edit settings
               </button>
-              <button
-                type="button"
-                onClick={() => setSelected(new Set())}
-                className="record ml-auto text-body-quiet transition-colors duration-150 hover:text-body"
-              >
-                Clear <kbd className="text-[0.625rem]">Esc</kbd>
+              <button type="button" onClick={() => setSelected(new Set())} className="plain ml-auto">
+                Clear <kbd>Esc</kbd>
               </button>
             </div>
           )}
 
           {editing && selected.size > 0 && (
-            <div className="border-b border-stock-rule bg-stock-sunk px-6 py-4">
+            <div className="bg-stock-sunk px-5 py-3">
               <p className="measure record text-body-quiet">
-                A blank field is left exactly as it is on all {selected.size} mailboxes. Tick{' '}
-                <span className="text-body">clear</span> to empty one deliberately. There is no third
-                behaviour, and nothing is reset to a default.
+                Blank fields stay as they are on the {selected.size} mailboxes. Tick{' '}
+                <span className="text-body">clear</span> to empty a field.
               </p>
 
               <div className="mt-4 max-w-2xl space-y-2">
@@ -498,7 +481,7 @@ export default function Mailboxes() {
                     onChange={(event) =>
                       setEdit((prev) => ({ ...prev, daily_campaign_limit: event.target.value }))
                     }
-                    className="record w-40 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                    className="field w-40"
                   />
                 </div>
 
@@ -518,7 +501,7 @@ export default function Mailboxes() {
                         min_gap_across_campaigns_minutes: event.target.value,
                       }))
                     }
-                    className="record w-40 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                    className="field w-40"
                   />
                 </div>
 
@@ -535,7 +518,7 @@ export default function Mailboxes() {
                         enabled_for_campaigns: event.target.value as EditState['enabled_for_campaigns'],
                       }))
                     }
-                    className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+                    className="field"
                   >
                     <option value="unchanged">leave unchanged</option>
                     <option value="yes">include</option>
@@ -544,10 +527,8 @@ export default function Mailboxes() {
                 </div>
               </div>
 
-              <p className="record mt-4 text-body-quiet">
-                What this sends — {patchKeys.length} of 8 fields:
-              </p>
-              <pre className="record mt-1 max-w-2xl overflow-x-auto border border-stock-rule bg-stock px-3 py-2 text-body">
+              <p className="record mt-4 text-body-quiet">Fields to change: {patchKeys.length} of 8</p>
+              <pre className="record mt-1 max-w-2xl overflow-x-auto rounded-2xl bg-stock-sunk px-3 py-2 text-body">
                 {JSON.stringify(patch, null, 2)}
               </pre>
 
@@ -555,16 +536,14 @@ export default function Mailboxes() {
                 type="button"
                 disabled={busy || patchKeys.length === 0}
                 onClick={() => void applyEdit()}
-                className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
+                className="action mt-3"
               >
                 {busy ? 'Applying…' : `Apply to ${selected.size} mailboxes`}
               </button>
             </div>
           )}
 
-          {notice ? (
-            <p className="record border-b border-stock-rule px-6 py-2 text-body">{notice}</p>
-          ) : null}
+          {notice ? <p className="record px-5 py-2 text-body">{notice}</p> : null}
 
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
@@ -614,7 +593,7 @@ export default function Mailboxes() {
                           if (node) rowRefs.current.set(row.id, node)
                           else rowRefs.current.delete(row.id)
                         }}
-                        className={`border-b border-stock-rule px-6 py-3 transition-colors duration-100 ${
+                        className={`px-5 py-2.5 transition-colors duration-100 ${
                           isCursor ? 'bg-stock-sunk' : ''
                         } ${isSelected ? 'shadow-[inset_2px_0_0_var(--color-conformance)]' : ''}`}
                       >
@@ -685,7 +664,7 @@ export default function Mailboxes() {
             ) : null}
           </div>
 
-          <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
+          <p className="record px-5 py-2 text-body-quiet">
             <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>x</kbd> select · <kbd>Enter</kbd> open · <kbd>p</kbd>{' '}
             pause or resume · <kbd>/</kbd> search · <kbd>Esc</kbd> back · <kbd>?</kbd> all shortcuts
           </p>

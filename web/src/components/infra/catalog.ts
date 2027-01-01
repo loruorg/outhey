@@ -52,20 +52,18 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
   },
   policy_rejection_rate: {
     label: 'Policy / reputation rejection rate',
-    source: '5.7.x replies and provider block strings, divided by delivery attempts.',
+    source: 'Refusals by receiving servers, as a share of delivery attempts.',
     window: 'trailing 24 hours',
     unit: 'ratio',
     direction: 'lower_is_better',
     action: 'Pause.',
     affectsRotation: true,
     isGate: false,
-    statedLimit:
-      'The loudest available signal: a receiver telling us directly that it is refusing this mail.',
+    statedLimit: 'The strongest signal. A receiving server refuses this mail.',
   },
   complaint_rate: {
     label: 'Complaint rate',
-    source:
-      'ARF/FBL where enrolled, Google Postmaster where the operator connected it, and One-Click unsubscribes.',
+    source: 'Complaint reports from providers, Google Postmaster and one-click unsubscribes.',
     window: 'trailing 30 days',
     unit: 'ratio',
     direction: 'lower_is_better',
@@ -73,12 +71,11 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
     affectsRotation: true,
     isGate: false,
     statedLimit: "Acts below the provider's published never-exceed ceiling, never at it.",
-    unmeasurableNote:
-      'Gmail publishes no per-message ARF feedback loop. Without Google Postmaster Tools connected, Gmail recipients are unmeasured for this signal.',
+    unmeasurableNote: 'Gmail sends no complaint reports. Connect Google Postmaster Tools to measure Gmail.',
   },
   auth_pass_rate: {
     label: 'Authentication pass rate',
-    source: 'DMARC aggregate report rows plus Authentication-Results on warmup mail we received back.',
+    source: 'DMARC reports and the authentication results of received warmup email.',
     window: 'trailing 7 days',
     unit: 'ratio',
     direction: 'higher_is_better',
@@ -86,12 +83,11 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
     affectsRotation: true,
     isGate: true,
     statedLimit: 'Any value below 100% is a defect to fix, not a rate to tolerate.',
-    unmeasurableNote:
-      'Requires DMARC aggregate report ingestion. With no reports arriving this reports no data rather than 100%.',
+    unmeasurableNote: 'Needs DMARC reports. Without them this signal has no data.',
   },
   warmup_inbox_placement_rate: {
     label: 'Warmup inbox placement',
-    source: 'Where our own warmup mail landed in the mailboxes of our own pool: inbox, spam or missing.',
+    source: 'Where your warmup email arrived in the pool: inbox, spam or missing.',
     window: 'trailing 7 days',
     unit: 'ratio',
     direction: 'higher_is_better',
@@ -99,7 +95,7 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
     affectsRotation: true,
     isGate: false,
     statedLimit:
-      'Measured only in mailboxes inside your own warmup pool. It is not a measurement of where your cold email lands at strangers. For that, use a placement test with your own seed mailboxes.',
+      'Measured in the mailboxes of your warmup pool only. To check other mailboxes, use a placement test.',
   },
   warmup_reply_rate: {
     label: 'Warmup reply rate',
@@ -124,16 +120,14 @@ export const SIGNALS: Readonly<Record<string, SignalMeta>> = {
   },
   blocklist_listings: {
     label: 'Blocklist listings',
-    source:
-      'DNSBL queries for the egress IP and the sending domain against the sources this workspace enabled.',
+    source: 'Blocklist checks of the sending address and domain.',
     window: 'trailing 6 hours',
     unit: 'count',
     direction: 'binary_clear',
     action: 'Pause.',
     affectsRotation: true,
     isGate: true,
-    unmeasurableNote:
-      'Reports no data when the operator has enabled no blocklist source, because several sources prohibit automated queries from shared resolvers.',
+    unmeasurableNote: 'No data until the operator of this server turns on a blocklist.',
   },
   credential_validity: {
     label: 'Credential validity',
@@ -185,8 +179,8 @@ export const GATES: Readonly<Record<string, GateMeta>> = {
   external_auth_verdict: {
     label: 'External authentication verdict',
     evidence:
-      "A cross-provider seed delivery's Authentication-Results, or DMARC aggregate rows covering this egress IP",
-    fix: 'Add a seed mailbox at another provider, or configure DMARC aggregate report ingestion.',
+      'The authentication results of an email to another provider, or DMARC reports for this address',
+    fix: 'Add a mailbox at another provider, or set up DMARC reports.',
     family: 'authentication',
   },
   domain_publishes_dmarc: {
@@ -210,7 +204,7 @@ export const GATES: Readonly<Record<string, GateMeta>> = {
   reverse_dns_matches_helo: {
     label: 'Egress IP has reverse DNS matching HELO',
     evidence: "The probe's Received chain",
-    fix: 'Informational on Google and Microsoft egress; actionable on your own MTA.',
+    fix: 'For information on Google and Microsoft. You can change it on your own mail server.',
     family: 'reputation',
   },
   not_blocklisted: {
@@ -240,7 +234,7 @@ export const GATES: Readonly<Record<string, GateMeta>> = {
   cumulative_pool_sends: {
     label: 'Cumulative pool sends',
     evidence: 'Count of warmup messages sent',
-    fix: 'Keep warmup running, or add mailboxes to the pool so more pairings are available.',
+    fix: 'Keep warmup on, or add mailboxes to the pool.',
     family: 'warmup',
   },
   pool_placement_ratio: {
@@ -258,13 +252,13 @@ export const GATES: Readonly<Record<string, GateMeta>> = {
   distinct_partner_domains: {
     label: 'Distinct partner domains engaged',
     evidence: 'Pairings in the last 7 days',
-    fix: "Add mailboxes on more domains to the pool, or accept the smaller pool's cap.",
+    fix: 'Add mailboxes on more domains, or keep the lower limit.',
     family: 'warmup',
   },
   pool_sufficiently_sized: {
     label: 'Pool large enough for the configured volume',
     evidence: 'Pool participant count versus daily limit',
-    fix: 'Add mailboxes or seed mailboxes to the pool. Volume is capped rather than faked.',
+    fix: 'Add mailboxes to the pool. Until then the volume stays limited.',
     family: 'warmup',
   },
 }
@@ -280,7 +274,7 @@ export const BLOCKERS: Readonly<Record<string, string>> = {
   dns_error: "The sending domain's DNS is failing",
   disconnected: 'Disconnected',
   disabled_for_campaigns: 'Excluded from campaign rotation',
-  retired: 'Retired — still receiving, no longer sending',
+  retired: 'Retired: receives mail, sends none',
   cooling: 'Cooling off after a fault',
   circuit_open: 'Circuit breaker is open',
   daily_limit_zero: 'Daily campaign limit is 0',
@@ -326,28 +320,25 @@ export interface FindingMeta {
 export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   'ns.doubled_name': {
     title: 'Record found at name.domain.domain',
-    meaning:
-      'The record was entered with a fully-qualified host in a field that already appends the domain.',
-    fix: 'Re-enter the host without the domain suffix, or with the trailing dot your provider expects.',
+    meaning: 'The host includes the domain, and your DNS provider added the domain again.',
+    fix: 'Enter the host without the domain, or end it with a dot.',
     severity: 'warn',
   },
   'ns.delegation_mismatch': {
     title: 'Parent NS does not match the configured DNS host',
-    meaning: 'Records written at the configured DNS host are not the ones the internet reads.',
-    fix: "Point the registrar's nameservers at the DNS host you are editing, or edit the zone that is actually delegated.",
+    meaning: 'You edit the records at one DNS provider, and the domain uses another.',
+    fix: 'Change the nameservers of the domain, or edit the records at the provider that it uses.',
     severity: 'warn',
   },
   'spf.multiple_records': {
     title: 'Two SPF records',
-    meaning:
-      'More than one v=spf1 TXT record exists at this name; RFC 7208 makes SPF permerror in that case, so SPF fails entirely.',
-    fix: 'Merge the records into one TXT value. Never add a second "v=spf1" record.',
+    meaning: 'Two SPF records are at this name, so SPF fails.',
+    fix: 'Merge them into one record.',
     severity: 'fail',
   },
   'tracking.cname_proxied': {
     title: 'Tracking CNAME appears to be proxied',
-    meaning:
-      'The answer looks like a CDN or reverse proxy rather than this instance, which breaks HTTP-01 issuance and can rewrite links.',
+    meaning: 'The answer comes from a proxy. It blocks the certificate and can change links.',
     fix: 'Set the record to DNS-only rather than proxied.',
     severity: 'warn',
   },
@@ -360,31 +351,29 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   'ns.value_differs': {
     title: 'Published value differs from the generated value',
     meaning: 'The record exists but does not match what we generated.',
-    fix: 'Compare character by character; invisible characters are revealed in the evidence.',
+    fix: 'Compare each character. The evidence shows invisible ones.',
     severity: 'fail',
   },
   'spf.pass': {
     title: 'SPF passes',
-    meaning: 'A single valid SPF record was found and it is within the DNS-term budget.',
+    meaning: 'One valid SPF record.',
     severity: 'pass',
   },
   'spf.missing': {
     title: 'No SPF record',
-    meaning:
-      'This domain publishes no SPF record, so receivers have nothing to check the sending IP against.',
+    meaning: 'This domain has no SPF record.',
     fix: 'Publish a TXT record at the domain apex beginning "v=spf1".',
     severity: 'fail',
   },
   'spf.lookup_limit_exceeded': {
     title: 'SPF over the 10-lookup limit',
-    meaning:
-      'The record needs more than 10 DNS-term lookups to evaluate, which is a permerror at every receiver.',
-    fix: 'Remove or flatten the costliest include. RFC 7208 §4.6.4 allows 10 DNS-term lookups.',
+    meaning: 'The SPF record needs more than 10 DNS lookups, so it fails.',
+    fix: 'Remove an include that you do not need. SPF allows 10 DNS lookups.',
     severity: 'fail',
   },
   'spf.lookup_limit_near': {
     title: 'SPF near the lookup limit',
-    meaning: '8 or 9 of the 10 permitted DNS-term lookups are used; one more include will break SPF.',
+    meaning: 'The SPF record uses 8 or 9 of its 10 DNS lookups. One more include can break it.',
     fix: 'Flatten or remove an include before adding another sender.',
     severity: 'warn',
   },
@@ -396,7 +385,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'spf.plus_all': {
     title: 'SPF ends with +all',
-    meaning: 'The record authorises every host on the internet to send as this domain.',
+    meaning: 'The SPF record lets every server send for this domain.',
     fix: 'Change the final mechanism to ~all or -all.',
     severity: 'fail',
   },
@@ -448,7 +437,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dkim.testing_mode': {
     title: 'DKIM in testing mode (t=y)',
-    meaning: 'Receivers are told to treat this domain as testing and may ignore signature failures.',
+    meaning: 'The DKIM key is in test mode. Receivers can ignore failures.',
     fix: 'Remove the t=y tag once signing is verified.',
     severity: 'warn',
   },
@@ -465,7 +454,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dmarc.missing': {
     title: 'No DMARC record',
-    meaning: 'This domain publishes no DMARC policy, which bulk-sender requirements now require.',
+    meaning: 'This domain has no DMARC policy. Large providers require one.',
     fix: 'Publish _dmarc TXT with at least v=DMARC1; p=none; rua=mailto:...',
     severity: 'fail',
   },
@@ -483,16 +472,14 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'dmarc.no_rua': {
     title: 'DMARC has no rua address',
-    meaning:
-      'Without an aggregate report address you cannot see who is sending as your domain, and the policy ladder has no evidence to advance on.',
+    meaning: 'There is no report address, so you cannot see who sends for your domain.',
     fix: 'Add rua=mailto: pointing at your report ingest address.',
     severity: 'warn',
   },
   'dmarc.pct_tag_removed_in_9989': {
     title: 'DMARC uses the removed pct tag',
-    meaning:
-      'RFC 9989 removed pct=. Receivers implementing 9989 ignore it, so the rollout is not partial in the way it appears.',
-    fix: 'Remove pct= and use the quarantine stages of the policy ladder instead.',
+    meaning: 'The pct= tag is no longer in the standard. Receivers can ignore it.',
+    fix: 'Remove pct=.',
     severity: 'warn',
   },
   'mx.missing': {
@@ -503,8 +490,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   },
   'mx.points_elsewhere': {
     title: 'MX does not match the configured provider',
-    meaning:
-      'The live MX does not match the provider preset selected for this domain. That may be deliberate.',
+    meaning: 'The mail server does not match the provider that you selected.',
     fix: "Confirm which provider actually handles this domain's mail.",
     severity: 'info',
   },
@@ -526,13 +512,13 @@ export const HEADLINE_FINDINGS: readonly string[] = [
 
 /** What each generated record is for. */
 export const RECORD_KIND: Readonly<Record<string, string>> = {
-  spf: 'SPF — which hosts may send as this domain',
-  dkim: 'DKIM — the public key receivers verify signatures against',
-  dmarc: 'DMARC — what receivers should do when alignment fails',
-  mx: 'MX — where mail for this domain is delivered',
-  tracking: 'Tracking host — open pixels and rewritten links',
-  forwarding: 'Forwarding — where replies are routed',
-  mta_sts: 'MTA-STS — TLS policy for inbound mail',
-  tls_rpt: 'TLS-RPT — where TLS negotiation failures are reported',
-  report_authorization: 'Report authorisation — permits an external rua destination',
+  spf: 'SPF: which servers can send for this domain',
+  dkim: 'DKIM: the public key of your signatures',
+  dmarc: 'DMARC: what receivers do when a check fails',
+  mx: 'MX: where mail for this domain arrives',
+  tracking: 'Tracking host: opens and links',
+  forwarding: 'Forwarding: where replies go',
+  mta_sts: 'MTA-STS: encryption of incoming mail',
+  tls_rpt: 'TLS-RPT: reports about encryption problems',
+  report_authorization: 'Report permission: lets another domain receive the reports',
 }

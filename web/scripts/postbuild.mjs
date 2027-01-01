@@ -2,10 +2,21 @@ import { copyFileSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { parse } from 'ultrahtml'
 import { querySelector, querySelectorAll } from 'ultrahtml/selector'
 import { product } from '../src/data/product.ts'
+import {
+  hub,
+  hubMarkdown,
+  markdown,
+  path as versusPath,
+  rivals,
+  title as versus,
+} from '../src/data/compare.ts'
 
 const origin = new URL(process.env.PUBLIC_SITE_URL ?? 'https://outhey.com').origin
 // The hosted blog needs a stable URL across asset hash changes.
-copyFileSync('node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', 'dist/geist.woff2')
+copyFileSync(
+  'node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
+  'dist/geist.woff2',
+)
 const read = (path) => readFileSync(path, 'utf8')
 const save = (path, content) => writeFileSync('dist/' + path, content.trim() + '\n')
 const withoutIndex = (path) => path.replace(/(^|\/)index$/, '').replace(/\/$/, '')
@@ -31,12 +42,19 @@ pages.set('/', {
     '# Outhey',
     fromHome('h1'),
     fromHome('main p'),
-    '[Open workspace](/app) · [Run your own instance](/docs/self-host) · [Guides](/docs) · [Source](' +
-      product.source +
-      ')',
+    '[Install](/docs/self-host) · [Guides](/docs) · [Compare](/compare) · [Source](' + product.source + ')',
+    ...querySelectorAll(home, 'article').map(
+      (reason) =>
+        '## ' +
+        content(querySelector(reason, 'h3')) +
+        '\n\n' +
+        content(reason.children.findLast((c) => c.name === 'p')),
+    ),
     ...questions,
   ].join('\n\n'),
 })
+pages.set('/compare', { title: hub.title, body: hubMarkdown() })
+for (const rival of rivals) pages.set(versusPath(rival), { title: versus(rival), body: markdown(rival) })
 const md = (path) => (path === '/' ? '/index' : path) + '.md'
 const index = []
 const all = []

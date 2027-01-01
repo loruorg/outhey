@@ -28,22 +28,19 @@ export default function Incidents(): ReactNode {
   const [rows, setRows] = useState<Incident[]>([])
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
 
-  const load = useCallback(
-    (which: boolean, signal?: AbortSignal) => {
-      setState('loading')
-      getData<Incident[]>(`/analytics/incidents?open=${which}&limit=200`, signal)
-        .then((result) => {
-          setRows(result)
-          setState('ready')
-        })
-        .catch((cause: unknown) => {
-          if (isAbort(cause)) return
-          setDetail(messageFor(cause))
-          setState('error')
-        })
-    },
-    [],
-  )
+  const load = useCallback((which: boolean, signal?: AbortSignal) => {
+    setState('loading')
+    getData<Incident[]>(`/analytics/incidents?open=${which}&limit=200`, signal)
+      .then((result) => {
+        setRows(result)
+        setState('ready')
+      })
+      .catch((cause: unknown) => {
+        if (isAbort(cause)) return
+        setDetail(messageFor(cause))
+        setState('error')
+      })
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -63,24 +60,21 @@ export default function Incidents(): ReactNode {
   return (
     <div>
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        {[
-          { id: true, label: 'Live' },
-          { id: false, label: 'All' },
-        ].map((choice) => (
-          <button
-            key={String(choice.id)}
-            type="button"
-            onClick={() => setOpenOnly(choice.id)}
-            aria-current={openOnly === choice.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              openOnly === choice.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {choice.label}
-          </button>
-        ))}
+        <div className="tabs">
+          {[
+            { id: true, label: 'Live' },
+            { id: false, label: 'All' },
+          ].map((choice) => (
+            <button
+              key={String(choice.id)}
+              type="button"
+              onClick={() => setOpenOnly(choice.id)}
+              aria-current={openOnly === choice.id ? 'true' : undefined}
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
         {state === 'ready' && (
           <span className="record ml-auto text-body-quiet">
             {rows.length} {rows.length === 1 ? 'incident' : 'incidents'}
@@ -96,15 +90,10 @@ export default function Incidents(): ReactNode {
         {state === 'ready' && rows.length === 0 && (
           <Empty title={openOnly ? 'Nothing is firing' : 'No incident has ever fired here'}>
             <p>
-              A protection rule fires when a signal it watches crosses its threshold on a large
-              enough sample. When one does, the row that appears here holds the rule as it read at
-              that moment, the value and window that crossed it, the evidence frozen at fire time
-              and whatever the system did automatically.
+              An incident opens when a signal passes its limit. It keeps the values of that moment and what
+              Outhey did.
             </p>
-            <p>
-              Rules do not fire on small samples. Below a rule's minimum sample it reports nothing
-              rather than reacting to noise.
-            </p>
+            <p>A rule needs enough emails before it can act.</p>
           </Empty>
         )}
         {state === 'ready' &&
@@ -113,10 +102,7 @@ export default function Incidents(): ReactNode {
             const threshold = num(incident.threshold_value)
             const isOpen = expanded.has(incident.id)
             return (
-              <article
-                key={incident.id}
-                className="border-b border-stock-rule py-4 last:border-b-0"
-              >
+              <article key={incident.id} className="py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                   <h3 className="text-sm font-semibold text-body">
                     <span className="record">{incident.code}</span> on {incident.scope_kind}
@@ -126,14 +112,14 @@ export default function Incidents(): ReactNode {
                 <dl className="record mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-2">
                   <Pair label="Opened">{stamp(incident.opened_at)}</Pair>
                   <Pair label="State">{humanise(incident.state)}</Pair>
-                  <Pair label="Value that fired it">
-                    {triggered === null ? '—' : <span className="tabular-nums">{triggered}</span>}
+                  <Pair label="Value">
+                    {triggered === null ? 'N/A' : <span className="tabular-nums">{triggered}</span>}
                   </Pair>
-                  <Pair label="Threshold crossed">
-                    {threshold === null ? '—' : <span className="tabular-nums">{threshold}</span>}
+                  <Pair label="Limit">
+                    {threshold === null ? 'N/A' : <span className="tabular-nums">{threshold}</span>}
                   </Pair>
                   <Pair label="Sample">
-                    {incident.sample_size === null ? '—' : count(incident.sample_size)}
+                    {incident.sample_size === null ? 'N/A' : count(incident.sample_size)}
                   </Pair>
                   <Pair label="Scope">
                     <span className="break-all">{incident.scope_id}</span>
@@ -144,9 +130,7 @@ export default function Incidents(): ReactNode {
                   </Pair>
                   <Pair label="Resolved">
                     {incident.resolved_at
-                      ? `${stamp(incident.resolved_at)}${
-                          incident.resolution ? ` — ${humanise(incident.resolution)}` : ''
-                        }`
+                      ? `${stamp(incident.resolved_at)}${incident.resolution ? `, ${humanise(incident.resolution)}` : ''}`
                       : 'Not yet'}
                   </Pair>
                 </dl>
@@ -154,12 +138,12 @@ export default function Incidents(): ReactNode {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggle(incident.id)}
-                  className="record mt-2 text-body-quiet transition-colors duration-150 hover:text-body"
+                  className="plain mt-2"
                 >
                   {isOpen ? 'Hide' : 'Show'} the frozen evidence
                 </button>
                 {isOpen && (
-                  <pre className="record mt-2 max-h-80 overflow-auto border-l-2 border-stock-rule bg-stock-sunk px-4 py-2 text-body">
+                  <pre className="record mt-2 max-h-80 overflow-auto sunk text-body">
                     {JSON.stringify(incident.evidence, null, 2)}
                   </pre>
                 )}

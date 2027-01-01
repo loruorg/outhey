@@ -1,0 +1,360 @@
+---
+import Plane from '../Plane.astro'
+import { ArrowRight, BookOpen, Pause } from 'lucide-react'
+
+const bars = [18, 30, 43, 57, 73, 90]
+---
+
+<section class="hero">
+  <div class="tiles" aria-hidden="true">
+    <div class="tile send"><div><Plane id="hero-plane" motion="launch" /></div></div>
+    <div class="tile warm">
+      <div>{bars.map((height, i) => <i style={`height:${height}%;--i:${i}`} />)}</div>
+    </div>
+    <div class="tile talk"><div><i></i><i></i><i></i></div></div>
+    <div class="tile hold">
+      <div>
+        <svg viewBox="0 0 60 60" fill="none" stroke-width="6" stroke-linecap="round">
+          <circle cx="30" cy="30" r="25" stroke="var(--card)"></circle>
+          <circle class="used" cx="30" cy="30" r="25" pathLength="100" stroke="var(--sun)"></circle>
+        </svg>
+        <Pause size={20} fill="currentColor" strokeWidth={0} />
+      </div>
+    </div>
+    <div class="tile plan"><div>{Array.from({ length: 12 }, () => <i />)}<b></b></div></div>
+  </div>
+  <h1>Cold outreach.<br /><span>Warm inboxes.</span></h1>
+  <p>
+    The most comprehensive cold outreach platform for email and social media. Send sequences from your own
+    mailboxes, warm them up, and answer every reply in one inbox.
+  </p>
+  <div class="buttons">
+    <a class="action" href="#install">Install Outhey <ArrowRight size={16} /></a>
+    <a class="secondary" href="/docs"><BookOpen size={15} />Read the docs</a>
+  </div>
+</section>
+<style>
+  .hero {
+    position: relative;
+    max-width: 1160px;
+    margin: auto;
+    padding: 138px 24px 116px;
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(40px, 4.5vw, 62px);
+    line-height: 1.04;
+    font-weight: 660;
+  }
+  h1 span {
+    color: var(--accent);
+  }
+  p {
+    margin: 18px auto 24px;
+    max-width: 520px;
+    font-size: 17px;
+    line-height: 1.5;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  .buttons {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  .buttons a {
+    --control: 40px;
+    font-size: 14px;
+    padding-inline: 18px;
+  }
+  .tile {
+    position: absolute;
+    width: 116px;
+    height: 116px;
+    padding: 8px;
+    border-radius: 30px;
+    background: var(--card);
+  }
+  .tile > div {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    border-radius: 22px;
+    background: var(--canvas);
+    overflow: hidden;
+  }
+  .send {
+    left: calc(50% - 58px);
+    top: 4px;
+  }
+  .warm {
+    left: 5%;
+    top: 92px;
+  }
+  .talk {
+    right: 5%;
+    top: 74px;
+  }
+  .hold {
+    left: 13%;
+    bottom: 34px;
+  }
+  .plan {
+    right: 12%;
+    bottom: 46px;
+  }
+  .send :global(.outhey-plane) {
+    width: 66px;
+    height: 66px;
+  }
+  .warm > div {
+    align-items: flex-end;
+    gap: 5px;
+    padding: 24px 18px 22px;
+  }
+  .warm i {
+    flex: 1;
+    border-radius: 3px;
+    background: var(--accent);
+    transform-origin: bottom;
+  }
+  .talk > div {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 0 17px;
+  }
+  .talk i {
+    height: 15px;
+    width: 42px;
+    border-radius: 9px 9px 9px 3px;
+    background: var(--quiet);
+  }
+  .talk i:nth-child(2) {
+    align-self: flex-end;
+    width: 34px;
+    border-radius: 9px 9px 3px 9px;
+    background: var(--accent);
+  }
+  .talk i:nth-child(3) {
+    width: 50px;
+    background: var(--sea);
+  }
+  .hold svg:first-child {
+    width: 60px;
+    height: 60px;
+    transform: rotate(-90deg);
+  }
+  .hold .used {
+    stroke-dasharray: 100;
+  }
+  .hold :global(svg:last-child) {
+    position: absolute;
+    color: var(--ink);
+  }
+  .plan > div {
+    display: grid;
+    grid-template-columns: repeat(4, 13px);
+    align-content: center;
+    gap: 6px;
+  }
+  .plan i,
+  .plan b {
+    height: 13px;
+    border-radius: 4px;
+    background: var(--card);
+  }
+  .plan b {
+    position: absolute;
+    left: calc(50% + 3px);
+    top: calc(50% - 6.5px);
+    width: 13px;
+    background: var(--rose);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .send :global(.outhey-plane) {
+      animation: fly 6s infinite;
+    }
+    .warm i {
+      animation: ramp 6s calc(var(--i) * 0.13s) infinite;
+    }
+    .talk i {
+      animation: talk 6s infinite;
+    }
+    .talk i:nth-child(2) {
+      animation-name: talk-second;
+    }
+    .talk i:nth-child(3) {
+      animation-name: talk-third;
+    }
+    .hold .used {
+      animation: use 6s infinite;
+    }
+    .hold :global(svg:last-child) {
+      animation: held 6s infinite;
+    }
+    .plan b {
+      animation: slot 6s infinite;
+    }
+  }
+  /* Each loop shows its result for most of the time. */
+  @keyframes fly {
+    0%,
+    52% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+    }
+    64% {
+      transform: translate(84px, -78px) scale(0.86);
+      animation-timing-function: step-end;
+    }
+    65% {
+      transform: translate(-84px, 78px) scale(0.86);
+      animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    84%,
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes ramp {
+    0%,
+    66% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.77, 0, 0.175, 1);
+    }
+    74% {
+      transform: scaleY(0.14);
+      animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    88%,
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes talk {
+    0%,
+    78% {
+      transform: none;
+      opacity: 1;
+    }
+    82% {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+    88%,
+    100% {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes talk-second {
+    0%,
+    78% {
+      transform: none;
+      opacity: 1;
+    }
+    82%,
+    88% {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+    94%,
+    100% {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes talk-third {
+    0%,
+    8% {
+      transform: translateY(6px) scale(0.92);
+      opacity: 0;
+      animation-timing-function: cubic-bezier(0.34, 1.5, 0.64, 1);
+    }
+    14%,
+    78% {
+      transform: none;
+      opacity: 1;
+    }
+    82%,
+    100% {
+      transform: translateY(6px) scale(0.92);
+      opacity: 0;
+    }
+  }
+  @keyframes use {
+    0%,
+    62% {
+      stroke-dashoffset: 0;
+    }
+    68% {
+      stroke-dashoffset: 92;
+      animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+    }
+    94%,
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes held {
+    0%,
+    62% {
+      transform: none;
+      opacity: 1;
+    }
+    66%,
+    92% {
+      transform: scale(0.8);
+      opacity: 0;
+      animation-timing-function: cubic-bezier(0.34, 1.5, 0.64, 1);
+    }
+    98%,
+    100% {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes slot {
+    0%,
+    30% {
+      transform: none;
+    }
+    36%,
+    56% {
+      transform: translate(-19px, 0);
+    }
+    62%,
+    82% {
+      transform: translate(19px, 19px);
+    }
+    88%,
+    100% {
+      transform: none;
+    }
+  }
+  @media (max-width: 1020px) {
+    .hero {
+      padding: 40px 20px 56px;
+    }
+    .tiles {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 30px;
+    }
+    .tile {
+      position: static;
+      flex: none;
+      zoom: 0.55;
+    }
+  }
+  @media (max-width: 730px) {
+    p {
+      font-size: 16px;
+      margin: 14px auto 20px;
+    }
+  }
+</style>

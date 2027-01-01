@@ -122,13 +122,13 @@ export default function Ai(): ReactNode {
       <style>{SETTLE_CSS}</style>
 
       {state === 'loading' && (
-        <div className="px-6 py-10">
+        <div className="px-5 py-6">
           <Loading what="this instance's model configuration" />
         </div>
       )}
 
       {state === 'error' && (
-        <div className="px-6 py-10">
+        <div className="px-5 py-6">
           <Failed what="The AI surface" detail={error} onRetry={() => void load()} />
         </div>
       )}
@@ -137,23 +137,19 @@ export default function Ai(): ReactNode {
         <>
           <ModelBanner status={model} />
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-3">
-            {TABS.map((entry, index) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setTab(entry.id)}
-                aria-current={tab === entry.id ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  tab === entry.id
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : 'text-body-quiet hover:text-body'
-                }`}
-              >
-                {entry.label}
-                <kbd className="ml-1.5 text-[0.625rem] text-body-quiet">{index + 1}</kbd>
-              </button>
-            ))}
+          <div className="bar">
+            <div className="tabs">
+              {TABS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setTab(entry.id)}
+                  aria-current={tab === entry.id ? 'true' : undefined}
+                >
+                  {entry.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">

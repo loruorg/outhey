@@ -96,7 +96,7 @@ export default function MailboxConnection({
     }
   }
   return (
-    <div className="mail-controls px-6 py-3">
+    <div className="mail-controls px-5 py-2.5">
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="mail-button" onClick={() => void run(false)} disabled={busy}>
           <RefreshCw size={15} className={busy ? 'mail-spin' : ''} aria-hidden="true" />

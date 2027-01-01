@@ -3,6 +3,7 @@ import { ArrowUpRight, RefreshCw, Send, Reply, Flame, CircleAlert, Plus, Clock }
 import { api } from '../../lib/session'
 import { getData, defaultRange, rangeQuery } from '../measure/api'
 import type { Overview as Report, SeriesPoint } from '../measure/types'
+import Count from '../Count'
 import Trend from './Trend'
 import '../../styles/overview.css'
 
@@ -24,7 +25,18 @@ interface Activity {
   campaigns: Campaign[]
   mailboxes: Mailbox[]
   report: Report
-  series: SeriesPoint[]
+  days: ReturnType<typeof everyDay>
+}
+/** The API leaves out days without email. The chart shows each day of the period. */
+function everyDay(series: SeriesPoint[], from: string, to: string) {
+  const known = new Map(series.map((point) => [point.day, point.measures]))
+  const days: { day: string; measures?: SeriesPoint['measures'] }[] = []
+  const last = Date.parse(to)
+  for (let at = Date.parse(from); at <= last; at += 86_400_000) {
+    const day = new Date(at).toISOString().slice(0, 10)
+    days.push({ day, measures: known.get(day) })
+  }
+  return days
 }
 function Sparkline({ values, color }: { values: number[]; color: string }) {
   if (values.length < 2) return null
@@ -49,7 +61,8 @@ export default function Overview() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const query = rangeQuery(defaultRange(days))
+    const range = defaultRange(days)
+    const query = rangeQuery(range)
     setLoading(true)
     Promise.all([
       api<{ data: Campaign[] }>('/campaigns?limit=6', { signal }),
@@ -59,7 +72,12 @@ export default function Overview() {
     ])
       .then(([campaigns, mailboxes, report, series]) => {
         if (!signal.aborted) {
-          setActivity({ campaigns: campaigns.data, mailboxes: mailboxes.data, report, series })
+          setActivity({
+            campaigns: campaigns.data,
+            mailboxes: mailboxes.data,
+            report,
+            days: everyDay(series, range.from, range.to),
+          })
           setError('')
         }
       })
@@ -80,7 +98,7 @@ export default function Overview() {
     { label: 'Hard bounces', metric: 'hard_bounce', color: 'var(--rose)', icon: CircleAlert },
   ] as const
   return (
-    <div className="overview p-4 sm:p-7 grid gap-4">
+    <div className="overview grid gap-2 px-2.5 pb-3">
       <div className="flex items-center gap-3 flex-wrap">
         <label className="mr-auto text-muted flex items-center gap-2 text-sm">
           <Clock size={16} />
@@ -89,7 +107,6 @@ export default function Overview() {
             value={days}
             onChange={(e) => {
               setDays(Number(e.currentTarget.value))
-              setActivity(undefined)
             }}
           >
             {[7, 14, 28, 90].map((n) => (
@@ -113,7 +130,11 @@ export default function Overview() {
         </a>
       </div>
       {error && <p role="alert">{error}</p>}
-      {loading && !activity && <p role="status">Loading workspace…</p>}
+      {loading && !activity && (
+        <p role="status" className="text-muted text-sm">
+          Loading…
+        </p>
+      )}
       {activity && (
         <>
           {!activity.mailboxes.length && (
@@ -137,20 +158,27 @@ export default function Overview() {
                   <Icon size={15} />
                   {label}
                 </span>
-                <strong>{m?.[metric]?.toLocaleString() ?? 'N/A'}</strong>
-                <Sparkline values={activity.series.map((point) => point.measures[metric])} color={color} />
+                <strong>{m?.[metric] == null ? 'N/A' : <Count value={m[metric]} />}</strong>
+                <Sparkline
+                  values={activity.days.map((point) => point.measures?.[metric] ?? 0)}
+                  color={color}
+                />
               </div>
             ))}
           </div>
           <Trend
-            days={activity.series.map(({ day, measures }) => ({
-              label: day.slice(5),
-              sent: measures.accepted,
-              replies: measures.leads_replied,
-              warmup: measures.warmup_accepted,
+            days={activity.days.map(({ day, measures }) => ({
+              label: new Date(day).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                timeZone: 'UTC',
+              }),
+              sent: measures?.accepted ?? 0,
+              replies: measures?.leads_replied ?? 0,
+              warmup: measures?.warmup_accepted ?? 0,
             }))}
           />
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-2 md:grid-cols-2">
             <section className="summary-list">
               <h3>Recent campaigns</h3>
               {activity.campaigns.map((c) => (

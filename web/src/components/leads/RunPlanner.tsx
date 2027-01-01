@@ -154,7 +154,7 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
                   onChange={() => setMode('list')}
                   className="accent-[var(--color-conformance)]"
                 />
-                every live lead on a list
+                All leads in a list
               </label>
             </li>
             <li className="py-1">
@@ -166,7 +166,7 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
                   onChange={() => setMode('emails')}
                   className="accent-[var(--color-conformance)]"
                 />
-                these addresses
+                These addresses
               </label>
             </li>
           </ul>
@@ -177,7 +177,7 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
               <select
                 value={listId}
                 onChange={(event) => setListId(event.target.value)}
-                className="record max-w-sm border border-stock-rule bg-stock px-2 py-1 text-body"
+                className="field max-w-sm"
               >
                 <option value="">Choose a list</option>
                 {lists.map((entry) => (
@@ -190,40 +190,31 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
             </label>
           ) : (
             <label className="record mt-3 grid gap-1 text-body-quiet">
-              One address per line
+              One address per line{' '}
               <textarea
                 value={addressText}
                 onChange={(event) => setAddressText(event.target.value)}
                 rows={5}
-                className="record max-w-sm border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                className="field max-w-sm"
                 placeholder={'name@example.com\nother@example.com'}
-              />
-              <span>
-                An address with no lead in this workspace is reported back by name and{' '}
-                <strong className="font-semibold">is not turned into a lead</strong> — importing a contact
-                is a separate, explicit act.
-              </span>
+              />{' '}
+              <span>An address without a lead is not checked.</span>
             </label>
           )}
         </div>
 
         {/* The ceiling. */}
         <div>
-          <span className="record text-body-quiet">What this will cost</span>
+          <span className="record text-body-quiet">Cost</span>
 
           {scopeSize === null || scopeSize === 0 ? (
-            <p className="record mt-2 text-body-quiet">
-              Choose a scope and the cost of running it appears here, before anything is queued.
-            </p>
+            <p className="record mt-2 text-body-quiet">Choose the leads to see the cost.</p>
           ) : priced.length === 0 ? (
             <div className="mt-2">
-              <p className="measure record text-body">
-                No cost can be shown: you have not recorded what your provider charges you.
-              </p>
+              <p className="measure record text-body">There is no price for your provider yet.</p>
               <p className="measure record mt-2 text-body-quiet">
-                This instance is not your vendor and takes no margin, so it does not know your prices and
-                will not invent one. Record a per-call price in section 3 and the figure appears here. The
-                run itself is not blocked — you would simply be spending an amount this screen cannot state.
+                Enter the price of one check in the provider settings to see the cost. You can start the run
+                without it.
               </p>
             </div>
           ) : (
@@ -231,21 +222,17 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
               <p className="text-body">
                 Between <span className="record tabular-nums">0</span> and{' '}
                 <span className="record font-semibold tabular-nums text-body">
-                  {ceiling === null ? '—' : money(ceiling, dearest?.currency ?? null)}
+                  {ceiling === null ? 'N/A' : money(ceiling, dearest?.currency ?? null)}
                 </span>
               </p>
               <p className="measure record mt-2 text-body-quiet">
-                {scopeIsEstimate ? '≈' : ''}
-                {count(scopeSize)} lead{scopeSize === 1 ? '' : 's'} in scope
-                {scopeIsEstimate && ' (the list count is a planner estimate, not a count)'} ×{' '}
-                {dearest?.unit_price ?? '—'} per call, the dearest rate you have recorded (
-                {dearest?.display_name ?? '—'}). The floor is zero because the local tier and the answer
-                cache are free: a run over leads that are already verified spends nothing.
+                {scopeIsEstimate ? 'About ' : ''}
+                {count(scopeSize)} lead{scopeSize === 1 ? '' : 's'} at {dearest?.unit_price ?? 'no price'}{' '}
+                per check ({dearest?.display_name ?? 'no provider'}). Local checks and earlier results cost
+                nothing.
               </p>
               <p className="measure record mt-2 text-body-quiet">
-                That ceiling counts one paid call per lead. A waterfall that retries a lead against a second
-                provider can spend past it — the budget cap below is the only thing that cannot be spent
-                past.
+                A second provider can add cost. Set a budget to limit it.
               </p>
             </div>
           )}
@@ -260,7 +247,7 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
                   value={capAmount}
                   onChange={(event) => setCapAmount(event.target.value.replace(/[^0-9.]/g, ''))}
                   placeholder="25.00"
-                  className="record max-w-28 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                  className="field max-w-28"
                 />
               </label>
               <label className="record grid gap-1 text-body-quiet">
@@ -271,28 +258,20 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
                     setCapCurrency(event.target.value.replace(/[^A-Za-z]/g, '').slice(0, 3))
                   }
                   placeholder={dearest?.currency ?? 'usd'}
-                  aria-label="Budget cap currency, three letters"
-                  className="record max-w-20 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                  aria-label="Budget currency, three letters"
+                  className="field max-w-20"
                 />
               </label>
               <label className="record grid gap-1 text-body-quiet">
-                On reaching it
-                <select
-                  value={onCap}
-                  onChange={(event) => setOnCap(event.target.value)}
-                  className="record border border-stock-rule bg-stock px-2 py-1 text-body"
-                >
+                Then
+                <select value={onCap} onChange={(event) => setOnCap(event.target.value)} className="field">
                   <option value="pause">pause the run</option>
                   <option value="stop">stop the run</option>
-                  <option value="warn">carry on, and say so</option>
+                  <option value="warn">continue and tell me</option>
                 </select>
               </label>
             </div>
-            {capIncomplete && (
-              <p className="record text-revision">
-                An amount without a three-letter currency is not a budget. The run will be refused.
-              </p>
-            )}
+            {capIncomplete && <p className="record text-revision">Add a three-letter currency.</p>}
           </div>
         </div>
       </div>
@@ -302,19 +281,17 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
           type="button"
           onClick={() => void submit()}
           disabled={busy || !ready || capIncomplete}
-          className="record bg-conformance px-5 py-2 text-ink-deep transition-opacity duration-150 hover:opacity-90 disabled:opacity-40"
+          className="action"
         >
-          {busy ? 'Submitting…' : 'Submit this run'}
+          {busy ? 'Submitting…' : 'Start the run'}
         </button>
-        <span className="record text-body-quiet">
-          Submitting queues the run. Your vendor bills you directly; this instance takes no margin.
-        </span>
+        <span className="record text-body-quiet">Your provider bills you for the checks.</span>
       </div>
 
       {error !== '' && <p className="record mt-4 text-revision">{error}</p>}
 
       {submission !== null && (
-        <div className="tp-q-settle mt-5 border-t border-stock-rule pt-4">
+        <div className="tp-q-settle mt-5 pt-4">
           <p className="text-body">
             Run submitted. {count(submission.units)} lead
             {submission.units === 1 ? '' : 's'} pinned into it.
@@ -323,10 +300,8 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
           {/* No number shrinks without a reason. */}
           {submission.enqueued < submission.units && (
             <p className="measure record mt-2 text-body">
-              {count(submission.enqueued)} of them were enqueued. The other{' '}
-              {count(submission.units - submission.enqueued)} were not: a pinned lead with no address has
-              nothing to check, and a lead already queued for verification is not queued twice. They stay in
-              the run and are reported in its outcome counts.
+              {count(submission.enqueued)} leads will be checked. The other{' '}
+              {count(submission.units - submission.enqueued)} have no address or are already in the queue.
             </p>
           )}
 
@@ -334,18 +309,14 @@ export default function RunPlanner({ lists, pricing, onSubmitted }: Props) {
             <div className="mt-3">
               <p className="record text-revision">
                 {count(submission.unmatched_emails.length)} address
-                {submission.unmatched_emails.length === 1 ? '' : 'es'} matched no lead here, so nothing was
-                verified for them and nothing was charged:
+                {submission.unmatched_emails.length === 1 ? ' has' : 'es have'} no lead here:
               </p>
               <ul className="record mt-1 max-h-40 overflow-y-auto text-body-quiet">
                 {submission.unmatched_emails.map((address) => (
                   <li key={address}>{address}</li>
                 ))}
               </ul>
-              <p className="measure record mt-1 text-body-quiet">
-                They were not turned into leads. Import them from the Imports screen if that is what you
-                meant.
-              </p>
+              <p className="measure record mt-1 text-body-quiet">Import them first to check them.</p>
             </div>
           )}
 

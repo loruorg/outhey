@@ -26,13 +26,13 @@ const EMAILISH = ['email', 'Email', 'EMAIL', 'email_address', 'Email Address', '
 
 function identify(row: LedgerRow): string {
   const raw = row.raw
-  if (raw === null) return '—'
+  if (raw === null) return 'N/A'
   for (const key of EMAILISH) {
     const value = raw[key]
     if (value !== undefined && value.trim() !== '') return value
   }
   const first = Object.values(raw).find((value) => value.trim() !== '')
-  return first ?? '—'
+  return first ?? 'N/A'
 }
 
 interface Props {
@@ -114,11 +114,7 @@ export default function ImportLedger({
     return (
       <div>
         <p className="record text-revision">{error}</p>
-        <button
-          type="button"
-          onClick={() => void load(null)}
-          className="record mt-2 border border-stock-rule px-3 py-1 text-body transition-colors duration-150 hover:bg-stock-sunk"
-        >
+        <button type="button" onClick={() => void load(null)} className="secondary mt-2">
           Try again
         </button>
       </div>
@@ -126,13 +122,7 @@ export default function ImportLedger({
   }
 
   if (rows.length === 0) {
-    return (
-      <p className="measure record text-body-quiet">
-        The ledger holds no rows for this slice. Rejected rows are kept regardless of the retention
-        window — a drop that stops being explainable is a drop that stops being recoverable — so an
-        empty result here means nothing landed in it, not that it was forgotten.
-      </p>
-    )
+    return <p className="measure record text-body-quiet">No rows with this result.</p>
   }
 
   const visible = rows.slice(windowed.first, windowed.last)
@@ -142,7 +132,7 @@ export default function ImportLedger({
       <div
         ref={windowed.scrollRef}
         onScroll={windowed.onScroll}
-        className="max-h-[28rem] overflow-y-auto border border-stock-rule"
+        className="max-h-[28rem] overflow-y-auto rounded-2xl bg-stock-sunk"
       >
         <table className="w-full border-collapse text-left">
           <thead ref={headRef} className="sticky top-0 bg-stock">
@@ -151,13 +141,13 @@ export default function ImportLedger({
                 Row
               </th>
               <th scope="col" className="border-b border-stock-rule px-3 py-1.5 font-normal">
-                As you typed it
+                Your value
               </th>
               <th scope="col" className="border-b border-stock-rule px-3 py-1.5 font-normal">
                 Outcome
               </th>
               <th scope="col" className="border-b border-stock-rule px-3 py-1.5 font-normal">
-                Reason, and what fixes it
+                Reason and fix
               </th>
             </tr>
           </thead>
@@ -190,16 +180,12 @@ export default function ImportLedger({
                     <span className="ml-2 text-body">{row.suggested_fix}</span>
                   )}
                   {row.existing_lead_id !== null && (
-                    <span className="record ml-2 text-body-quiet">
-                      collides with a lead already here
-                    </span>
+                    <span className="record ml-2 text-body-quiet">collides with a lead already here</span>
                   )}
                 </td>
               </tr>
             ))}
-            {windowed.bottomPad > 0 && (
-              <tr aria-hidden="true" style={{ height: windowed.bottomPad }} />
-            )}
+            {windowed.bottomPad > 0 && <tr aria-hidden="true" style={{ height: windowed.bottomPad }} />}
           </tbody>
         </table>
       </div>

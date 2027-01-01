@@ -15,13 +15,19 @@ Select **New lead**. Enter the email address, choose the list and complete the f
 ## Import a CSV file
 
 1. Select **Import a file**, then **Choose a file**. Check the detected delimiter and the number of rows.
-2. Under **Map**, check the sample values for each column. Map the address column to `email`. You can save this mapping for later imports.
+2. Under **Columns**, check the sample values for each column. Map the address column to `email`. You can save this mapping for later imports.
 3. Choose the destination list and the fields to match against existing leads. Set the rules for addresses you want to hold back.
-4. Select **Stage the file and show me the balance**. Staging gives you a preview. It does not change lead records.
-5. Under **Review**, check which rows will create or update leads and which rows will be skipped. If you change a rule, select **Re-stage with these settings**.
-6. Select **Write** with the displayed lead count. Review the result. When a reversal is available, the page shows its deadline and **Revert this import**.
+4. Select **Review import**. The preview does not change lead records.
+5. Under **Review**, check which rows create or update leads and which rows are skipped. If you change a rule, review the import again.
+6. Select **Save** with the number of leads. To take the import back, select **Undo this import** before the date on the page.
 
 [Imports](/app/imports) shows earlier batches. Use [Verification](/app/verification) to check addresses before you enroll leads.
+
+## Block addresses
+
+Open [Leads](/app/leads) and select **Blocked**. Paste the addresses or domains, one per line. Outhey checks the list when it queues an email and again before it sends it.
+
+If a person asked you to stop, keep **They asked to stop**. Nobody in the workspace can unblock that person. Unsubscribes, bounces and complaints get on the list by themselves.
 
 ## Add a list to a campaign
 

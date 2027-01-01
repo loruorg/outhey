@@ -98,7 +98,7 @@ function destination(channel: ChannelView): string {
     if (typeof record.url === 'string') return record.url
     if (Array.isArray(record.to)) return record.to.filter((x) => typeof x === 'string').join(', ')
   }
-  return channel.workspace_id === null ? 'not shown' : '—'
+  return channel.workspace_id === null ? 'not shown' : 'N/A'
 }
 
 /** One line of the "would this reach me" verdict. */
@@ -152,7 +152,7 @@ export default function Notifications() {
       })
       .catch((cause: unknown) => {
         if (isAbort(cause)) return
-        setPolicyError(errorText(cause, 'Your routing policy could not be read.'))
+        setPolicyError(errorText(cause, 'Your alerts policy could not be read.'))
       })
     apiGet<SystemInfo>('/system/info', controller.signal)
       .then(setInfo)
@@ -195,7 +195,7 @@ export default function Notifications() {
             if (kind === 'in_app') {
               carriers.push({
                 label: 'In-app feed',
-                detail: 'quiet hours never hold this — nothing wakes anybody up',
+                detail: 'also during quiet hours',
                 state: 'carries',
               })
               continue
@@ -264,10 +264,7 @@ export default function Notifications() {
   const test = useCallback(async (channel: ChannelView) => {
     setPending(channel.id)
     try {
-      const delivery = await apiAction<DeliveryView>(
-        `/notification_channels/${channel.id}/test`,
-        {},
-      )
+      const delivery = await apiAction<DeliveryView>(`/notification_channels/${channel.id}/test`, {})
       setTested((prev) => ({ ...prev, [channel.id]: delivery }))
       setResult({
         message:
@@ -283,32 +280,25 @@ export default function Notifications() {
     }
   }, [])
 
-  const toggle = useCallback(
-    async (channel: ChannelView) => {
-      setPending(channel.id)
-      try {
-        const updated = await apiSend<ChannelView>(
-          'PATCH',
-          `/notification_channels/${channel.id}`,
-          { enabled: !channel.enabled },
-        )
-        setChannels((prev) =>
-          prev.map((entry) => (entry.id === channel.id ? updated : entry)),
-        )
-        setResult({
-          message: updated.enabled
-            ? `${updated.name} is armed. It has ${updated.last_success_at ? 'delivered before' : 'never delivered successfully'}.`
-            : `${updated.name} is disabled. Nothing will be attempted through it.`,
-          tone: 'ok',
-        })
-      } catch (cause) {
-        setResult({ message: errorText(cause, 'That change was refused.'), tone: 'refused' })
-      } finally {
-        setPending(null)
-      }
-    },
-    [],
-  )
+  const toggle = useCallback(async (channel: ChannelView) => {
+    setPending(channel.id)
+    try {
+      const updated = await apiSend<ChannelView>('PATCH', `/notification_channels/${channel.id}`, {
+        enabled: !channel.enabled,
+      })
+      setChannels((prev) => prev.map((entry) => (entry.id === channel.id ? updated : entry)))
+      setResult({
+        message: updated.enabled
+          ? `${updated.name} is on. ${updated.last_success_at ? 'It delivered before.' : 'Send a test to check it.'}`
+          : `${updated.name} is disabled. Nothing will be attempted through it.`,
+        tone: 'ok',
+      })
+    } catch (cause) {
+      setResult({ message: errorText(cause, 'That change was refused.'), tone: 'refused' })
+    } finally {
+      setPending(null)
+    }
+  }, [])
 
   if (state === 'loading') return <Loading what="notification settings" />
   if (state === 'error')
@@ -319,40 +309,36 @@ export default function Notifications() {
       {/* The verdict, before any form. An operator must be able to answer
           "would I hear about it" without reading three sections. */}
       {unreachable.length > 0 && (
-        <div className="border-b border-stock-rule">
+        <div>
           <Warning
             tone={unreachable.some((row) => row.severity === 'critical') ? 'stopped' : 'attention'}
             headline={
               unreachable.some((row) => row.severity === 'critical')
                 ? 'A critical alert would reach nobody'
-                : `Nothing would carry ${unreachable.map((row) => row.severity).join(' or ')}`
+                : `No alert for ${unreachable.map((row) => row.severity).join(' or ')}`
             }
           >
             <p>
-              An incident of that severity would be recorded and acted on — the protection system
-              does not depend on this screen — but no channel below would tell you it happened.
+              Outhey records the incident, but no channel tells you about it. Add a channel or change your
+              routing.
             </p>
           </Warning>
         </div>
       )}
 
-      <section className="border-b border-stock-rule px-6 py-5">
-        <Heading>Would an alert reach you right now?</Heading>
+      <section className="px-5 py-4">
+        <Heading>Alerts that reach you now</Heading>
         <p className="measure record mt-1 text-body-quiet">
-          Worked out from your policy and this workspace's channels, using the same rules the
-          notification service applies. It is a statement about this moment: a quiet-hours window
-          changes the answer at 22:00.
+          Based on your routing, your channels and the time now.
         </p>
 
         <TableScroll>
           <table className="mt-4 w-full border-collapse text-left">
-            <caption className="sr-only">
-              What would carry an alert of each severity at this moment
-            </caption>
+            <caption className="sr-only">What would carry an alert of each severity at this moment</caption>
             <thead>
               <tr>
                 <Th>Severity</Th>
-                <Th>What would carry it</Th>
+                <Th>Sent by</Th>
               </tr>
             </thead>
             <tbody>
@@ -362,9 +348,7 @@ export default function Notifications() {
                   <tr key={row.severity} className="border-b border-stock-rule align-top">
                     <td className="record py-2 text-body">{row.severity}</td>
                     <td className="record py-2">
-                      {carrying.length === 0 ? (
-                        <span className="text-revision">Nothing.</span>
-                      ) : null}
+                      {carrying.length === 0 ? <span className="text-revision">Nothing.</span> : null}
                       <ul>
                         {row.carriers.map((carrier, index) => (
                           <li
@@ -377,9 +361,13 @@ export default function Notifications() {
                                   : 'text-body-quiet'
                             }
                           >
-                            {carrier.state === 'carries' ? '' : carrier.state === 'held' ? 'Held · ' : 'Blocked · '}
+                            {carrier.state === 'carries'
+                              ? ''
+                              : carrier.state === 'held'
+                                ? 'Held · '
+                                : 'Blocked · '}
                             {carrier.label}
-                            {carrier.detail ? ` — ${carrier.detail}` : ''}
+                            {carrier.detail ? `, ${carrier.detail}` : ''}
                           </li>
                         ))}
                       </ul>
@@ -400,15 +388,13 @@ export default function Notifications() {
 
         {smtp === false && (
           <p className="measure record mt-3 text-body-quiet">
-            This instance has no transactional SMTP configured, so every email route above is
-            blocked whatever it is set to. Set <span className="text-body">TP_SMTP_HOST</span> and{' '}
-            <span className="text-body">TP_MAIL_FROM</span>, or route alerts to a webhook instead.
+            This server cannot send email yet. Set <span className="text-body">TP_SMTP_HOST</span> and{' '}
+            <span className="text-body">TP_MAIL_FROM</span>, or use a webhook.
           </p>
         )}
         {smtp === null && (
           <p className="measure record mt-3 text-body-quiet">
-            <code>GET /system/info</code> did not answer, so whether this instance can send email
-            at all is unknown — the email rows above assume nothing.
+            Outhey could not check if this server can send email. Reload the page.
           </p>
         )}
       </section>
@@ -433,7 +419,7 @@ export default function Notifications() {
         zoneNow={zoneNow}
         onSaved={(next) => {
           setPolicy(next)
-          setResult({ message: 'Your routing policy was saved.', tone: 'ok' })
+          setResult({ message: 'Your alerts policy was saved.', tone: 'ok' })
         }}
         onError={(message) => setResult({ message, tone: 'refused' })}
       />
@@ -478,23 +464,25 @@ function ChannelTable({
       const config =
         kind === 'webhook'
           ? { url: target.trim() }
-          : { to: target.split(',').map((entry) => entry.trim()).filter(Boolean) }
+          : {
+              to: target
+                .split(',')
+                .map((entry) => entry.trim())
+                .filter(Boolean),
+            }
       await apiAction<ChannelView>('/notification_channels', {
         kind,
         name: name.trim(),
         min_severity: minSeverity,
         config,
-        ...(kind === 'webhook' && secret.trim().length > 0
-          ? { signing_secret: secret.trim() }
-          : {}),
+        ...(kind === 'webhook' && secret.trim().length > 0 ? { signing_secret: secret.trim() } : {}),
       })
       setName('')
       setTarget('')
       setSecret('')
       setAdding(false)
       onResult({
-        message:
-          'Channel created. It has never delivered anything yet — send a test before you rely on it.',
+        message: 'Channel created. Send a test before you rely on it.',
         tone: 'ok',
       })
       onChanged()
@@ -506,14 +494,14 @@ function ChannelTable({
   }
 
   return (
-    <section className="border-b border-stock-rule px-6 py-5">
+    <section className="px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <Heading>Channels</Heading>
         <button
           type="button"
           onClick={() => setAdding((prev) => !prev)}
           aria-expanded={adding}
-          className="record text-body-quiet transition-colors duration-150 hover:text-body"
+          className="plain"
         >
           {adding ? 'Cancel' : 'Add a channel'}
         </button>
@@ -521,7 +509,7 @@ function ChannelTable({
 
       <Disclosure open={adding}>
         <form
-          className="mt-3 grid max-w-3xl gap-3 border border-stock-rule bg-stock-sunk p-4 sm:grid-cols-2"
+          className="mt-3 grid max-w-3xl gap-3 rounded-2xl bg-stock-sunk p-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
             void submit()
@@ -535,7 +523,7 @@ function ChannelTable({
               id="channel-kind"
               value={kind}
               onChange={(event) => setKind(event.target.value)}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field mt-1 w-full"
             >
               {DELIVERABLE_KINDS.map((entry) => (
                 <option key={entry} value={entry}>
@@ -543,11 +531,7 @@ function ChannelTable({
                 </option>
               ))}
             </select>
-            <p className="record mt-1 text-body-quiet">
-              These two are what this build can deliver to. Slack, Teams, web push and Prometheus
-              are in the schema and have no transport here, so asking for one is refused by name
-              rather than stored as a channel that never fires.
-            </p>
+            <p className="record mt-1 text-body-quiet">You can send alerts by webhook or email.</p>
           </div>
 
           <div>
@@ -560,7 +544,7 @@ function ChannelTable({
               onChange={(event) => setName(event.target.value)}
               required
               maxLength={120}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field mt-1 w-full"
             />
           </div>
 
@@ -574,7 +558,7 @@ function ChannelTable({
               onChange={(event) => setTarget(event.target.value)}
               required
               placeholder={kind === 'webhook' ? 'https://' : 'ops@example.com'}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+              className="field mt-1 w-full"
             />
           </div>
 
@@ -586,7 +570,7 @@ function ChannelTable({
               id="channel-severity"
               value={minSeverity}
               onChange={(event) => setMinSeverity(event.target.value)}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field mt-1 w-full"
             >
               {SEVERITIES.map((entry) => (
                 <option key={entry} value={entry}>
@@ -599,28 +583,23 @@ function ChannelTable({
           {kind === 'webhook' && (
             <div className="sm:col-span-2">
               <label htmlFor="channel-secret" className="record block text-body-quiet">
-                Signing secret — optional, at least 16 characters
+                Signing secret (optional, at least 16 characters)
               </label>
               <input
                 id="channel-secret"
                 type="password"
                 value={secret}
                 onChange={(event) => setSecret(event.target.value)}
-                className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+                className="field mt-1 w-full"
               />
               <p className="record mt-1 text-body-quiet">
-                Stored encrypted and never returned. A read answers only whether one is set, so
-                this field is the last time anyone can see it.
+                Outhey encrypts the secret and does not show it again.
               </p>
             </div>
           )}
 
           <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-            >
+            <button type="submit" disabled={busy} className="action">
               {busy ? 'Creating…' : 'Create channel'}
             </button>
           </div>
@@ -628,15 +607,9 @@ function ChannelTable({
       </Disclosure>
 
       {channels.length === 0 ? (
-        <Empty headline="No channel is configured">
-          <p>
-            Incidents are still opened and the protection system still acts — auto-pause does not
-            depend on anything here. What is missing is anyone being told.
-          </p>
-          <p>
-            Add a webhook or an email channel above. A channel is not proven until it has delivered
-            once, so send a test immediately after creating it.
-          </p>
+        <Empty headline="No channels yet">
+          <p>Sending still stops when it must, but nobody gets a message about it.</p>
+          <p>Add a webhook or an email channel. Then send a test.</p>
         </Empty>
       ) : (
         <TableScroll>
@@ -650,25 +623,21 @@ function ChannelTable({
                 <Th>Kind</Th>
                 <Th>Destination</Th>
                 <Th>Floor</Th>
-                <Th>Routing state</Th>
+                <Th>State</Th>
                 <Th>Act</Th>
               </tr>
             </thead>
             <tbody>
               {channels.map((channel) => {
                 const instanceLevel = channel.workspace_id === null
-                const unimplemented = !(DELIVERABLE_KINDS as readonly string[]).includes(
-                  channel.kind,
-                )
+                const unimplemented = !(DELIVERABLE_KINDS as readonly string[]).includes(channel.kind)
                 const test = tested[channel.id]
                 return (
                   <Fragment key={channel.id}>
                     <tr className="border-b border-stock-rule align-top">
                       <td className="record py-2 text-body">
                         {channel.name}
-                        {instanceLevel ? (
-                          <span className="text-body-quiet"> · instance-level</span>
-                        ) : null}
+                        {instanceLevel ? <span className="text-body-quiet"> · instance-level</span> : null}
                       </td>
                       <td className="record py-2 text-body-quiet">{channel.kind}</td>
                       <td className="record max-w-64 truncate py-2 text-body-quiet">
@@ -678,28 +647,20 @@ function ChannelTable({
                       <td className="record py-2 text-body-quiet">{channel.min_severity}</td>
                       <td className="record py-2">
                         {unimplemented ? (
-                          <span className="text-revision">
-                            No transport in this build — nothing is ever attempted
-                          </span>
+                          <span className="text-revision">This server cannot use this channel</span>
                         ) : !channel.enabled ? (
-                          <span className="text-body-quiet">
-                            Disabled — nothing is attempted
-                          </span>
-                        ) : channel.last_success_at === null &&
-                          channel.last_failure_at === null ? (
-                          <span className="text-conformance">
-                            Never attempted — untested
-                          </span>
+                          <span className="text-body-quiet">Off</span>
+                        ) : channel.last_success_at === null && channel.last_failure_at === null ? (
+                          <span className="text-conformance">Not tested</span>
                         ) : channel.last_success_at === null ? (
                           <span className="text-revision">
-                            Has never delivered successfully · {channel.consecutive_failures}{' '}
-                            consecutive failures · last tried{' '}
+                            Never delivered · {channel.consecutive_failures} failures in a row · last try{' '}
                             {relative(channel.last_failure_at, now)}
                           </span>
                         ) : channel.consecutive_failures > 0 ? (
                           <span className="text-revision">
-                            Failing · {channel.consecutive_failures} in a row since it last
-                            delivered {relative(channel.last_success_at, now)}
+                            Failing · {channel.consecutive_failures} in a row since{' '}
+                            {relative(channel.last_success_at, now)}
                           </span>
                         ) : (
                           <span className="text-verified">
@@ -733,7 +694,7 @@ function ChannelTable({
                     <tr>
                       <td colSpan={6} className="p-0">
                         <Disclosure open={test !== undefined}>
-                          <div className="border-b border-stock-rule bg-stock-sunk px-4 py-3">
+                          <div className="bg-stock-sunk px-4 py-3">
                             {test && (
                               <>
                                 <p className={`record ${deliveryInk(test.status)}`}>
@@ -748,9 +709,7 @@ function ChannelTable({
                                   </pre>
                                 ) : null}
                                 <p className="record mt-2 text-body-quiet">
-                                  The test is written to the delivery log alongside real attempts,
-                                  so there is one place to look for "did my channel answer" rather
-                                  than two that can disagree.
+                                  Tests appear in the delivery log.
                                 </p>
                               </>
                             )}
@@ -768,10 +727,8 @@ function ChannelTable({
 
       {channels.some((channel) => channel.workspace_id === null) && (
         <p className="measure record mt-3 text-body-quiet">
-          An instance-level channel was configured by whoever runs this install. It is visible from
-          every workspace and cannot be edited from one. Its destination shows as{' '}
-          <span className="text-body">not shown</span> rather than being listed: a webhook
-          channel&rsquo;s address is a credential, and it is not this workspace&rsquo;s to read.
+          The operator of this server set up this channel for all workspaces. Only the operator can see its
+          address and edit it.
         </p>
       )}
     </section>
@@ -818,12 +775,11 @@ function PolicyForm({
 
   if (policyError) {
     return (
-      <section className="border-b border-stock-rule px-6 py-5">
-        <Heading>Your routing</Heading>
+      <section className="px-5 py-4">
+        <Heading>Your alerts</Heading>
         <p className="measure record mt-2 text-body-quiet">{policyError}</p>
         <p className="measure record mt-2 text-body-quiet">
-          A policy belongs to a person. An API key has no quiet hours and no inbox, so this section
-          is empty rather than inventing one.
+          Sign in as a person to set quiet hours. An API key has none.
         </p>
       </section>
     )
@@ -836,7 +792,7 @@ function PolicyForm({
     // half-open window, and it is refused here too so the operator gets the
     // sentence rather than a 422 about a time it did not type.
     if ((start === '') !== (end === '')) {
-      onError('Set both ends of the quiet-hours window, or clear both. A half-open window never applies.')
+      onError('Set both ends of the quiet hours, or clear both.')
       return
     }
     setBusy(true)
@@ -863,14 +819,14 @@ function PolicyForm({
   }
 
   return (
-    <section className="border-b border-stock-rule px-6 py-5">
-      <Heading>Your routing</Heading>
+    <section className="px-5 py-4">
+      <Heading>Your alerts</Heading>
       <p className="measure record mt-1 text-body-quiet">
         {policy.source === 'workspace_policy'
           ? 'Set here, for this workspace.'
           : policy.source === 'account_preference'
-            ? 'Inherited from your account preferences — this workspace has no policy of its own yet. Saving below creates one.'
-            : 'These are the defaults. Nothing has been set for you here or on your account; saving below creates a policy for this workspace.'}
+            ? 'These are your account settings. Save to change them for this workspace only.'
+            : 'These are the default settings. Save to make your own.'}
       </p>
 
       <form
@@ -888,7 +844,7 @@ function PolicyForm({
             id="policy-severity"
             value={minSeverity}
             onChange={(event) => setMinSeverity(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1 w-full"
           >
             {SEVERITIES.map((entry) => (
               <option key={entry} value={entry}>
@@ -908,9 +864,7 @@ function PolicyForm({
                   checked={kinds.includes(entry)}
                   onChange={() =>
                     setKinds((prev) =>
-                      prev.includes(entry)
-                        ? prev.filter((value) => value !== entry)
-                        : [...prev, entry],
+                      prev.includes(entry) ? prev.filter((value) => value !== entry) : [...prev, entry],
                     )
                   }
                   className="accent-[var(--color-conformance)]"
@@ -930,7 +884,7 @@ function PolicyForm({
             type="time"
             value={start}
             onChange={(event) => setStart(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1 w-full"
           />
         </div>
 
@@ -943,7 +897,7 @@ function PolicyForm({
             type="time"
             value={end}
             onChange={(event) => setEnd(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1 w-full"
           />
         </div>
 
@@ -956,7 +910,7 @@ function PolicyForm({
             value={zone}
             onChange={(event) => setZone(event.target.value)}
             placeholder="Europe/Lisbon"
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+            className="field mt-1 w-full"
           />
         </div>
 
@@ -969,7 +923,7 @@ function PolicyForm({
               id="policy-cadence"
               value={cadence}
               onChange={(event) => setCadence(event.target.value)}
-              className="record w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field w-full"
             >
               {CADENCES.map((entry) => (
                 <option key={entry} value={entry}>
@@ -985,47 +939,37 @@ function PolicyForm({
               type="time"
               value={sendAt}
               onChange={(event) => setSendAt(event.target.value)}
-              className="record w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field w-full"
             />
           </div>
         </div>
 
         <div className="sm:col-span-2">
-          <button
-            type="submit"
-            disabled={busy}
-            className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy} className="action">
             {busy ? 'Saving…' : 'Save routing'}
           </button>
         </div>
       </form>
 
       <div className="measure record mt-4 space-y-2 text-body-quiet">
-        <p>
-          Clearing both quiet-hours fields removes the window; setting one without the other is
-          refused, because a half-open window silently stops applying.
-        </p>
+        <p>Clear both fields to turn quiet hours off.</p>
         <p>
           {policy.critical_ignores_quiet_hours
-            ? 'Critical alerts ignore the quiet-hours window. Sending has stopped, or is about to — that is not a thing to hold until morning.'
+            ? 'Critical alerts ignore quiet hours, because sending has stopped or is about to stop.'
             : 'Critical alerts respect the quiet-hours window on this build.'}
         </p>
-        <p>
-          Quiet hours hold email only. An in-app notification is a row, and a row wakes nobody up.
-        </p>
+        <p>Quiet hours hold email. Alerts in the app always appear.</p>
         {zoneNow ? (
           <p>
-            It is {zoneNow} in {policy.quiet_hours_tz} right now, which is{' '}
+            It is {zoneNow} in {policy.quiet_hours_tz}. That is{' '}
             <span className={quietNow ? 'text-conformance' : 'text-body'}>
               {quietNow ? 'inside' : 'outside'}
             </span>{' '}
-            your window.
+            your quiet hours.
           </p>
         ) : (
           <p className="text-revision">
-            This browser could not read the clock in {policy.quiet_hours_tz}, so whether you are
-            inside the window right now is unknown. Check the zone name.
+            Outhey does not know the time in {policy.quiet_hours_tz}. Check the zone name.
           </p>
         )}
       </div>
@@ -1043,27 +987,24 @@ function DeliveryLog({ now }: { now: number }) {
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
 
-  const load = useCallback(
-    (which: string, after: string | null, signal?: AbortSignal) => {
-      setPhase((prev) => (prev === 'ready' && after ? 'ready' : 'loading'))
-      setError('')
-      const params = new URLSearchParams({ limit: '50' })
-      if (which) params.set('status', which)
-      if (after) params.set('cursor', after)
-      apiGet<Page<DeliveryView>>(`/notification_deliveries?${params.toString()}`, signal)
-        .then((page) => {
-          setRows((prev) => (after ? [...prev, ...(page.data ?? [])] : (page.data ?? [])))
-          setCursor(page.next_cursor)
-          setPhase('ready')
-        })
-        .catch((cause: unknown) => {
-          if (isAbort(cause)) return
-          setError(errorText(cause, 'The delivery log could not be read.'))
-          setPhase('error')
-        })
-    },
-    [],
-  )
+  const load = useCallback((which: string, after: string | null, signal?: AbortSignal) => {
+    setPhase((prev) => (prev === 'ready' && after ? 'ready' : 'loading'))
+    setError('')
+    const params = new URLSearchParams({ limit: '50' })
+    if (which) params.set('status', which)
+    if (after) params.set('cursor', after)
+    apiGet<Page<DeliveryView>>(`/notification_deliveries?${params.toString()}`, signal)
+      .then((page) => {
+        setRows((prev) => (after ? [...prev, ...(page.data ?? [])] : (page.data ?? [])))
+        setCursor(page.next_cursor)
+        setPhase('ready')
+      })
+      .catch((cause: unknown) => {
+        if (isAbort(cause)) return
+        setError(errorText(cause, 'The delivery log could not be read.'))
+        setPhase('error')
+      })
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1074,7 +1015,7 @@ function DeliveryLog({ now }: { now: number }) {
   const owed = rows.filter((row) => row.awaiting_digest).length
 
   return (
-    <section className="px-6 py-5">
+    <section className="px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <Heading>Delivery log</Heading>
         <div>
@@ -1085,7 +1026,7 @@ function DeliveryLog({ now }: { now: number }) {
             id="delivery-status"
             value={status}
             onChange={(event) => setStatus(event.target.value)}
-            className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field"
           >
             {DELIVERY_STATUSES.map((entry) => (
               <option key={entry.id || 'all'} value={entry.id}>
@@ -1096,31 +1037,21 @@ function DeliveryLog({ now }: { now: number }) {
         </div>
       </div>
 
-      <p className="measure record mt-1 text-body-quiet">
-        Every attempt this workspace made, with what it actually did. Nothing here is synthesised:
-        there is no row because a notification <em>should</em> have gone out.
-      </p>
+      <p className="measure record mt-1 text-body-quiet">Each alert that Outhey tried to deliver.</p>
 
       {phase === 'loading' && <Loading what="the delivery log" />}
       {phase === 'error' && (
-        <Failed
-          what="The delivery log did not load."
-          detail={error}
-          onRetry={() => load(status, null)}
-        />
+        <Failed what="The delivery log did not load." detail={error} onRetry={() => load(status, null)} />
       )}
 
       {phase === 'ready' && rows.length === 0 && (
-        <Empty headline="Nothing has been delivered or held">
+        <Empty headline="No alerts yet">
           <p>
             {status
               ? 'No attempt matches this status.'
-              : 'No notification has been attempted in this workspace. On a new instance that is expected; on one that has been sending for a while it means no incident has opened.'}
+              : 'No alert was sent yet. Alerts start with the first incident.'}
           </p>
-          <p>
-            A test through a channel is written here too, so this is also where to check whether a
-            channel you just configured actually answered.
-          </p>
+          <p>Tests appear here too.</p>
         </Empty>
       )}
 
@@ -1128,15 +1059,13 @@ function DeliveryLog({ now }: { now: number }) {
         <>
           {owed > 0 && (
             <p className="record mt-3 text-conformance">
-              {owed} held {owed === 1 ? 'notification is' : 'notifications are'} still owed to
-              their recipient by a digest.
+              {owed} held {owed === 1 ? 'notification is' : 'notifications are'} still owed to their
+              recipient by a digest.
             </p>
           )}
           <TableScroll>
             <table className="mt-3 w-full border-collapse text-left">
-              <caption className="sr-only">
-                Notification delivery attempts, newest first
-              </caption>
+              <caption className="sr-only">Notification delivery attempts, newest first</caption>
               <thead>
                 <tr>
                   <Th>Attempted</Th>
@@ -1155,9 +1084,7 @@ function DeliveryLog({ now }: { now: number }) {
                     <Fragment key={row.id}>
                       <tr className="border-b border-stock-rule">
                         <td className="record py-2 text-body-quiet">
-                          <span title={stamp(row.attempted_at)}>
-                            {relative(row.attempted_at, now)}
-                          </span>
+                          <span title={stamp(row.attempted_at)}>{relative(row.attempted_at, now)}</span>
                         </td>
                         <td className="record max-w-80 truncate py-2 text-body">
                           {detail ? (
@@ -1186,7 +1113,7 @@ function DeliveryLog({ now }: { now: number }) {
                       <tr>
                         <td colSpan={6} className="p-0">
                           <Disclosure open={isOpen}>
-                            <div className="border-b border-stock-rule bg-stock-sunk px-4 py-3">
+                            <div className="bg-stock-sunk px-4 py-3">
                               {detail ? (
                                 <pre className="record overflow-x-auto whitespace-pre text-body">
                                   {detail}
@@ -1203,19 +1130,15 @@ function DeliveryLog({ now }: { now: number }) {
             </table>
           </TableScroll>
           <p className="measure record mt-3 text-body-quiet">
-            A held row keeps its <span className="text-body">suppressed_quiet_hours</span> status
-            even after a digest carried it, and gains a delivery instant instead. Rewriting the
-            status to "sent" would destroy the only evidence that quiet hours ever applied.
+            An alert that quiet hours held keeps the status{' '}
+            <span className="text-body">suppressed_quiet_hours</span>. The delivery time shows when the
+            digest carried it.
           </p>
         </>
       )}
 
       {phase === 'ready' && cursor && (
-        <button
-          type="button"
-          onClick={() => load(status, cursor)}
-          className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-        >
+        <button type="button" onClick={() => load(status, cursor)} className="action mt-4">
           Load more
         </button>
       )}

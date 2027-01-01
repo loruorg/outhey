@@ -272,7 +272,7 @@ export default function Compose({
               </label>
             </div>
           </details>
-          <div role="group" aria-label="When to post" className="social-mode">
+          <div role="group" aria-label="When to post" className="tabs">
             <button type="button" aria-pressed={!later} onClick={() => setLater(false)}>
               <Send size={15} /> Now
             </button>

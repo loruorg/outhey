@@ -83,11 +83,7 @@ export default function ImportTemplates({ onChanged }: Props) {
   if (state === 'loading') return <Loading what="the saved mappings" />
   if (state === 'error') {
     return (
-      <Failed
-        what="The saved mappings could not be read."
-        detail={error}
-        onRetry={() => void load()}
-      />
+      <Failed what="The saved mappings could not be read." detail={error} onRetry={() => void load()} />
     )
   }
 
@@ -96,10 +92,9 @@ export default function ImportTemplates({ onChanged }: Props) {
       <Announce message={notice} />
 
       {templates.length === 0 ? (
-        <Empty headline="No mapping has been saved yet">
+        <Empty headline="No saved mappings yet">
           <p>
-            Map a file's columns once on the Grid's import screen and save the mapping there; it
-            appears here, and the next file with the same header row is one click.
+            Save the column mapping when you import a file. The next file with the same columns uses it.
           </p>
         </Empty>
       ) : (
@@ -111,7 +106,7 @@ export default function ImportTemplates({ onChanged }: Props) {
                   Name
                 </th>
                 <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
-                  Columns it maps
+                  Columns
                 </th>
                 <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
                   Saved
@@ -126,10 +121,7 @@ export default function ImportTemplates({ onChanged }: Props) {
                 const pairs = Object.entries(template.mapping)
                 return (
                   <tr key={template.id} className="align-top">
-                    <th
-                      scope="row"
-                      className="border-b border-stock-rule py-2 pr-4 text-left font-normal"
-                    >
+                    <th scope="row" className="border-b border-stock-rule py-2 pr-4 text-left font-normal">
                       {editing === template.id ? (
                         <input
                           value={draftName}
@@ -141,7 +133,7 @@ export default function ImportTemplates({ onChanged }: Props) {
                           }}
                           onBlur={() => void rename(template)}
                           aria-label={`Rename ${template.name}`}
-                          className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+                          className="field"
                         />
                       ) : (
                         <button
@@ -177,7 +169,7 @@ export default function ImportTemplates({ onChanged }: Props) {
                       <button
                         type="button"
                         onClick={() => void remove(template)}
-                        className="record inline-flex items-center gap-1.5 text-body-quiet transition-colors duration-150 hover:text-revision"
+                        className="plain inline-flex items-center gap-1.5 hover:text-revision"
                       >
                         <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                         Delete
@@ -192,8 +184,7 @@ export default function ImportTemplates({ onChanged }: Props) {
       )}
 
       <p className="measure record mt-4 text-body-quiet">
-        Deleting a mapping is soft. Imports that used it keep naming it, because which mapping
-        produced a batch is part of the answer to why a lead is or is not here.
+        Earlier imports keep the name of a deleted mapping.
       </p>
     </div>
   )

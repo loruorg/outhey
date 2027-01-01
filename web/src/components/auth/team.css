@@ -1,12 +1,11 @@
 .team-page {
   display: grid;
-  gap: 22px;
+  gap: 14px;
   width: 100%;
-  max-width: 1040px;
-  padding: clamp(20px, 3vw, 40px);
+  max-width: 980px;
+  padding: clamp(14px, 1.8vw, 24px);
   font-size: 14px;
 }
-.team-page nav,
 .team-inline,
 .team-flex,
 .team-row,
@@ -14,24 +13,6 @@
   display: flex;
   gap: 12px;
   align-items: center;
-}
-.team-page nav {
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.team-page nav a {
-  padding: 10px 14px;
-  font-weight: 540;
-  color: var(--muted);
-  border-radius: 9px;
-}
-.team-page nav a:hover {
-  color: var(--ink);
-  background: var(--quiet);
-}
-.team-page nav a[aria-current] {
-  color: var(--accent);
-  background: var(--soft);
 }
 .team-page fieldset,
 .team-stack,
@@ -49,11 +30,10 @@
   gap: 18px;
 }
 .team-section {
-  background: var(--surface);
-  padding: clamp(14px, 2vw, 23px);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-  gap: 16px;
+  background: var(--paper);
+  padding: clamp(14px, 1.6vw, 20px);
+  border-radius: 18px;
+  gap: 12px;
 }
 .team-flex,
 .team-row {
@@ -64,14 +44,14 @@
   padding-block: 4px;
 }
 .team-page h2 {
-  font-size: 24px;
-  line-height: 1.25;
-  font-weight: 630;
+  font-size: var(--title);
+  line-height: 1.3;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .team-page h3 {
-  font-size: 17px;
-  font-weight: 610;
+  font-size: 15px;
+  font-weight: 600;
 }
 .team-page strong {
   font-weight: 560;
@@ -150,11 +130,11 @@
   place-items: center;
   background: var(--quiet);
   border-radius: 50%;
-  height: 38px;
-  width: 38px;
+  height: 32px;
+  width: 32px;
   flex-shrink: 0;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 13px;
 }
 .team-page .person {
   min-width: 0;
@@ -167,10 +147,6 @@
     padding: 16px;
     gap: 16px;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .team-page nav a {
-    padding-inline: 10px;
-    font-size: 13px;
   }
   .team-page .team-search {
     flex-basis: 100%;

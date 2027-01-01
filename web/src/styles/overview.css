@@ -2,8 +2,8 @@
 .stat-group,
 .summary-list {
   background: var(--surface);
-  border-radius: 16px;
-  padding: 24px;
+  border-radius: var(--box);
+  padding: 18px 20px;
   min-width: 0;
 }
 .trend-head,
@@ -22,8 +22,8 @@
 }
 .chart h3,
 .summary-list h3 {
-  font-size: 16px;
-  font-weight: 620;
+  font-size: 14px;
+  font-weight: 600;
 }
 .legend {
   gap: 16px;
@@ -60,7 +60,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed var(--rule);
+  border-top: 1px solid var(--quiet);
 }
 .gridline span,
 .day-labels {
@@ -109,17 +109,17 @@
   color: var(--muted);
 }
 .stat-row {
-  gap: 12px;
+  gap: 8px;
   align-items: stretch;
   flex-wrap: wrap;
 }
 .stat-group {
-  padding: 18px 20px;
+  padding: 14px 18px;
   flex: 1;
   position: relative;
   overflow: hidden;
 }
-.stat-group span {
+.stat-group > span {
   color: var(--muted);
   font-size: 13px;
   display: flex;
@@ -127,12 +127,12 @@
   gap: 7px;
 }
 .stat-group strong {
-  font-size: clamp(24px, 2.4vw, 32px);
-  line-height: 1.3;
-  font-weight: 630;
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 620;
   font-variant-numeric: tabular-nums;
   display: block;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .stat-group > svg {
   position: absolute;
@@ -166,7 +166,7 @@
   .summary-list {
     padding: 15px;
   }
-  .stat-group span {
+  .stat-group > span {
     font-size: 12px;
   }
   .legend {
@@ -196,7 +196,7 @@
   overflow-wrap: anywhere;
 }
 .overview .stat-group:has(strong) strong {
-  font-size: clamp(24px, 13cqw, 32px);
+  font-size: clamp(20px, 13cqw, 26px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .overview .stat-group svg {

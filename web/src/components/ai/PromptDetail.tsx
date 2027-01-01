@@ -4,26 +4,8 @@ import { ArrowLeft } from 'lucide-react'
 import { get, isAbort, messageOf, patch, post } from './api'
 import Preview from './Preview'
 import Versions from './Versions'
-import type {
-  Brief,
-  ListEnvelope,
-  ModelStatus,
-  Prompt,
-  PromptUsage,
-  PromptVersion,
-} from './types'
-import {
-  AreaField,
-  Empty,
-  Failed,
-  Field,
-  Loading,
-  Primary,
-  Secondary,
-  TextField,
-  count,
-  stamp,
-} from './ui'
+import type { Brief, ListEnvelope, ModelStatus, Prompt, PromptUsage, PromptVersion } from './types'
+import { AreaField, Empty, Failed, Field, Loading, Primary, Secondary, TextField, count, stamp } from './ui'
 
 /**
  * One prompt: what it is, every version it has ever had, the preview loop, and
@@ -113,17 +95,13 @@ export default function PromptDetail({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-4">
+      <div className="bar">
         <div className="flex items-baseline gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="record inline-flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
-          >
+          <button type="button" onClick={onBack} className="plain inline-flex items-center gap-1">
             <ArrowLeft aria-hidden="true" className="size-3.5" />
             All prompts
           </button>
-          <h2 className="font-display text-lg font-semibold text-body">{prompt.name}</h2>
+          <h2 className="heading">{prompt.name}</h2>
           {prompt.require_review ? (
             <span className="keyword">REVIEW REQUIRED</span>
           ) : (
@@ -137,43 +115,33 @@ export default function PromptDetail({
         )}
       </div>
 
-      <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-2">
-        {PANELS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setPanel(entry.id)}
-            aria-current={panel === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              panel === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-x-6 gap-y-2 px-5 py-2">
+        <div className="tabs">
+          {PANELS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setPanel(entry.id)}
+              aria-current={panel === entry.id ? 'true' : undefined}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="px-6 py-8">
+      <div className="px-5 py-5">
         {state === 'loading' && <Loading what="this prompt" />}
         {state === 'error' && <Failed what="This prompt" detail={error} onRetry={() => void load()} />}
 
         {state === 'ready' && (
           <>
-            {actionError !== '' && (
-              <p className="record mb-4 border-l-2 border-revision pl-3 text-revision">
-                {actionError}
-              </p>
-            )}
+            {actionError !== '' && <p className="record mb-4 text-revision">{actionError}</p>}
 
             {panel === 'run' &&
               (versions.length === 0 ? (
                 <Empty title="No version to run">
-                  <p>
-                    A prompt runs a version, and this one has none. Write the first one under
-                    Version history.
-                  </p>
+                  <p>This prompt has no version yet. Write the first one under Version history.</p>
                 </Empty>
               ) : (
                 <Preview
@@ -206,7 +174,7 @@ export default function PromptDetail({
                     })
                   }
                 />
-                <div className="mt-10 border-t border-stock-rule pt-8">
+                <div className="mt-10 pt-8">
                   <NewVersion
                     prompt={prompt}
                     from={activeVersion}
@@ -298,7 +266,7 @@ function NewVersion({
       .filter((value) => value !== '')
     const tokens = maxTokens.trim() === '' ? undefined : Number(maxTokens)
     if (tokens !== undefined && !Number.isFinite(tokens)) {
-      setProblem('Max output tokens must be a number.')
+      setProblem('Longest answer in tokens must be a number.')
       return
     }
     onCreate(
@@ -315,7 +283,7 @@ function NewVersion({
 
   return (
     <div>
-      <h3 className="font-display text-base font-semibold text-body">
+      <h3 className="heading">
         {from === undefined ? 'Write the first version' : `New version, from v${from.version}`}
       </h3>
       <p className="measure record mt-1 text-body-quiet">
@@ -323,8 +291,8 @@ function NewVersion({
             there is no v1 yet, and naming it would assert a record the prompt
             does not have. */}
         {from === undefined
-          ? 'This creates the first immutable record for this prompt. Every line it goes on to produce will cite it by version, so a generation stays readable after the template moves on.'
-          : `This creates a new immutable record. v${from.version} is not modified and every line it produced still cites it, so nothing that has already been sent becomes unreadable.`}
+          ? 'Each text shows the version that wrote it.'
+          : `This makes a new version. v${from.version} stays as it is.`}
       </p>
 
       <AreaField
@@ -333,7 +301,7 @@ function NewVersion({
         hint={
           <>
             <code>{'{{first_name}}'}</code>, <code>{'{{company_name}}'}</code>,{' '}
-            <code>{'{{custom_fields.<key>}}'}</code> — the same addressing segment filters use.
+            <code>{'{{custom_fields.<key>}}'}</code> for your own fields.
           </>
         }
         rows={10}
@@ -343,59 +311,48 @@ function NewVersion({
       <TextField
         id="tp-new-model"
         label="Model id"
-        hint="Free text. This product carries no model list, because a list goes stale and then lies."
+        hint="Enter the name of the model."
         value={modelId}
         onChange={setModelId}
       />
       <TextField
         id="tp-new-inputs"
         label="Required inputs, comma separated"
-        hint="A lead missing one of these is skipped free of charge rather than sent to the model with a blank in the prompt."
+        hint="If a lead has no value for one of these, the run skips it at no cost."
         value={inputs}
         onChange={setInputs}
       />
       <TextField
         id="tp-new-tokens"
-        label="Max output tokens"
+        label="Longest answer in tokens"
         hint="Blank leaves it to the provider's default."
         value={maxTokens}
         onChange={setMaxTokens}
       />
       <AreaField
         id="tp-new-validators"
-        label="Validators (JSON)"
-        hint="Each {&quot;kind&quot;: …, &quot;value&quot;: …}. Recognised: max_chars, min_chars, forbid, require_contains, single_line, no_unrendered_placeholder. An unrecognised kind is stored and reported as an advisory on every generation — never silently ignored."
+        label="Checks (JSON)"
+        hint={
+          'Each {"kind": …, "value": …}. Kinds: max_chars, min_chars, forbid, require_contains, single_line, no_unrendered_placeholder.'
+        }
         rows={5}
         value={validators}
         onChange={setValidators}
       />
 
       <label className="record mt-4 flex items-baseline gap-2 text-body">
-        <input
-          type="checkbox"
-          checked={activate}
-          onChange={(event) => setActivate(event.target.checked)}
-          className="accent-[var(--color-conformance)]"
-        />
-        Make this the active version
-        <span className="text-body-quiet">
-          — runs that name no version will use it. Rolling back is free.
-        </span>
+        <input type="checkbox" checked={activate} onChange={(event) => setActivate(event.target.checked)} />{' '}
+        Use this version for new runs
       </label>
 
-      {problem !== '' && (
-        <p className="record mt-3 border-l-2 border-revision pl-3 text-revision">{problem}</p>
-      )}
+      {problem !== '' && <p className="record mt-3 text-revision">{problem}</p>}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Primary
-          onClick={submit}
-          disabled={busy || template.trim() === '' || modelId.trim() === ''}
-        >
+        <Primary onClick={submit} disabled={busy || template.trim() === '' || modelId.trim() === ''}>
           Create version
         </Primary>
         <span className="record text-body-quiet">
-          Nothing runs. {prompt.name} keeps whatever version is active until you preview and commit.
+          {prompt.name} keeps its active version until you save.
         </span>
       </div>
     </div>
@@ -440,35 +397,33 @@ function Settings({
           A person must read every produced line before a campaign can use it
         </label>
         <p className="measure record mt-1 text-body-quiet">
-          On, every produced line lands in the review queue and the unreviewed count is a number a
-          campaign preflight can block on. Off, generated text reaches prospects having been read by
-          nobody — which is a reputation risk you cannot recall once it has sent.
+          With review on, a person approves each text before a campaign can use it.
         </p>
         {!requireReview && (
-          <p className="measure record mt-2 border-l-2 border-revision pl-3 text-revision">
-            You are turning review off. Existing lines already in the queue stay there.
+          <p className="measure record mt-2 text-revision">
+            Texts that already wait for review stay there.
           </p>
         )}
       </div>
 
       <div className="mt-6">
         <label htmlFor="tp-fallback" className="record block text-body-quiet">
-          When a cell comes out empty
+          If the text is empty
         </label>
         <select
           id="tp-fallback"
           value={fallbackKind}
           onChange={(event) => setFallbackKind(event.target.value)}
-          className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+          className="field mt-1"
         >
-          <option value="exclude_lead">Do not mail this lead</option>
+          <option value="exclude_lead">Do not email this lead</option>
           <option value="static">Use fixed text</option>
           <option value="expression">Use an expression</option>
         </select>
         <p className="measure record mt-1 text-body-quiet">
           {fallbackKind === 'exclude_lead'
-            ? 'The only option that cannot render an empty personalisation slot into a prospect’s inbox.'
-            : 'Anything other than excluding the lead means a prospect can receive the fallback in place of personalisation. Read it as if you were the recipient.'}
+            ? 'Leads without a text do not get the email.'
+            : 'The lead gets the fallback in place of the text. Read it as if you were the lead.'}
         </p>
         {fallbackKind !== 'exclude_lead' && (
           <TextField
@@ -498,14 +453,12 @@ function Settings({
         </Primary>
       </div>
 
-      <dl className="mt-8 border-t border-stock-rule">
+      <dl className="mt-8">
         <Field label="Created">{stamp(prompt.created_at)}</Field>
         <Field label="Last changed">{stamp(prompt.updated_at)}</Field>
         <Field label="Writes into">
           {prompt.output_custom_field_id ?? (
-            <span className="text-body-quiet">
-              no custom field — output is recorded but not written to a lead column
-            </span>
+            <span className="text-body-quiet">no custom field, so the text is saved only here</span>
           )}
         </Field>
       </dl>
@@ -518,11 +471,8 @@ function Spend({ usage }: { usage: PromptUsage | null }): ReactNode {
   if (usage === null) return <Loading what="spend" />
   if (usage.data.length === 0) {
     return (
-      <Empty title="Nothing has been run">
-        <p>
-          Cost appears here after a committed run. A preview spends tokens too, but it records
-          nothing, so it never shows up in this table.
-        </p>
+      <Empty title="No runs yet">
+        <p>The cost appears after a run. Previews are not listed.</p>
       </Empty>
     )
   }
@@ -536,12 +486,24 @@ function Spend({ usage }: { usage: PromptUsage | null }): ReactNode {
           </caption>
           <thead>
             <tr className="border-b border-stock-rule">
-              <th scope="col" className="record py-1 font-normal text-body-quiet">Model</th>
-              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Rows</th>
-              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Produced</th>
-              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Tokens in</th>
-              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Tokens out</th>
-              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">Cost</th>
+              <th scope="col" className="record py-1 font-normal text-body-quiet">
+                Model
+              </th>
+              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                Rows
+              </th>
+              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                Produced
+              </th>
+              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                Tokens in
+              </th>
+              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                Tokens out
+              </th>
+              <th scope="col" className="record py-1 text-right font-normal text-body-quiet">
+                Cost
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -564,9 +526,7 @@ function Spend({ usage }: { usage: PromptUsage | null }): ReactNode {
                   </td>
                   <td className="record py-1.5 text-right text-body">
                     {line.priced_count === 0 ? (
-                      <span className="text-body-quiet">
-                        not priced — nobody costed these rows, which is not the same as free
-                      </span>
+                      <span className="text-body-quiet">no price recorded</span>
                     ) : (
                       <>
                         <span className="tabular-nums">
@@ -575,13 +535,12 @@ function Spend({ usage }: { usage: PromptUsage | null }): ReactNode {
                         </span>
                         {line.cost_currency === null && (
                           <span className="block text-body-quiet">
-                            rows span currencies — this total must not be added up
+                            more than one currency, so there is no total
                           </span>
                         )}
                         {unpriced > 0 && (
                           <span className="block text-body-quiet">
-                            {count(unpriced)} of {count(line.generations)} rows unpriced; their cost
-                            is unknown, not zero
+                            {count(unpriced)} of {count(line.generations)} rows have no price
                           </span>
                         )}
                       </>
@@ -597,9 +556,7 @@ function Spend({ usage }: { usage: PromptUsage | null }): ReactNode {
       <p className="measure record mt-4 text-body-quiet">
         {usage.unreviewed === 0
           ? 'No produced line is waiting on a reviewer.'
-          : `${count(usage.unreviewed)} produced line${usage.unreviewed === 1 ? '' : 's'} ${
-              usage.unreviewed === 1 ? 'is' : 'are'
-            } waiting on a reviewer. A campaign preflight blocks on this number rather than on a hope.`}
+          : `${count(usage.unreviewed)} text${usage.unreviewed === 1 ? ' waits' : 's wait'} for review. Campaigns that use this prompt cannot start before that.`}
       </p>
     </div>
   )

@@ -126,7 +126,7 @@ export default function EventStream() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-stock-rule px-6 py-3">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 px-5 py-2.5">
         <div>
           <label htmlFor="event-type" className="record block text-body-quiet">
             Type
@@ -135,7 +135,7 @@ export default function EventStream() {
             id="event-type"
             value={type}
             onChange={(event) => setType(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             <option value="">Every type</option>
             {grouped.map(([category, entries]) => (
@@ -159,7 +159,7 @@ export default function EventStream() {
             id="event-actor"
             value={actor}
             onChange={(event) => setActor(event.target.value)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             <option value="">Any actor</option>
             {ACTOR_KINDS.map((kind) => (
@@ -178,7 +178,7 @@ export default function EventStream() {
             id="event-window"
             value={window_}
             onChange={(event) => setWindow(event.target.value as WindowId)}
-            className="record mt-1 border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1"
           >
             {WINDOWS.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -194,7 +194,7 @@ export default function EventStream() {
       </div>
 
       {type && (
-        <p className="measure record px-6 pt-3 text-body-quiet">
+        <p className="measure record px-5 pt-3 text-body-quiet">
           {types.find((entry) => entry.name === type)?.description ?? ''}
         </p>
       )}
@@ -205,17 +205,10 @@ export default function EventStream() {
       )}
 
       {phase === 'ready' && events.length === 0 && (
-        <Empty headline="No event in this window">
+        <Empty headline="No events">
+          <p>No event in this time range matches the filters.</p>
           <p>
-            Nothing the system did in the selected window matches these filters. This is a real
-            answer, not a failed query: an unknown type would have been refused by name rather than
-            returning an empty page.
-          </p>
-          <p>
-            Widen the window before you conclude anything. If the stream is empty over{' '}
-            <span className="text-body">Everything</span>, no workspace event has been recorded
-            yet — which for a new instance is expected, and for a sending one is worth taking to
-            the Queue view.
+            Choose <span className="text-body">Everything</span> to see all recorded events.
           </p>
         </Empty>
       )}
@@ -223,9 +216,7 @@ export default function EventStream() {
       {phase === 'ready' && events.length > 0 && (
         <TableScroll>
           <table className="w-full border-collapse text-left">
-            <caption className="sr-only">
-              Workspace events, newest first. Select a row to see the payload as it was delivered.
-            </caption>
+            <caption className="sr-only">Newest first. Select an event to see its data.</caption>
             <thead>
               <tr>
                 <Th>Occurred</Th>
@@ -243,16 +234,12 @@ export default function EventStream() {
                   <Fragment key={event.id}>
                     <tr className="border-b border-stock-rule">
                       <td className="record py-2 pl-6 text-body-quiet">
-                        <span title={stamp(event.occurred_at)}>
-                          {relative(event.occurred_at, now)}
-                        </span>
+                        <span title={stamp(event.occurred_at)}>{relative(event.occurred_at, now)}</span>
                       </td>
                       <td className="record py-2 text-body">{event.type}</td>
                       <td className="record py-2 text-body-quiet">
                         {event.resource_type}{' '}
-                        <span className="text-body-quiet/80">
-                          {event.resource_id.slice(0, 8)}
-                        </span>
+                        <span className="text-body-quiet/80">{event.resource_id.slice(0, 8)}</span>
                       </td>
                       <td className="record py-2 text-body-quiet">{event.actor_kind}</td>
                       <td className="record py-2 pr-6">
@@ -275,7 +262,7 @@ export default function EventStream() {
                     <tr>
                       <td colSpan={5} className="p-0">
                         <Disclosure open={isOpen}>
-                          <div className="border-b border-stock-rule bg-stock-sunk px-6 py-3">
+                          <div className="bg-stock-sunk px-5 py-2.5">
                             <p className="record text-body-quiet">
                               {stamp(event.occurred_at)} · id {event.id}
                               {event.campaign_id ? ` · campaign ${event.campaign_id}` : ''}
@@ -286,10 +273,7 @@ export default function EventStream() {
                                 {payload}
                               </pre>
                             ) : (
-                              <p className="record mt-2 text-body-quiet">
-                                This event carried no payload. The stream stores what was
-                                delivered, so an empty payload here is what the subscriber saw.
-                              </p>
+                              <p className="record mt-2 text-body-quiet">This event has no data.</p>
                             )}
                           </div>
                         </Disclosure>
@@ -304,19 +288,14 @@ export default function EventStream() {
       )}
 
       {phase === 'ready' && events.some((event) => event.redacted_at !== null) && (
-        <p className="measure record px-6 pt-4 text-body-quiet">
-          A redacted event kept its type, its time and its subject and lost its payload to a GDPR
-          erasure. The event survives as proof it happened; the personal data does not.
+        <p className="measure record px-5 pt-4 text-body-quiet">
+          The data of this event was erased on request. Its type and time stay.
         </p>
       )}
 
       {phase === 'ready' && cursor && (
-        <div className="px-6 py-4">
-          <button
-            type="button"
-            onClick={() => load(cursor)}
-            className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-          >
+        <div className="px-5 py-3">
+          <button type="button" onClick={() => load(cursor)} className="action">
             Load more
           </button>
         </div>

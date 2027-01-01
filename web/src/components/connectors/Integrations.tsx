@@ -199,9 +199,8 @@ export default function Integrations() {
   return (
     <section className="connect-page">
       <div className="connect-head">
-        <div className="connect-line">
+        <div className="tabs">
           <button
-            className="connect-tab"
             aria-pressed={!keys}
             onClick={() => {
               showKeys(false)
@@ -213,7 +212,6 @@ export default function Integrations() {
             Connections
           </button>
           <button
-            className="connect-tab"
             aria-pressed={keys}
             onClick={() => {
               showKeys(true)

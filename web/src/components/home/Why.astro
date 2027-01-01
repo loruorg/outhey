@@ -1,0 +1,336 @@
+---
+import { CirclePause } from 'lucide-react'
+
+const limits = [
+  ['Sending window', 'Open until 17:00', 46],
+  ['Gap between emails', '4 minutes', 30],
+  ['Mailbox, today', '8 of 8', 100],
+  ['Campaign, today', '31 of 60', 52],
+] as const
+const skipped = [
+  ['info@tinroofsupply.example', 'Shared address'],
+  ['wendy.at.hilltop', 'Not an email address'],
+  ['sam@ferntable.example', 'Already in the list'],
+]
+---
+
+<section class="why">
+  <h2>It tells you why</h2>
+  <div class="cards">
+    <article>
+      <div class="stage limits">
+        {
+          limits.map(([name, used, share]) => (
+            <div class:list={{ full: share === 100 }}>
+              <span>{name}</span>
+              <span>
+                {share === 100 && <CirclePause size={14} />}
+                {used}
+              </span>
+              <i style={`--share:${share / 100}`} />
+            </div>
+          ))
+        }
+      </div>
+      <h3>A campaign slowed down</h3>
+      <p>Outhey names the limit that holds it, with what is used and what is left.</p>
+    </article>
+    <article>
+      <div class="stage server">
+        <pre><span>MAIL FROM:&lt;alex@northline.example&gt;</span><span>250 Sender OK</span><span>RCPT TO:&lt;yuki@kiteandclay.example&gt;</span><span class="refused">550 5.1.1 User unknown</span></pre>
+      </div>
+      <h3>An email bounced</h3>
+      <p>You read the answer of the receiving server, line by line.</p>
+    </article>
+    <article>
+      <div class="stage rows">
+        {
+          skipped.map(([address, reason]) => (
+            <div>
+              <span>{address}</span>
+              <span>{reason}</span>
+            </div>
+          ))
+        }
+      </div>
+      <h3>A lead was left out</h3>
+      <p>Each skipped row has its reason. Correct it and import the row again.</p>
+    </article>
+    <article>
+      <div class="stage hole">
+        <p>Hi <span class="gap"><span>first name?</span><span>there</span></span>,</p>
+        <p>Is your shop shooting a spring collection this year?</p>
+      </div>
+      <h3>A campaign cannot start</h3>
+      <p>
+        A field is empty for two leads. The campaign waits until the tag has a fallback, so nobody gets “Hi
+        ,”.
+      </p>
+    </article>
+  </div>
+</section>
+<style>
+  .why {
+    max-width: 1160px;
+    margin: 104px auto 0;
+    padding: 0 24px;
+  }
+  h2 {
+    margin-bottom: 26px;
+    text-align: center;
+    font-size: clamp(28px, 2.8vw, 36px);
+    font-weight: 640;
+    line-height: 1.12;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  article {
+    padding: 8px 8px 20px;
+    border-radius: 28px;
+    background: var(--card);
+  }
+  h3 {
+    padding: 16px 14px 2px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  article > p {
+    padding-inline: 14px;
+    max-width: 56ch;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .stage {
+    display: grid;
+    align-content: center;
+    height: 232px;
+    padding: 24px 32px;
+    border-radius: 20px;
+    background: var(--canvas);
+    overflow: hidden;
+    font-size: 14px;
+  }
+  .limits {
+    gap: 14px;
+  }
+  .limits > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+    color: var(--muted);
+  }
+  .limits span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .limits i {
+    grid-column: 1 / -1;
+    height: 5px;
+    border-radius: 5px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  .limits i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--accent) 38%, var(--canvas));
+    transform: translateX(calc((var(--share) - 1) * 100%));
+  }
+  .limits .full {
+    color: var(--ink);
+    font-weight: 560;
+  }
+  .limits .full i::before {
+    background: var(--accent);
+  }
+  .server pre {
+    display: grid;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .server .refused {
+    color: var(--bad);
+    font-weight: 560;
+  }
+  .rows {
+    gap: 6px;
+  }
+  .rows div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--card);
+  }
+  .rows span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rows span:last-child {
+    white-space: nowrap;
+    color: var(--warn);
+  }
+  .hole {
+    gap: 12px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  .hole p:last-child {
+    color: var(--muted);
+  }
+  .gap {
+    display: inline-grid;
+    vertical-align: bottom;
+  }
+  .gap span {
+    grid-area: 1 / 1;
+    padding: 0 9px;
+    border-radius: 9px;
+    color: var(--bad);
+    background: color-mix(in srgb, var(--bad) 10%, var(--canvas));
+  }
+  .gap span:last-child {
+    visibility: hidden;
+    color: var(--good);
+    background: color-mix(in srgb, var(--good) 11%, var(--canvas));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .limits .full i::before {
+      animation: fill 7s infinite;
+    }
+    .server span:nth-child(n + 2) {
+      animation: line-2 7s infinite;
+    }
+    .server span:nth-child(3) {
+      animation-name: line-3;
+    }
+    .server .refused {
+      animation-name: line-4;
+    }
+    .gap span {
+      animation: hole 7s infinite;
+    }
+    .gap span:last-child {
+      animation-name: filled;
+    }
+  }
+  @keyframes fill {
+    0%,
+    70% {
+      transform: none;
+    }
+    74% {
+      transform: translateX(-62%);
+      animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+    }
+    96%,
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes line-2 {
+    0%,
+    72% {
+      opacity: 1;
+    }
+    73%,
+    78% {
+      opacity: 0;
+    }
+    80%,
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes line-3 {
+    0%,
+    72% {
+      opacity: 1;
+    }
+    73%,
+    84% {
+      opacity: 0;
+    }
+    86%,
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes line-4 {
+    0%,
+    72% {
+      opacity: 1;
+    }
+    73%,
+    92% {
+      opacity: 0;
+    }
+    94%,
+    100% {
+      opacity: 1;
+    }
+  }
+  @keyframes hole {
+    0%,
+    48% {
+      visibility: visible;
+      transform: none;
+    }
+    49%,
+    98% {
+      visibility: hidden;
+    }
+  }
+  @keyframes filled {
+    0%,
+    48% {
+      visibility: hidden;
+      transform: translateY(5px);
+    }
+    49% {
+      visibility: visible;
+      transform: translateY(5px);
+      animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    54%,
+    98% {
+      visibility: visible;
+      transform: none;
+    }
+  }
+  @media (max-width: 800px) {
+    .why {
+      margin-top: 72px;
+      padding: 0 12px;
+    }
+    .cards {
+      grid-template-columns: 1fr;
+    }
+    article {
+      border-radius: 22px;
+      padding: 6px 6px 18px;
+    }
+    .stage {
+      height: 208px;
+      padding: 18px;
+      border-radius: 16px;
+      font-size: 13px;
+    }
+    .server pre {
+      font-size: 11.5px;
+    }
+    .rows div {
+      padding: 11px 12px;
+    }
+  }
+</style>

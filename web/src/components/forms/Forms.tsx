@@ -199,7 +199,7 @@ function Editor({ editing, change, save, busy, error }: EditorProps) {
       <section className="capture-preview">
         <div className="capture-row">
           <h2>Preview</h2>
-          <div className="capture-tabs">
+          <div className="tabs">
             <button type="button" aria-pressed={!success} onClick={() => setSuccess(false)}>
               Form
             </button>

@@ -230,7 +230,7 @@ export function Outbox() {
         </div>
       )}
       {page?.data.map((row) => (
-        <article key={row.id} className="border-t border-stock-rule py-4 work-appear">
+        <article key={row.id} className="py-4 work-appear">
           <div className="work-line">
             <strong>{row.subject || '(No subject)'}</strong>
             <span className={processing(row) ? 'text-accent' : 'text-revision'}>{row.delivery_status}</span>

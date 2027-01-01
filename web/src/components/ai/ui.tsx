@@ -26,7 +26,7 @@ const UNKNOWN: Face = {
   label: 'Unknown',
   icon: CircleHelp,
   className: 'text-body-quiet',
-  note: 'The API returned a state this build does not recognise. It is shown verbatim rather than mapped onto a guess.',
+  note: 'Unknown status.',
 }
 
 /**
@@ -38,23 +38,48 @@ const UNKNOWN: Face = {
  * thing.
  */
 const STATUS: Record<string, Face> = {
-  queued: { label: 'Queued', icon: Clock, className: 'text-body-quiet', note: 'Accepted, not yet sent to the model.' },
-  running: { label: 'Running', icon: Clock, className: 'text-body-quiet', note: 'Sent to the model; no answer yet.' },
-  ok: { label: 'Produced', icon: CircleCheck, className: 'text-verified', note: 'The model returned text and every validator passed.' },
+  queued: {
+    label: 'Queued',
+    icon: Clock,
+    className: 'text-body-quiet',
+    note: 'Accepted, not yet sent to the model.',
+  },
+  running: {
+    label: 'Running',
+    icon: Clock,
+    className: 'text-body-quiet',
+    note: 'Sent to the model; no answer yet.',
+  },
+  ok: {
+    label: 'Produced',
+    icon: CircleCheck,
+    className: 'text-verified',
+    note: 'The model returned text and every validator passed.',
+  },
   skipped_no_input: {
     label: 'Skipped',
     icon: CircleSlash,
     className: 'text-body-quiet',
-    note: 'This lead was missing a declared input, so the row was skipped before any token was spent. Nothing was charged and nothing was written.',
+    note: 'This lead had no value that the prompt needs. The row was skipped at no cost.',
   },
   held_validator: {
     label: 'Held',
     icon: AlertTriangle,
     className: 'text-conformance',
-    note: 'The model answered but the output failed a validator you declared, so it is held rather than used.',
+    note: 'The text failed one of your checks, so it is not used.',
   },
-  failed: { label: 'Failed', icon: CircleAlert, className: 'text-revision', note: 'The provider call did not return usable output. The error is shown; it is never rendered as the generation.' },
-  cancelled: { label: 'Cancelled', icon: CircleSlash, className: 'text-body-quiet', note: 'Stopped before it produced anything.' },
+  failed: {
+    label: 'Failed',
+    icon: CircleAlert,
+    className: 'text-revision',
+    note: 'The provider returned no text. See the error.',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    icon: CircleSlash,
+    className: 'text-body-quiet',
+    note: 'Stopped before it produced anything.',
+  },
 }
 
 /**
@@ -70,23 +95,38 @@ const REVIEW: Record<string, Face> = {
     label: 'Review not required',
     icon: CircleSlash,
     className: 'text-body-quiet',
-    note: 'This prompt has review switched off, so nothing here was read before it became usable.',
+    note: 'Review was off for this prompt, so nobody read this text.',
   },
   pending: {
     label: 'Awaiting review',
     icon: Clock,
     className: 'text-conformance',
-    note: 'Produced output that no human has read. A campaign preflight blocks on this count.',
+    note: 'Nobody read this text yet. The campaign cannot start before that.',
   },
-  approved: { label: 'Approved', icon: CircleCheck, className: 'text-verified', note: 'A person opened this line and approved it.' },
+  approved: {
+    label: 'Approved',
+    icon: CircleCheck,
+    className: 'text-verified',
+    note: 'A person opened this line and approved it.',
+  },
   bulk_approved: {
     label: 'Approved in bulk',
     icon: AlertTriangle,
     className: 'text-conformance',
-    note: 'Approved as part of a batch, without this individual line being opened. Recorded separately from a read-and-approved line, because it is a different claim.',
+    note: 'Approved together with others, without being opened.',
   },
-  edited: { label: 'Edited', icon: CircleCheck, className: 'text-verified', note: 'A reviewer rewrote it. The model original is kept beside the replacement, not overwritten.' },
-  rejected: { label: 'Rejected', icon: CircleAlert, className: 'text-revision', note: 'A reviewer refused it. It will not be used.' },
+  edited: {
+    label: 'Edited',
+    icon: CircleCheck,
+    className: 'text-verified',
+    note: 'A person changed the text. The original is saved too.',
+  },
+  rejected: {
+    label: 'Rejected',
+    icon: CircleAlert,
+    className: 'text-revision',
+    note: 'A reviewer refused it. It will not be used.',
+  },
 }
 
 function Mark({ face, raw }: { face: Face | undefined; raw: string }): ReactNode {
@@ -95,9 +135,7 @@ function Mark({ face, raw }: { face: Face | undefined; raw: string }): ReactNode
   return (
     <span className={`record inline-flex items-center gap-1.5 ${resolved.className}`} title={resolved.note}>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-      <span className="font-semibold tracking-[0.06em] uppercase">
-        {face ? resolved.label : raw}
-      </span>
+      <span className="font-semibold">{face ? resolved.label : raw}</span>
     </span>
   )
 }
@@ -152,9 +190,9 @@ export function count(value: number): string {
 
 /** An absolute timestamp, because a record is cited by when it happened. */
 export function stamp(iso: string | null): string {
-  if (iso === null) return '—'
+  if (iso === null) return 'N/A'
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   return at.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -179,9 +217,9 @@ export function Section({
   children: ReactNode
 }): ReactNode {
   return (
-    <section id={id} className="border-b border-stock-rule px-6 py-8 last:border-b-0">
+    <section id={id} className="px-5 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="font-display text-lg font-semibold text-body">{title}</h2>
+        <h2 className="heading">{title}</h2>
         {actions}
       </div>
       {lede && <p className="measure mt-2 text-sm text-body-quiet">{lede}</p>}
@@ -193,7 +231,7 @@ export function Section({
 /** A label/value pair in the spec-sheet register. */
 export function Field({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
-    <div className="grid grid-cols-[minmax(9rem,14rem)_1fr] gap-x-4 border-b border-stock-rule py-1.5 last:border-b-0">
+    <div className="grid grid-cols-[minmax(9rem,14rem)_1fr] gap-x-4 py-1.5">
       <dt className="record text-body-quiet">{label}</dt>
       <dd className="record min-w-0 break-words text-body">{children}</dd>
     </div>
@@ -232,11 +270,7 @@ export function Failed({
       <p className="record text-revision">{what} did not load.</p>
       <p className="measure record mt-1 text-body-quiet">{detail}</p>
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-        >
+        <button type="button" onClick={onRetry} className="action mt-3">
           Try again
         </button>
       )}
@@ -255,7 +289,7 @@ export function Failed({
 export function Empty({ title, children }: { title: string; children: ReactNode }): ReactNode {
   return (
     <div>
-      <p className="font-display text-base font-semibold text-body">{title}</p>
+      <p className="heading">{title}</p>
       <div className="measure record mt-2 space-y-2 text-body-quiet">{children}</div>
     </div>
   )
@@ -281,7 +315,7 @@ export function Primary({
       disabled={disabled}
       onClick={onClick}
       title={title}
-      className="record inline-flex items-center gap-2 bg-conformance px-4 py-1.5 font-semibold text-ink-deep transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+      className="action font-semibold"
     >
       {children}
     </button>
@@ -301,13 +335,7 @@ export function Secondary({
   title?: string
 }): ReactNode {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      title={title}
-      className="record inline-flex items-center gap-2 border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk disabled:cursor-not-allowed disabled:opacity-40"
-    >
+    <button type="button" disabled={disabled} onClick={onClick} title={title} className="secondary">
       {children}
     </button>
   )
@@ -341,7 +369,7 @@ export function TextField({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="record mt-1 w-full max-w-xl border border-stock-rule bg-stock px-3 py-1.5 text-body"
+        className="field mt-1 w-full max-w-xl"
       />
     </div>
   )
@@ -377,7 +405,7 @@ export function AreaField({
         rows={rows}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-1.5 text-body"
+        className="field mt-1 w-full"
       />
     </div>
   )

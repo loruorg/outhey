@@ -183,8 +183,8 @@ export default function Verification() {
         <CheckAddress onComplete={() => void loadStats(window_)} />
       </div>
 
-      {/* ── 1 · At send time ─────────────────────────────────────────────── */}
-      <Section index={1} title="At send time">
+      {/* ── 1 · When Outhey sends ─────────────────────────────────────────────── */}
+      <Section index={1} title="When Outhey sends">
         {policyState === 'loading' && <Loading what="the send-time policy" />}
         {policyState === 'error' && (
           <Failed
@@ -201,8 +201,7 @@ export default function Verification() {
             </p>
             {!policy.verification_configured && (
               <p className="measure mt-3 text-muted">
-                A DNS record shows how to route mail to a domain. The mailbox remains unknown until a
-                provider can confirm it.
+                DNS shows if a domain receives mail. Only a provider can confirm a mailbox.
               </p>
             )}
 
@@ -214,7 +213,7 @@ export default function Verification() {
                       Status
                     </th>
                     <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
-                      At send time
+                      When Outhey sends
                     </th>
                     <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
                       Reported as
@@ -242,7 +241,7 @@ export default function Verification() {
                       </td>
                       <td className="border-b border-stock-rule py-2 pr-4">
                         {row.drop_reason_code === null ? (
-                          <span className="record text-body-quiet">—</span>
+                          <span className="record text-body-quiet">None</span>
                         ) : (
                           <span className="keyword text-body-quiet">{row.drop_reason_code}</span>
                         )}
@@ -259,28 +258,25 @@ export default function Verification() {
         )}
       </Section>
 
-      {/* ── 2 · Verdicts recorded ────────────────────────────────────────── */}
+      {/* ── 2 · Results ────────────────────────────────────────── */}
       <Section
         index={2}
-        title="Verdicts recorded"
+        title="Results"
         action={
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="record text-body-quiet">Window</span>
-            {STATS_WINDOWS.map((days) => (
-              <button
-                key={days}
-                type="button"
-                onClick={() => setWindow(days)}
-                aria-current={window_ === days ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  window_ === days
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : 'text-body-quiet hover:text-body'
-                }`}
-              >
-                {days}d
-              </button>
-            ))}
+            <div className="tabs">
+              {STATS_WINDOWS.map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => setWindow(days)}
+                  aria-current={window_ === days ? 'true' : undefined}
+                >
+                  {days}d
+                </button>
+              ))}
+            </div>
           </div>
         }
       >
@@ -296,18 +292,14 @@ export default function Verification() {
         {statsState === 'ready' && stats !== null && (
           <>
             {totalVerdicts === 0 ? (
-              <Empty headline="Nothing has been verified in this window">
-                <p>
-                  Counts appear here as checks complete. Widen the window above, or submit a run in section
-                  4 — the local tier costs nothing, so a first pass over a list is free.
-                </p>
+              <Empty headline="No checks yet">
+                <p>No checks yet. Choose a longer period or start a run.</p>
               </Empty>
             ) : (
               <>
                 <table className="w-full max-w-3xl border-collapse text-left">
                   <caption className="record pb-2 text-left text-body-quiet">
-                    Verification results stored in the last {count(stats.window_days)} days, by verdict.
-                    Exact counts, not a sample.
+                    Results of the last {count(stats.window_days)} days.
                   </caption>
                   <tbody>
                     {orderedStatuses(stats.counts_by_status).map((status) => {
@@ -347,8 +339,7 @@ export default function Verification() {
                 </table>
 
                 <p className="record mt-3 text-body-quiet">
-                  {count(totalVerdicts)} verdicts in the window. A lead is counted once per check, so a
-                  re-verified address appears twice — this is a record of checks, not a census of the list.
+                  {count(totalVerdicts)} checks. An address that was checked twice counts twice.
                 </p>
               </>
             )}
@@ -356,11 +347,9 @@ export default function Verification() {
             {/* Spend, split by currency: summing two currencies would be a
                 number nobody can spend. */}
             <div className="mt-6">
-              <h3 className="font-display text-base font-semibold text-body">Spend in this window</h3>
+              <h3 className="heading">Cost</h3>
               {stats.spend.length === 0 ? (
-                <p className="record mt-2 text-body-quiet">
-                  Nothing has been billed to a provider in this window.
-                </p>
+                <p className="record mt-2 text-body-quiet">No paid checks in this period.</p>
               ) : (
                 <ul className="record mt-2 text-body">
                   {stats.spend.map((line) => (
@@ -376,15 +365,13 @@ export default function Verification() {
 
             {/* Accuracy, measured here, guarded by the sample floor. */}
             <div className="mt-6">
-              <h3 className="font-display text-base font-semibold text-body">
+              <h3 className="heading">
                 Did a provider's <span className="keyword">valid</span> hold up?
               </h3>
               {stats.provider_accuracy.length === 0 ? (
                 <p className="measure record mt-2 text-body-quiet">
-                  Nothing to measure yet. This compares each provider's{' '}
-                  <span className="keyword">valid</span> verdicts against the addresses that later
-                  hard-bounced — measured on this instance, from your own sending. No vendor's published
-                  accuracy figure appears anywhere in this product.
+                  This compares the addresses that a provider called <span className="keyword">valid</span>{' '}
+                  with the ones that bounced later.
                 </p>
               ) : (
                 <table className="mt-2 w-full max-w-3xl border-collapse text-left">
@@ -394,13 +381,13 @@ export default function Verification() {
                         Provider
                       </th>
                       <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
-                        Said valid
+                        Called valid
                       </th>
                       <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
                         Later bounced
                       </th>
                       <th scope="col" className="border-b border-stock-rule py-1.5 font-normal">
-                        Reportable
+                        Enough data
                       </th>
                     </tr>
                   </thead>
@@ -426,8 +413,8 @@ export default function Verification() {
                           </td>
                           <td className="border-b border-stock-rule py-2 text-body-quiet">
                             {row.above_sample_floor
-                              ? 'Yes — the two counts beside this are the whole measurement.'
-                              : `Not yet: ${count(row.sample_floor)} assertions are needed before a rate from this sample would mean anything, and a percentage is not shown until then.`}
+                              ? 'Yes'
+                              : `Not yet. It needs ${count(row.sample_floor)} results.`}
                           </td>
                         </tr>
                       )
@@ -441,7 +428,7 @@ export default function Verification() {
       </Section>
 
       {/* ── 3 · Providers and what a call costs ──────────────────────────── */}
-      <Section index={3} title="Providers, keys and what a call costs">
+      <Section index={3} title="Providers">
         {pricingState === 'loading' && <Loading what="the providers" />}
         {pricingState === 'error' && (
           <Failed
@@ -478,17 +465,14 @@ export default function Verification() {
             )}
 
             <p className="measure record mt-5 text-body-quiet">
-              A key is written once and never read back. This interface shows only whether one is stored,
-              which master key version sealed it, and when it was last replaced — no endpoint in this
-              product returns key material, so an operator who has lost a key pastes a new one rather than
-              recovering the old one.
+              Outhey encrypts each key and never shows it again. If you lose a key, enter a new one.
             </p>
           </>
         )}
       </Section>
 
-      {/* ── 4 · Plan a run ───────────────────────────────────────────────── */}
-      <Section index={4} title="Plan a run">
+      {/* ── 4 · New run ───────────────────────────────────────────────── */}
+      <Section index={4} title="New run">
         <RunPlanner
           lists={lists}
           pricing={pricing}
@@ -508,11 +492,8 @@ export default function Verification() {
         )}
 
         {runsState === 'ready' && runs.length === 0 && (
-          <Empty headline="No verification run has been submitted here">
-            <p>
-              Runs appear here the moment one is submitted, with its progress, its measured spend and the
-              leads inside it. Submit one in section 4.
-            </p>
+          <Empty headline="No runs yet">
+            <p>Start a run to see its progress, its cost and its leads.</p>
           </Empty>
         )}
 
@@ -612,11 +593,7 @@ export default function Verification() {
             </div>
 
             {runsCursor !== null && (
-              <button
-                type="button"
-                onClick={() => void loadMoreRuns()}
-                className="record mt-3 border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk"
-              >
+              <button type="button" onClick={() => void loadMoreRuns()} className="secondary mt-3">
                 Load older runs
               </button>
             )}
@@ -710,9 +687,9 @@ function ProviderCost({
     Date.now() - Date.parse(provider.rate_card_set_at) > 180 * 86_400_000
 
   return (
-    <div className="border border-stock-rule px-5 py-4">
+    <div className="rounded-2xl bg-stock-sunk px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h3 className="font-display text-base font-semibold text-body">
+        <h3 className="heading">
           {provider.display_name}{' '}
           <span className="record font-normal text-body-quiet">{provider.slug}</span>
         </h3>
@@ -725,24 +702,21 @@ function ProviderCost({
         <dt className="text-body-quiet">Key</dt>
         <dd className="text-body">
           {provider.has_key
-            ? 'stored and sealed — never readable back through this interface'
+            ? 'saved, not shown'
             : 'none stored, so this provider is skipped in the waterfall'}
         </dd>
 
         {provider.has_key && !provider.adapter_available && (
           <>
             <dt className="text-revision">Adapter</dt>
-            <dd className="text-revision">
-              A key is stored and this build has no adapter that can use it. The key is doing nothing; that
-              is a configuration problem, not a silent skip.
-            </dd>
+            <dd className="text-revision">The key is saved, but this version cannot use this provider.</dd>
           </>
         )}
 
-        <dt className="text-body-quiet">Your price per call</dt>
+        <dt className="text-body-quiet">Your price per check</dt>
         <dd className="text-body">
           {provider.unit_price === null
-            ? 'not recorded — no cost can be projected for a run until it is'
+            ? 'not recorded, so there is no estimate'
             : `${money(provider.unit_price, provider.currency)} · ${provider.price_source.replace(/_/g, ' ')} · set ${day(provider.rate_card_set_at)}`}
           {stale && ' · over six months old, check it against your latest invoice'}
         </dd>
@@ -754,7 +728,7 @@ function ProviderCost({
             : provider.observed_spend
                 .map(
                   (line) =>
-                    `${money(line.amount, line.currency)} over ${count(line.calls)} calls (${count(line.cached_calls)} free from cache)`,
+                    `${money(line.amount, line.currency)} for ${count(line.calls)} checks (${count(line.cached_calls)} from earlier results)`,
                 )
                 .join(' · ')}
         </dd>
@@ -768,7 +742,7 @@ function ProviderCost({
             value={price}
             onChange={(event) => setPrice(event.target.value.replace(/[^0-9.]/g, ''))}
             placeholder="0.004"
-            className="record max-w-28 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+            className="field max-w-28"
           />
         </label>
         <label className="record grid gap-1 text-body-quiet">
@@ -777,19 +751,19 @@ function ProviderCost({
             value={currency}
             onChange={(event) => setCurrency(event.target.value.replace(/[^A-Za-z]/g, '').slice(0, 3))}
             placeholder="usd"
-            className="record max-w-20 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+            className="field max-w-20"
           />
         </label>
         <button
           type="button"
           onClick={() => void save()}
           disabled={busy || price.trim() === '' || currency.trim().length !== 3}
-          className="record border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk disabled:opacity-40"
+          className="secondary"
         >
           {busy ? 'Saving…' : 'Record this price'}
         </button>
         <span className="record max-w-md text-body-quiet">
-          From your vendor's invoice. It is used for projections only and is never charged by this instance.
+          From the invoice of your provider. Used for estimates only.
         </span>
       </div>
 

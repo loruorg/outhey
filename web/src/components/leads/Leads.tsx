@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import LeadsTable from './LeadsTable'
 import Import from './Import'
+import { QualityNav } from './QualityUi'
 
 /**
  * The leads surface: the grid, and the import that feeds it.
@@ -27,5 +28,10 @@ export default function Leads() {
     )
   }
 
-  return <LeadsTable key={generation} onImport={() => setImporting(true)} />
+  return (
+    <>
+      <QualityNav current="leads" />
+      <LeadsTable key={generation} onImport={() => setImporting(true)} />
+    </>
+  )
 }

@@ -142,7 +142,7 @@ export default function Results(props: ResultsProps) {
   return (
     <section className="ds-results" aria-label="Contact results" aria-busy={busy}>
       <div className="ds-between">
-        <div className="ds-tabs">
+        <div className="tabs">
           <button
             type="button"
             disabled={busy}

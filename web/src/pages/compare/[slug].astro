@@ -1,0 +1,90 @@
+---
+import Site from '../../layouts/Site.astro'
+import Facts from '../../components/compare/Facts.astro'
+import Questions from '../../components/Questions.astro'
+import { path, rivals, title, type Rival } from '../../data/compare'
+
+export const getStaticPaths = () =>
+  rivals.map((rival) => ({ params: { slug: rival.slug }, props: { rival } }))
+const { rival } = Astro.props as { rival: Rival }
+---
+
+<Site title={title(rival) + ' | Outhey'} description={rival.answer} wide>
+  <h1>{title(rival)}</h1>
+  <p class="lead">{rival.answer}</p>
+  <Facts rivals={[rival]} sources />
+  <div class="choose">
+    <section>
+      <h2>Choose {rival.name} if</h2>
+      <ul>{rival.theirs.map((reason) => <li>{reason}</li>)}</ul>
+    </section>
+    <section>
+      <h2>Choose Outhey if</h2>
+      <ul>{rival.ours.map((reason) => <li>{reason}</li>)}</ul>
+    </section>
+  </div>
+  <section class="move">
+    <h2>Move from {rival.name}</h2>
+    <p>{rival.move}</p>
+  </section>
+  <Questions questions={rival.questions} />
+  <p class="others">
+    {rivals.filter((other) => other !== rival).map((other) => <a href={path(other)}>{title(other)}</a>)}
+  </p>
+</Site>
+<style>
+  .choose {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  section {
+    padding: 28px;
+    border-radius: 28px;
+    background: var(--card);
+  }
+  .move {
+    margin-top: 8px;
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 620;
+    margin-bottom: 10px;
+  }
+  ul {
+    display: grid;
+    gap: 10px;
+  }
+  li,
+  .move p {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  .move p {
+    max-width: 78ch;
+  }
+  .others {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 40px;
+    font-size: 14px;
+  }
+  .others a {
+    padding: 9px 16px;
+    border-radius: var(--pill);
+    background: var(--quiet);
+    font-weight: 540;
+  }
+  @media (max-width: 730px) {
+    .choose {
+      grid-template-columns: 1fr;
+    }
+    section {
+      padding: 22px 20px;
+      border-radius: 22px;
+    }
+  }
+</style>

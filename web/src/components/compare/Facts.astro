@@ -1,0 +1,96 @@
+---
+import { outhey, topics, type Rival, type Topic } from '../../data/compare'
+interface Props {
+  rivals: Rival[]
+  keys?: Topic[]
+  /** A page about one product links each fact to the page that states it. */
+  sources?: boolean
+}
+const { rivals, keys = Object.keys(topics) as Topic[], sources = false } = Astro.props
+---
+
+<div class="facts" tabindex="0" role="region" aria-label="Comparison">
+  <table>
+    <thead>
+      <tr>
+        <td></td>
+        <th scope="col">Outhey</th>
+        {
+          rivals.map((rival) => (
+            <th scope="col">
+              {sources ? rival.name : <a href={'/compare/' + rival.slug}>{rival.name}</a>}
+            </th>
+          ))
+        }
+      </tr>
+    </thead>
+    <tbody>
+      {
+        keys.map((key) => (
+          <tr>
+            <th scope="row">{topics[key]}</th>
+            {[outhey, ...rivals.map((rival) => rival.facts)].map((facts) => (
+              <td>
+                {sources && facts[key].source ? (
+                  <a href={facts[key].source}>{facts[key].text}</a>
+                ) : (
+                  facts[key].text
+                )}
+              </td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>
+<style>
+  .facts {
+    overflow-x: auto;
+    padding: 8px;
+    border-radius: 28px;
+    background: var(--card);
+  }
+  table {
+    width: 100%;
+    border-spacing: 0;
+    border-collapse: separate;
+    font-size: 14px;
+    line-height: 1.45;
+    text-align: left;
+  }
+  th,
+  td {
+    padding: 11px 16px;
+    vertical-align: top;
+    font-weight: 420;
+    min-width: 142px;
+  }
+  thead th {
+    font-size: 15px;
+    font-weight: 620;
+  }
+  tbody th {
+    color: var(--muted);
+  }
+  /* The column of Outhey is one raised sheet. */
+  tr > :nth-child(2) {
+    background: var(--canvas);
+    font-weight: 540;
+    min-width: 190px;
+  }
+  thead th:nth-child(2) {
+    border-radius: 20px 20px 0 0;
+  }
+  tbody tr:last-child td:nth-child(2) {
+    border-radius: 0 0 20px 20px;
+  }
+  a {
+    text-decoration: underline;
+    text-decoration-color: var(--rule);
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+</style>

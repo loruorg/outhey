@@ -52,26 +52,24 @@ export const STATUS_POLICY: Record<string, StatusPolicy> = {
   catch_all: {
     id: 'catch_all',
     label: 'Catch-all',
-    atSendTime: 'Sends under the catch-all contract: its own bucket, capped share, paused on bounces.',
+    atSendTime: 'Sent slowly and in a small share. Stops after bounces.',
     because:
-      'This domain accepts all mail, so acceptance proves nothing. These ramp separately and stop if they bounce.',
+      'This domain accepts all addresses, so the mailbox is not confirmed. Outhey sends slowly and stops after bounces.',
     tone: 'conformance',
   },
   risky: RISKY_DEFAULT,
   unknown: {
     id: 'unknown',
     label: 'Unknown',
-    atSendTime:
-      'Held out where a verification provider is configured; sendable with a warning where none is.',
+    atSendTime: 'Not sent if you use a verification provider. Otherwise sent with a warning.',
     because: 'A failed check is not a pass.',
     tone: 'conformance',
   },
   unverified: {
     id: 'unverified',
     label: 'Unverified',
-    atSendTime:
-      'Held pending verification where a verify chain exists; sendable with a warning on an instance with no provider.',
-    because: 'Not checked yet. Verification runs before the first send, not as a sweep over rows nobody will email.',
+    atSendTime: 'Waits for verification if you use a provider. Otherwise sent with a warning.',
+    because: 'Not checked yet. Outhey checks it before the first email.',
     tone: 'quiet',
   },
 }
@@ -117,7 +115,7 @@ export function policyFor(status: string, sub: string | null): StatusPolicy {
       id: status,
       label: status,
       atSendTime: 'Unknown to this version of the interface.',
-      because: 'This status was introduced after this page was built. Treat it as unverified.',
+      because: 'Unknown status. Treat it as not verified.',
       tone: 'quiet',
     }
   }

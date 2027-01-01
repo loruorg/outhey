@@ -1,16 +1,15 @@
 .connect-page {
   display: grid;
-  gap: 22px;
+  gap: 16px;
   min-width: 0;
-  padding: clamp(16px, 2.5vw, 34px);
+  padding: clamp(14px, 1.8vw, 24px);
   font-size: 14px;
   line-height: 1.45;
   container-type: inline-size;
 }
 .connect-page h2 {
-  font-size: 18px;
-  font-weight: 630;
-  letter-spacing: -0.03em;
+  font-size: var(--title);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .connect-page h3,
@@ -56,15 +55,14 @@
   justify-content: flex-end;
   gap: 5px;
 }
-.connect-tab,
 .connect-button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  min-height: 34px;
-  padding: 6px 9px;
+  min-height: 32px;
+  padding: 0 12px;
   gap: 6px;
-  border-radius: 8px;
+  border-radius: var(--pill);
   color: var(--muted);
   font-size: 13px;
   font-weight: 540;
@@ -75,10 +73,6 @@
 a.connect-button {
   justify-self: start;
   color: var(--accent);
-}
-.connect-tab[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--soft);
 }
 .connect-list {
   min-width: 0;
@@ -91,11 +85,8 @@ a.connect-button {
   grid-template-columns: 22px minmax(140px, 1fr) minmax(170px, auto) auto;
   align-items: center;
   gap: 12px;
-  padding: 15px 0;
+  padding: 9px 0;
   font-size: 13px;
-}
-.connect-row + .connect-row {
-  border-top: 1px solid var(--rule);
 }
 .connect-info {
   display: grid;
@@ -108,9 +99,8 @@ a.connect-button {
 }
 .connect-directory {
   display: grid;
-  margin-top: -10px;
   grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 .connect-link {
   display: grid;
@@ -118,9 +108,9 @@ a.connect-button {
   grid-template-columns: 22px 1fr 16px;
   gap: 12px;
   text-align: left;
-  padding: 18px;
+  padding: 14px 16px;
   background: var(--paper);
-  border-radius: 12px;
+  border-radius: 16px;
   font-weight: 590;
   transition: background-color 160ms var(--ease-out);
 }
@@ -135,17 +125,15 @@ a.connect-button {
 }
 @media (hover: hover) {
   .connect-button:hover,
-  .connect-tab[aria-pressed='false']:hover,
   .connect-choices label:hover {
     background: var(--quiet);
     color: var(--ink);
   }
   .connect-link:hover {
-    background: var(--soft);
+    background: var(--quiet);
   }
   .connect-link:hover svg:last-child {
     color: var(--accent);
-    transform: scale(1.15);
   }
 }
 .connect-docs {
@@ -187,10 +175,10 @@ a.connect-button {
 }
 .connect-panel :is(input:not([type='checkbox']), select) {
   width: 100%;
-  height: 39px;
+  height: 36px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  border-radius: var(--field);
   min-width: 0;
   background: var(--surface);
   font-weight: 430;
@@ -325,10 +313,6 @@ a.connect-button {
   }
   .connect-row .connect-actions {
     grid-column: 1/-1;
-  }
-  .connect-tab {
-    padding-inline: 7px;
-    gap: 4px;
   }
   .connect-link {
     padding: 14px;

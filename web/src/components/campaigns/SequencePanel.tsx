@@ -346,7 +346,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
             </div>
           )}
           {step && (
-            <nav className="cp-tabs" aria-label="Email variants">
+            <nav className="tabs" aria-label="Email variants">
               {step.variants.map((v) => (
                 <button
                   key={v.id}
@@ -462,7 +462,7 @@ export default function SequencePanel({ campaign, onChanged, onDirty }: Props) {
                   )}
                 </fieldset>
                 <div className="cp-row">
-                  <div className="cp-tabs" role="group" aria-label="Message format">
+                  <div className="tabs" role="group" aria-label="Message format">
                     <button
                       type="button"
                       aria-pressed={format === 'body_text'}

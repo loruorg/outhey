@@ -52,7 +52,7 @@ function Row({
   children: ReactNode
 }) {
   return (
-    <div className="border-b border-stock-rule px-6 py-3 last:border-b-0">
+    <div className="px-5 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <dt className="record w-40 shrink-0 text-body-quiet">{label}</dt>
         <dd className={`record font-semibold ${verdictInk(verdict, why)}`}>{state}</dd>
@@ -81,8 +81,8 @@ function Unreadable({
   return (
     <Row label={label} verdict="unknown" state="Could not read" why={fact.why}>
       {fact.why === 'forbidden'
-        ? `This role may not read ${what}, so this instance state is unknown rather than off. Ask an owner, or open this page with a role that has the permission.`
-        : `${what} did not load, so this state is unknown rather than off — nothing here was inferred from the failure. ${fact.detail}`}
+        ? `Your role cannot see ${what}. Ask an owner.`
+        : `${what} did not load. ${fact.detail}`}
     </Row>
   )
 }
@@ -100,11 +100,7 @@ function Billing({ fact }: { fact: Fact<SystemInfo> }) {
           workspace.
         </>
       ) : (
-        <>
-          <Env name="TP_BILLING_ENABLED" /> is unset or false. No billing route is mounted and every
-          entitlement is unlimited. This is the default for a self-hosted install and nothing is degraded by
-          it.
-        </>
+        <>Billing is off, so there are no limits. This is normal on your own server.</>
       )}
     </Row>
   )
@@ -112,28 +108,21 @@ function Billing({ fact }: { fact: Fact<SystemInfo> }) {
 
 function Relay({ fact }: { fact: Fact<SystemInfo> }) {
   if (!fact.known) {
-    return <Unreadable label="SMTP relay" fact={fact} what="the instance information" />
+    return <Unreadable label="Email from this server" fact={fact} what="the instance information" />
   }
   const on = fact.value.providers_configured.transactional_smtp
   return (
-    <Row label="SMTP relay" verdict={on ? 'on' : 'off'} state={on ? 'Configured' : 'Not configured'}>
+    <Row
+      label="Email from this server"
+      verdict={on ? 'on' : 'off'}
+      state={on ? 'Configured' : 'Not configured'}
+    >
       {on ? (
-        <>
-          A transactional relay is configured, so invitations and password resets are sent by this instance.{' '}
-          <strong>
-            Notification email additionally needs the discrete <Env name="TP_SMTP_HOST" /> and{' '}
-            <Env name="TP_SMTP_PORT" /> form.
-          </strong>{' '}
-          The one-line <Env name="TP_SMTP_URL" /> is accepted by the loader but this build does not
-          decompose it into a host and a port, so alerts configured that way fail at send time and say so in
-          the delivery log rather than connecting to the wrong place.
-        </>
+        <>This server can send invitations, password resets and alerts.</>
       ) : (
         <>
-          No relay is set — <Env name="TP_SMTP_HOST" /> and <Env name="TP_MAIL_FROM" />, or the one-line{' '}
-          <Env name="TP_SMTP_URL" />. This instance sends no transactional mail of its own: an invitation
-          returns a link to pass on yourself, and a password reset is issued from the CLI. Campaign sending
-          is unaffected — that goes through the mailboxes you connected.
+          Set <Env name="TP_SMTP_HOST" /> and <Env name="TP_MAIL_FROM" /> to send invitations, password
+          resets and alerts. Campaigns do not need this. They use your mailboxes.
         </>
       )}
     </Row>
@@ -154,7 +143,7 @@ function Model({ model, system }: { model: Fact<ModelStatus>; system: Fact<Syste
     const status = model.value
     return (
       <Row
-        label="AI model provider"
+        label="AI model"
         verdict={status.configured ? 'on' : 'off'}
         state={status.configured ? 'Configured' : 'Not configured'}
       >
@@ -179,11 +168,7 @@ function Model({ model, system }: { model: Fact<ModelStatus>; system: Fact<Syste
   if (system.known) {
     const on = system.value.providers_configured.llm
     return (
-      <Row
-        label="AI model provider"
-        verdict={on ? 'on' : 'off'}
-        state={on ? 'Configured on the instance' : 'Not configured on the instance'}
-      >
+      <Row label="AI model" verdict={on ? 'on' : 'off'} state={on ? 'Configured' : 'Not configured'}>
         The workspace settings are unavailable.{' '}
         {system.value.features.workspace_provider_keys
           ? 'A workspace can use its own provider key.'
@@ -192,7 +177,7 @@ function Model({ model, system }: { model: Fact<ModelStatus>; system: Fact<Syste
     )
   }
 
-  return <Unreadable label="AI model provider" fact={model} what="the model status" />
+  return <Unreadable label="AI model" fact={model} what="the model status" />
 }
 
 /**
@@ -207,23 +192,13 @@ function Verification({ fact }: { fact: Fact<VerificationPolicy> }) {
   return (
     <Row label="Verification" verdict={on ? 'on' : 'off'} state={on ? 'Configured' : 'Not configured'}>
       {on ? (
-        <>
-          A provider with a usable adapter and a stored key takes part in the waterfall for this workspace.
-          Its order, pricing and measured spend are on the verification screen.
-        </>
+        <>See the providers, their order and their cost in Verification.</>
       ) : (
         <>
-          No provider with a usable key is configured for this workspace. Providers are stored per workspace
-          rather than in the environment, so there is no variable to set — add one on the verification
-          screen. Leads stay sendable meanwhile: with nothing configured, verification status is simply not
-          a send-time gate.
+          Outhey checks the address format and DNS. Add a provider in Verification to check mailboxes too.
         </>
       )}
-      {adapters.length > 0 ? (
-        <> This build ships adapters for {adapters.join(', ')}.</>
-      ) : (
-        <> This build ships no verification adapters.</>
-      )}
+      {adapters.length > 0 && <> Providers: {adapters.join(', ')}.</>}
     </Row>
   )
 }
@@ -247,8 +222,8 @@ function Build({ info }: { info: SystemInfo }) {
   ]
 
   return (
-    <div className="border-t border-stock-rule px-6 py-4">
-      <h3 className="record font-semibold text-body">This build</h3>
+    <div className="px-5 py-3">
+      <h3 className="record font-semibold text-body">Version</h3>
       <dl className="record mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-[10rem_1fr]">
         <dt className="text-body-quiet">Version</dt>
         <dd className="text-body">
@@ -257,18 +232,16 @@ function Build({ info }: { info: SystemInfo }) {
 
         <dt className="text-body-quiet">Commit</dt>
         <dd className={info.git_sha === null ? 'text-body-quiet' : 'text-body'}>
-          {info.git_sha ?? 'Not recorded by this build'}
+          {info.git_sha ?? 'Not recorded'}
         </dd>
 
         <dt className="text-body-quiet">Built</dt>
         <dd className={info.built_at === null ? 'text-body-quiet' : 'text-body'}>
-          {info.built_at === null ? 'Not recorded by this build' : stamp(info.built_at)}
+          {info.built_at === null ? 'Not recorded' : stamp(info.built_at)}
         </dd>
 
         <dt className="text-body-quiet">Schema</dt>
-        <dd className="text-body">
-          {info.schema_version} · {info.migration_count} migrations embedded
-        </dd>
+        <dd className="text-body">{info.schema_version}</dd>
 
         <dt className="text-body-quiet">Public URL</dt>
         <dd className="min-w-0 break-words text-body">{info.public_url}</dd>
@@ -295,18 +268,15 @@ function Build({ info }: { info: SystemInfo }) {
 
 export default function InstanceStatePanel({ state }: { state: State }) {
   return (
-    <section aria-labelledby="instance-state" className="bg-stock-sunk">
-      <div className="px-6 pt-5 pb-2">
-        <h2 id="instance-state" className="font-display text-base font-semibold text-body">
-          Instance state
+    <section aria-labelledby="instance-state">
+      <div className="px-5 pt-5 pb-2">
+        <h2 id="instance-state" className="heading">
+          This server
         </h2>
-        <p className="measure record mt-1 text-body-quiet">
-          What this install is switched on to do. Each of these is inert by design when unset — an instance
-          with billing off and no model key is a correctly working instance, not a misconfigured one.
-        </p>
+        <p className="measure record mt-1 text-body-quiet">What this server can do now.</p>
       </div>
 
-      <dl className="border-t border-stock-rule">
+      <dl>
         <Billing fact={state.system} />
         <Relay fact={state.system} />
         <Model model={state.model} system={state.system} />

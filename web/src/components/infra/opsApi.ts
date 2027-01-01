@@ -73,10 +73,7 @@ export async function apiAction<T>(path: string, body?: unknown): Promise<T> {
       title?: string
       detail?: string
     } | null
-    throw new ApiError(
-      problem?.detail ?? problem?.title ?? `Request failed with ${res.status}`,
-      res.status,
-    )
+    throw new ApiError(problem?.detail ?? problem?.title ?? `Request failed with ${res.status}`, res.status)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -263,14 +260,7 @@ export interface EventTypeList {
 }
 
 /** The `actor_kind` values the schema's CHECK constraint allows. */
-export const ACTOR_KINDS = [
-  'user',
-  'api_key',
-  'system',
-  'automation',
-  'agent',
-  'provider',
-] as const
+export const ACTOR_KINDS = ['user', 'api_key', 'system', 'automation', 'agent', 'provider'] as const
 
 // ── notifications ───────────────────────────────────────────────────────────
 
@@ -362,9 +352,9 @@ export function duration(seconds: number): string {
 
 /** An absolute instant, for a log line where "3h ago" is not precise enough. */
 export function stamp(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return 'N/A'
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   return at.toISOString().replace('T', ' ').slice(0, 19)
 }
 

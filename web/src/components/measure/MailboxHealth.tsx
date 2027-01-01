@@ -55,12 +55,10 @@ export default function MailboxHealth(): ReactNode {
   }
   if (mailboxes.length === 0) {
     return (
-      <Empty title="No mailboxes are connected">
+      <Empty title="No mailboxes yet">
         <p>
-          Health is computed per mailbox from what receiving servers actually said to it — bounce
-          and complaint rates, block responses, authentication results and deferral pressure.
-          Connect a mailbox and the named signals appear here as evidence arrives, one at a time,
-          each marked measured or not measured.
+          Outhey reads the health of a mailbox from the answers of receiving servers. Connect a mailbox to
+          start.
         </p>
       </Empty>
     )
@@ -76,11 +74,11 @@ export default function MailboxHealth(): ReactNode {
           id="health-mailbox"
           value={selected}
           onChange={(event) => setSelected(event.target.value)}
-          className="record min-w-0 max-w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+          className="field min-w-0 max-w-full"
         >
           {mailboxes.map((mailbox) => (
             <option key={mailbox.id} value={mailbox.id}>
-              {mailbox.email} — {mailbox.status}
+              {mailbox.email}: {mailbox.status}
             </option>
           ))}
         </select>
@@ -119,7 +117,12 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
     return () => controller.abort()
   }, [load])
 
-  if (state === 'loading') return <div className="mt-4"><Loading what="the health signals" /></div>
+  if (state === 'loading')
+    return (
+      <div className="mt-4">
+        <Loading what="the health signals" />
+      </div>
+    )
   if (state === 'error') {
     return (
       <div className="mt-4">
@@ -137,11 +140,9 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
       <div>
         <p className="measure record text-body-quiet">{health.no_composite_note}</p>
         <dl className="mt-3">
-          <SummaryLine label="Rotation weight">
+          <SummaryLine label="Sending weight">
             {weight === null ? (
-              <span className="text-body-quiet">
-                Not computed yet — no rotation decision has been made for this mailbox.
-              </span>
+              <span className="text-body-quiet">Not calculated yet.</span>
             ) : (
               <span className="tabular-nums">{weight.toFixed(4)}</span>
             )}
@@ -149,9 +150,9 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
           <SummaryLine label="Signals measured">
             {measured ? `${measured[0]} of ${measured[1]}` : 'None yet'}
           </SummaryLine>
-          <SummaryLine label="Coverage floor">
+          <SummaryLine label="Lowest weight">
             {health.coverage_floor_applied
-              ? 'Applied — too few signals were measurable, so the weight was floored rather than inferred from the ones that were.'
+              ? 'Applied. Too few signals have data, so the lowest weight is used.'
               : 'Not applied.'}
           </SummaryLine>
           {health.attention && (
@@ -163,11 +164,10 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
       </div>
 
       <div>
-        <h3 className="font-display text-base font-semibold text-body">Named signals</h3>
+        <h3 className="heading">Signals</h3>
         {health.signals.length === 0 ? (
           <p className="measure record mt-2 text-body-quiet">
-            No signal has been computed for this mailbox yet. Signals appear as receiving servers
-            respond to real sends; none is inferred from the others.
+            No signal has data yet. They appear after the first emails.
           </p>
         ) : (
           <ul className="mt-3">
@@ -178,24 +178,17 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
               const coverage = num(signal.coverage_rate)
               const unmeasured = signal.state !== 'measured'
               return (
-                <li
-                  key={signal.signal_key}
-                  className="border-b border-stock-rule py-4 last:border-b-0"
-                >
+                <li key={signal.signal_key} className="py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                     <h4 className="text-sm font-semibold text-body">{signal.label}</h4>
-                    <VerdictMark
-                      verdict={unmeasured ? 'not_readable' : severityVerdict(signal.severity)}
-                    />
+                    <VerdictMark verdict={unmeasured ? 'not_readable' : severityVerdict(signal.severity)} />
                   </div>
-                  <p className="measure mt-1 text-sm text-body-quiet">
-                    {signal.source_description}
-                  </p>
+                  <p className="measure mt-1 text-sm text-body-quiet">{signal.source_description}</p>
                   <dl className="record mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-2">
                     <Pair label="Value">
                       {unmeasured || value === null ? (
                         <span className="text-body-quiet">
-                          not measured{signal.no_data_reason ? ` — ${signal.no_data_reason}` : ''}
+                          not measured{signal.no_data_reason ? `: ${signal.no_data_reason}` : ''}
                         </span>
                       ) : (
                         <span className="tabular-nums">
@@ -215,24 +208,24 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
                         <span className="text-body-quiet">none set</span>
                       ) : (
                         <span className="tabular-nums">
-                          warn {warn ?? '—'} · act {act ?? '—'}
+                          warn {warn ?? 'none'} · act {act ?? 'none'}
                         </span>
                       )}
                     </Pair>
                     <Pair label="Window">
                       {signal.window_start
                         ? `${stamp(signal.window_start)} → ${stamp(signal.window_end)}`
-                        : '—'}
+                        : 'N/A'}
                     </Pair>
                     <Pair label="Evidence">
                       {signal.evidence_count === null
-                        ? '—'
+                        ? 'N/A'
                         : `${count(signal.evidence_count)} ${signal.evidence_kind ?? 'rows'}`}
                     </Pair>
                     {coverage !== null && (
                       <Pair label="Coverage">
-                        <span className="tabular-nums">{(coverage * 100).toFixed(1)}%</span> of the
-                        volume in this window is measurable for this signal
+                        <span className="tabular-nums">{(coverage * 100).toFixed(1)}%</span> of the emails
+                        count for this signal
                       </Pair>
                     )}
                     <Pair label="Computed">{stamp(signal.computed_at)}</Pair>
@@ -243,13 +236,9 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
                     </p>
                   )}
                   {signal.unmeasurable_note && (
-                    <p className="measure record mt-1 text-body-quiet">
-                      {signal.unmeasurable_note}
-                    </p>
+                    <p className="measure record mt-1 text-body-quiet">{signal.unmeasurable_note}</p>
                   )}
-                  {signal.detail && (
-                    <p className="measure record mt-1 text-body">{signal.detail}</p>
-                  )}
+                  {signal.detail && <p className="measure record mt-1 text-body">{signal.detail}</p>}
                 </li>
               )
             })}
@@ -258,18 +247,13 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
       </div>
 
       <div>
-        <h3 className="font-display text-base font-semibold text-body">
-          Rotation ladder — how the weight was reached
-        </h3>
+        <h3 className="heading">How the sending weight was calculated</h3>
         <p className="measure mt-1 text-sm text-body-quiet">
-          Each rung applies one signal's multiplier to the running weight, in order. A gate rung
-          sets the weight outright and the rungs below it do not run. The arithmetic is here so it
-          can be checked by hand rather than trusted.
+          Each step multiplies the weight by the factor of one signal. A signal that blocks sets the weight
+          and ends the calculation.
         </p>
         {health.rungs.length === 0 ? (
-          <p className="measure record mt-3 text-body-quiet">
-            No rotation decision has been recorded for this mailbox yet.
-          </p>
+          <p className="measure record mt-3 text-body-quiet">Not calculated yet.</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="record w-full min-w-[46rem] border-collapse text-left">
@@ -295,7 +279,7 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
                     Multiplier
                   </th>
                   <th scope="col" className="py-1 text-right font-normal">
-                    Running weight
+                    Weight
                   </th>
                 </tr>
               </thead>
@@ -313,17 +297,15 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
                       {rung.is_gate && <span className="keyword ml-2">Gate</span>}
                     </td>
                     <td className="py-1 pr-4 text-body-quiet">{humanise(rung.signal_state)}</td>
+                    <td className="py-1 pr-4 text-right text-body-quiet">{rung.signal_value ?? 'N/A'}</td>
                     <td className="py-1 pr-4 text-right text-body-quiet">
-                      {rung.signal_value ?? '—'}
+                      {rung.threshold_applied ?? 'N/A'}
                     </td>
                     <td className="py-1 pr-4 text-right text-body-quiet">
-                      {rung.threshold_applied ?? '—'}
-                    </td>
-                    <td className="py-1 pr-4 text-right text-body-quiet">
-                      {rung.multiplier === null ? '—' : rung.multiplier.toFixed(4)}
+                      {rung.multiplier === null ? 'N/A' : rung.multiplier.toFixed(4)}
                     </td>
                     <td className="py-1 text-right text-body">
-                      {rung.running_weight === null ? '—' : rung.running_weight.toFixed(4)}
+                      {rung.running_weight === null ? 'N/A' : rung.running_weight.toFixed(4)}
                     </td>
                   </tr>
                 ))}
@@ -349,7 +331,7 @@ function HealthDetail({ mailboxId }: { mailboxId: string }): ReactNode {
 
 function SummaryLine({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
-    <div className="grid grid-cols-[minmax(9rem,12rem)_1fr] gap-x-4 border-b border-stock-rule py-1.5 last:border-b-0">
+    <div className="grid grid-cols-[minmax(9rem,12rem)_1fr] gap-x-4 py-1.5">
       <dt className="record text-body-quiet">{label}</dt>
       <dd className="record min-w-0 text-body">{children}</dd>
     </div>

@@ -46,8 +46,8 @@ const COLUMNS = 9
 
 /** The reference band: three answers, each one line until asked for. */
 const ASIDES = [
-  { id: 'verification', label: 'What each verification status does at send time' },
-  { id: 'explain', label: 'Why is an address not here?' },
+  { id: 'verification', label: 'What each status means' },
+  { id: 'explain', label: 'Why is an address missing?' },
   { id: 'enrichment', label: 'Enrichment' },
 ] as const
 
@@ -67,7 +67,7 @@ function fullName(lead: Lead): string {
   const parts = [lead.first_name, lead.last_name].filter(
     (part): part is string => part !== null && part.trim() !== '',
   )
-  return parts.length === 0 ? '—' : parts.join(' ')
+  return parts.length === 0 ? '' : parts.join(' ')
 }
 
 function day(iso: string | null): string {
@@ -437,7 +437,7 @@ export default function LeadsTable({ onImport }: Props) {
       })
       setOutcome({
         tone: 'quiet',
-        text: `${count(result.changed)} removed from ${list.name}. ${count(result.unchanged)} were not on it. The leads themselves are untouched.`,
+        text: `${count(result.changed)} removed from ${list.name}. ${count(result.unchanged)} were not on it.`,
       })
       void loadFirstPage(query)
     } catch (cause) {
@@ -470,7 +470,7 @@ export default function LeadsTable({ onImport }: Props) {
       tone: refused.length > 0 ? 'revision' : 'quiet',
       text:
         refused.length > 0
-          ? `${count(recycled.length)} recycled. ${count(refused.length)} refused: ${refused[0]?.reason ?? 'no reason given'}`
+          ? `${count(recycled.length)} deleted. ${count(refused.length)} refused: ${refused[0]?.reason ?? 'no reason given'}`
           : `${count(recycled.length)} moved to the recycle bin, recoverable for the recycle window.`,
       undo:
         recycled.length === 0
@@ -508,11 +508,7 @@ export default function LeadsTable({ onImport }: Props) {
     )
 
   const headerButton = (column: SortColumn, label: string) => (
-    <button
-      type="button"
-      onClick={() => sortBy(column)}
-      className="record inline-flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
-    >
+    <button type="button" onClick={() => sortBy(column)} className="plain inline-flex items-center gap-1">
       {label}
       {sortMark(column)}
     </button>
@@ -525,7 +521,7 @@ export default function LeadsTable({ onImport }: Props) {
           {contactError}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stock-rule px-6 py-3">
+      <div className="bar">
         <input
           ref={searchRef}
           value={search}
@@ -535,7 +531,7 @@ export default function LeadsTable({ onImport }: Props) {
           }}
           placeholder="Search email, name or company"
           aria-label="Search leads"
-          className="record min-w-56 flex-1 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+          className="field min-w-56 flex-1"
         />
 
         <label className="record flex items-center gap-2 text-body-quiet">
@@ -546,7 +542,7 @@ export default function LeadsTable({ onImport }: Props) {
               setActiveSegment(null)
               setQuery((prev) => ({ ...prev, listId: event.target.value }))
             }}
-            className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field"
           >
             <option value="">Any</option>
             {lists.map((entry) => (
@@ -569,7 +565,7 @@ export default function LeadsTable({ onImport }: Props) {
                 suppressed: value === 'true' || value === 'false' ? value : '',
               }))
             }}
-            className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field"
           >
             <option value="">Any</option>
             <option value="false">Not suppressed</option>
@@ -604,11 +600,7 @@ export default function LeadsTable({ onImport }: Props) {
         <button className="work-button" type="button" onClick={() => setEditor('list')}>
           New list
         </button>
-        <button
-          type="button"
-          onClick={onImport}
-          className="record ml-auto inline-flex items-center gap-2 bg-ink px-4 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-        >
+        <button type="button" onClick={onImport} className="action ml-auto">
           <Upload aria-hidden="true" className="h-3.5 w-3.5" />
           Import a file
         </button>
@@ -616,7 +608,7 @@ export default function LeadsTable({ onImport }: Props) {
 
       {/* Verification filter. Checkboxes rather than a multi-select, because
           the set is six long and an operator picks two of them constantly. */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-stock-rule px-6 py-2">
+      <div className="bar">
         <span className="record text-body-quiet">Verification</span>
         {STATUS_ORDER.map((id) => {
           const policy = policyFor(id, null)
@@ -645,67 +637,63 @@ export default function LeadsTable({ onImport }: Props) {
           <button
             type="button"
             onClick={() => setQuery((prev) => ({ ...prev, statuses: [] }))}
-            className="record text-body-quiet hover:text-body"
+            className="plain"
           >
             Clear
           </button>
         )}
       </div>
 
-      <SegmentBar
-        segments={segments}
-        query={query}
-        activeId={activeSegment}
-        onApply={applySegment}
-        onSave={(name) => {
-          const segment: Segment = {
-            id: `${Date.now().toString(36)}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-            name,
-            query,
-          }
-          persist([...segments, segment])
-          setActiveSegment(segment.id)
-        }}
-        onDelete={(id) => {
-          persist(segments.filter((entry) => entry.id !== id))
-          setActiveSegment(null)
-        }}
-      />
-
-      {/* Reference band. Three answers an operator needs at the grid and
-          nowhere else, each one line until asked for. */}
-      <div className="border-b border-stock-rule px-6 py-2">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 pr-5">
+        <SegmentBar
+          segments={segments}
+          query={query}
+          activeId={activeSegment}
+          onApply={applySegment}
+          onSave={(name) => {
+            const segment: Segment = {
+              id: `${Date.now().toString(36)}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+              name,
+              query,
+            }
+            persist([...segments, segment])
+            setActiveSegment(segment.id)
+          }}
+          onDelete={(id) => {
+            persist(segments.filter((entry) => entry.id !== id))
+            setActiveSegment(null)
+          }}
+        />
+        <div className="tabs">
           {ASIDES.map((entry) => (
             <button
               key={entry.id}
               type="button"
               onClick={() => setAside((prev) => (prev === entry.id ? null : entry.id))}
               aria-expanded={aside === entry.id}
-              className={`record transition-colors duration-150 ${
-                aside === entry.id
-                  ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                  : 'text-body-quiet hover:text-body'
-              }`}
             >
               {entry.label}
             </button>
           ))}
         </div>
-        {aside === 'verification' && <VerificationLegend />}
-        {aside === 'explain' && <ExplainPanel />}
-        {aside === 'enrichment' && (
-          <EnrichmentPanel
-            selectedEmails={rows
-              .filter((row) => selected.has(row.id) && row.email)
-              .map((row) => row.email ?? '')}
-          />
-        )}
       </div>
+      {aside && (
+        <div className="px-5 pb-3">
+          {aside === 'verification' && <VerificationLegend />}
+          {aside === 'explain' && <ExplainPanel />}
+          {aside === 'enrichment' && (
+            <EnrichmentPanel
+              selectedEmails={rows
+                .filter((row) => selected.has(row.id) && row.email)
+                .map((row) => row.email ?? '')}
+            />
+          )}
+        </div>
+      )}
 
       {/* Bulk bar. Costs no vertical space until something is selected. */}
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stock-rule bg-stock-sunk px-6 py-2">
+        <div className="bar bg-stock-sunk">
           <span className="record text-body">{count(selected.size)} selected</span>
           <ContactTools ids={selectedIds} disabled={busy} onSaved={() => void loadFirstPage(query)} />
 
@@ -714,7 +702,7 @@ export default function LeadsTable({ onImport }: Props) {
               value={targetList}
               onChange={(event) => setTargetList(event.target.value)}
               aria-label="List to add the selection to"
-              className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field"
             >
               <option value="">Choose a list…</option>
               {lists.map((entry) => (
@@ -727,19 +715,14 @@ export default function LeadsTable({ onImport }: Props) {
               type="button"
               disabled={busy || targetList === ''}
               onClick={() => void addToList()}
-              className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-40"
+              className="plain"
             >
               Add {count(selected.size)}
             </button>
           </span>
 
           {query.listId !== '' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void removeFromList()}
-              className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-40"
-            >
+            <button type="button" disabled={busy} onClick={() => void removeFromList()} className="plain">
               Remove {count(selected.size)} from {listName ?? 'this list'}
             </button>
           )}
@@ -748,23 +731,19 @@ export default function LeadsTable({ onImport }: Props) {
             type="button"
             disabled={busy}
             onClick={() => void recycle()}
-            className="record text-body-quiet transition-colors duration-150 hover:text-revision disabled:opacity-40"
+            className="plain hover:text-revision"
           >
             Recycle {count(selected.size)}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setSelected(new Set())}
-            className="record ml-auto text-body-quiet hover:text-body"
-          >
-            Clear <kbd className="text-[0.625rem]">Esc</kbd>
+          <button type="button" onClick={() => setSelected(new Set())} className="plain ml-auto">
+            Clear <kbd>Esc</kbd>
           </button>
         </div>
       )}
 
       {outcome !== null && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stock-rule px-6 py-2">
+        <div className="bar">
           <span className={`record ${outcome.tone === 'revision' ? 'text-revision' : 'text-body'}`}>
             {outcome.text}
           </span>
@@ -777,34 +756,26 @@ export default function LeadsTable({ onImport }: Props) {
               Undo
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setOutcome(null)}
-            className="record ml-auto text-body-quiet hover:text-body"
-          >
+          <button type="button" onClick={() => setOutcome(null)} className="plain ml-auto">
             Dismiss
           </button>
         </div>
       )}
 
-      {state === 'loading' && <p className="record px-6 py-10 text-body-quiet">Loading leads…</p>}
+      {state === 'loading' && <p className="record px-5 py-6 text-body-quiet">Loading leads…</p>}
 
       {state === 'error' && (
-        <div className="px-6 py-10">
+        <div className="px-5 py-6">
           <p className="record text-revision">The leads did not load.</p>
           <p className="measure record mt-2 text-body-quiet">{error}</p>
-          <button
-            type="button"
-            onClick={() => void loadFirstPage(query)}
-            className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-          >
+          <button type="button" onClick={() => void loadFirstPage(query)} className="action mt-4">
             Try again
           </button>
         </div>
       )}
 
       {state === 'ready' && rows.length === 0 && (
-        <div className="px-6 py-10">
+        <div className="px-5 py-6">
           <p className="font-display text-xl font-semibold">
             {describeQuery(query, listName) === 'all leads'
               ? 'No leads yet'
@@ -813,13 +784,9 @@ export default function LeadsTable({ onImport }: Props) {
           <p className="measure record mt-2 text-body-quiet">
             {describeQuery(query, listName) === 'all leads'
               ? 'Add one lead or import a CSV file. Review skipped rows before you finish the import.'
-              : `No lead in this workspace is ${describeQuery(query, listName)}. Widen the filter, or import a file.`}
+              : `No lead is ${describeQuery(query, listName)}. Change the filter, or import a file.`}
           </p>
-          <button
-            type="button"
-            onClick={onImport}
-            className="record mt-4 inline-flex items-center gap-2 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-          >
+          <button type="button" onClick={onImport} className="action mt-4">
             <Upload aria-hidden="true" className="h-3.5 w-3.5" />
             Import a file
           </button>
@@ -836,7 +803,7 @@ export default function LeadsTable({ onImport }: Props) {
           <table className="w-full min-w-[68rem] border-collapse text-left">
             <thead ref={headRef} className="sticky top-0 z-20 bg-stock">
               <tr className="border-b border-stock-rule">
-                <th scope="col" className="sticky left-0 z-10 w-10 bg-stock px-6 py-1.5">
+                <th scope="col" className="sticky left-0 z-10 w-10 bg-stock px-5 py-1.5">
                   <input
                     type="checkbox"
                     checked={allLoadedSelected}
@@ -895,7 +862,7 @@ export default function LeadsTable({ onImport }: Props) {
                       isSelected ? 'shadow-[inset_2px_0_0_var(--color-conformance)]' : ''
                     }`}
                   >
-                    <td className={`sticky left-0 z-10 px-6 ${rowBg}`}>
+                    <td className={`sticky left-0 z-10 px-5 ${rowBg}`}>
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -931,7 +898,7 @@ export default function LeadsTable({ onImport }: Props) {
                         {policy.label}
                       </span>
                     </td>
-                    <td className="max-w-56 truncate pr-4 text-body-quiet">{lead.company_name ?? '—'}</td>
+                    <td className="max-w-56 truncate pr-4 text-body-quiet">{lead.company_name ?? ''}</td>
                     <td className="record pr-3 text-right text-body-quiet">
                       {count(lead.engagement.sent)}
                     </td>
@@ -961,7 +928,7 @@ export default function LeadsTable({ onImport }: Props) {
       )}
 
       {/* Footer: what is loaded, what matches, and how the count was reached. */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-stock-rule px-6 py-2">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2">
         <span className="record text-body-quiet">
           {count(rows.length)} loaded
           {total !== null && ` of ${countWithSource(total, totalSource)} matching`}

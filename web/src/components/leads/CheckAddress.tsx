@@ -21,7 +21,7 @@ interface Check {
 }
 
 const evidence: Record<string, string> = {
-  mx: 'The domain publishes a mail exchanger. DNS cannot confirm this mailbox.',
+  mx: 'The domain receives mail. DNS cannot confirm this mailbox.',
   address_fallback:
     'The domain has an address record and no MX record. A mail server can try that address.',
   no_mail_route: 'The domain rejects mail or has no mail route.',

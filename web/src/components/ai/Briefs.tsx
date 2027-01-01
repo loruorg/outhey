@@ -3,18 +3,7 @@ import type { ReactNode } from 'react'
 import { del, get, isAbort, messageOf, patch, post } from './api'
 import type { Brief, ListEnvelope } from './types'
 import { factsOf } from './types'
-import {
-  AreaField,
-  Empty,
-  Failed,
-  Field,
-  Loading,
-  Primary,
-  Secondary,
-  TextField,
-  count,
-  stamp,
-} from './ui'
+import { AreaField, Empty, Failed, Field, Loading, Primary, Secondary, TextField, count, stamp } from './ui'
 
 /**
  * Briefs — the durable business context a generation is grounded on.
@@ -120,9 +109,9 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
   )
 
   return (
-    <div className="px-6 py-8">
+    <div className="px-5 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="font-display text-lg font-semibold text-body">Briefs</h2>
+        <h2 className="heading">Briefs</h2>
         <Secondary
           onClick={() => {
             setEditing(editing === 'new' ? null : 'new')
@@ -134,17 +123,13 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
       </div>
 
       <p className="measure record mt-2 text-body-quiet">
-        The durable context a run is grounded on. A prompt is a shape; a brief is what is true about
-        your offer, your audience and who is not a fit. A run records which brief grounded it — or
-        that none did, which is stated rather than implied.
+        A brief tells the model about your offer, your audience and who is not a fit.
       </p>
 
-      {actionError !== '' && (
-        <p className="record mt-4 border-l-2 border-revision pl-3 text-revision">{actionError}</p>
-      )}
+      {actionError !== '' && <p className="record mt-4 text-revision">{actionError}</p>}
 
       {editing === 'new' && (
-        <div className="tp-settle mt-6 border-b border-stock-rule pb-8">
+        <div className="tp-settle mt-6 pb-8">
           <Editor
             draft={draft}
             onDraft={setDraft}
@@ -166,12 +151,8 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
 
         {state === 'ready' && briefs.length === 0 && editing !== 'new' && (
           <Empty title="No briefs yet">
-            <p>
-              Without a brief, a generation is grounded on the template alone: the model is told
-              nothing about what you sell, who you sell it to, or what would make a prospect a bad
-              fit. It will still produce text. It will just be producing it from nothing.
-            </p>
-            <p>Write one, and every prompt can be grounded on the same set of facts.</p>
+            <p>Without a brief, the model knows only the prompt.</p>
+            <p>Write one to give each prompt the same facts.</p>
           </Empty>
         )}
 
@@ -180,14 +161,12 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
             const isEditing = editing === brief.id
             const facts = factsOf(brief)
             return (
-              <div key={brief.id} className="border-b border-stock-rule py-6 first:border-t">
+              <div key={brief.id} className="py-6 first:border-t">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                  <h3 className="font-display text-base font-semibold text-body">
+                  <h3 className="heading">
                     {brief.name}
                     {brief.is_default && <span className="keyword ml-2">DEFAULT</span>}
-                    {brief.archived && (
-                      <span className="keyword ml-2 text-body-quiet">ARCHIVED</span>
-                    )}
+                    {brief.archived && <span className="keyword ml-2 text-body-quiet">ARCHIVED</span>}
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {!brief.is_default && !brief.archived && (
@@ -220,7 +199,7 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
                             await del(`/briefs/${brief.id}`)
                           })
                         }
-                        title="Archives it. Runs that already cited it keep citing it."
+                        title="Hide this brief. Earlier runs keep it."
                       >
                         Archive
                       </Secondary>
@@ -244,7 +223,7 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
                     />
                   </div>
                 ) : (
-                  <dl className="mt-4 border-t border-stock-rule">
+                  <dl className="mt-4">
                     <Field label="Offer">
                       {brief.offer ?? <span className="text-body-quiet">not stated</span>}
                     </Field>
@@ -252,14 +231,12 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
                       {brief.audience ?? <span className="text-body-quiet">not stated</span>}
                     </Field>
                     <Field label="Qualifies">
-                      {brief.qualifying_criteria ?? (
-                        <span className="text-body-quiet">not stated</span>
-                      )}
+                      {brief.qualifying_criteria ?? <span className="text-body-quiet">not stated</span>}
                     </Field>
                     <Field label="Disqualifies">
                       {brief.disqualifying_criteria ?? (
                         <span className="text-body-quiet">
-                          not stated — the model has no way to hold back on a bad fit
+                          not stated, so the model writes to everybody
                         </span>
                       )}
                     </Field>
@@ -269,9 +246,9 @@ export default function Briefs({ onChanged }: { onChanged: () => void }): ReactN
                     <Field label="Company context">
                       {brief.company_context ?? <span className="text-body-quiet">not stated</span>}
                     </Field>
-                    <Field label="Facts the model may assert">
+                    <Field label="Facts that the model can use">
                       {facts.length === 0 ? (
-                        <span className="text-body-quiet">none — it has no claims to work from</span>
+                        <span className="text-body-quiet">none</span>
                       ) : (
                         <ul>
                           {facts.map((fact, index) => (
@@ -326,7 +303,7 @@ function Editor({
       <AreaField
         id="tp-b-audience"
         label="Audience"
-        hint="Who it is for. Specific enough that a model can tell when a lead is not one of them."
+        hint="Who the offer is for."
         rows={3}
         value={draft.audience}
         onChange={set('audience')}
@@ -341,7 +318,7 @@ function Editor({
       <AreaField
         id="tp-b-disqualify"
         label="Disqualifies a prospect"
-        hint="The half people skip. Without it a model writes a confident pitch to somebody who was never going to buy, and you pay for it in complaints."
+        hint="Who should not get this email."
         rows={3}
         value={draft.disqualifying_criteria}
         onChange={set('disqualifying_criteria')}
@@ -356,8 +333,8 @@ function Editor({
       />
       <AreaField
         id="tp-b-facts"
-        label="Facts the model may assert, one per line"
-        hint="These will be sent to strangers with your domain on them. Put nothing here you could not defend."
+        label="Facts that the model can use, one per line"
+        hint="Claims that the model can use. Enter only what you can prove."
         rows={5}
         value={draft.facts}
         onChange={set('facts')}

@@ -37,9 +37,7 @@ export default function ExplainPanel() {
   return (
     <div className="pt-4">
       <p className="measure text-body-quiet">
-        Type any address. The answer covers every import row that ever carried it, the reason each
-        was dropped, and whether it can be recovered — including for an address that has no lead at
-        all.
+        Enter an address to see each import that had it, and why a row was skipped.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -51,13 +49,13 @@ export default function ExplainPanel() {
           }}
           placeholder="name@example.com"
           aria-label="Address to explain"
-          className="record min-w-64 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+          className="field min-w-64"
         />
         <button
           type="button"
           onClick={() => void ask()}
           disabled={state === 'asking' || address.trim() === ''}
-          className="record bg-ink px-4 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-40"
+          className="action"
         >
           {state === 'asking' ? 'Looking…' : 'Explain'}
         </button>
@@ -72,19 +70,14 @@ export default function ExplainPanel() {
 
           {answer.suppression !== null && (
             <p className="measure record mt-3 text-revision">
-              Suppressed at the {answer.suppression.entry_type} level
-              {answer.suppression.instance_level
-                ? ', instance-wide — no workspace can override it'
-                : ''}
+              Blocked by {answer.suppression.entry_type}{' '}
+              {answer.suppression.instance_level ? 'for the whole server ' : ''}{' '}
               {`: ${answer.suppression.reason}`}
             </p>
           )}
 
           {answer.events.length === 0 ? (
-            <p className="measure record mt-3 text-body-quiet">
-              No import in this workspace has ever carried this address. That is the whole answer —
-              it was never dropped, it was never uploaded.
-            </p>
+            <p className="measure record mt-3 text-body-quiet">No import had this address.</p>
           ) : (
             <table className="mt-4 w-full border-collapse text-left">
               <thead>
@@ -113,10 +106,8 @@ export default function ExplainPanel() {
                       {event.outcome}
                     </td>
                     <td className="border-b border-stock-rule py-2 pr-4">
-                      {event.reason_code !== null && (
-                        <span className="keyword">{event.reason_code}</span>
-                      )}
-                      <span className="ml-2 text-body">{event.reason_label ?? '—'}</span>
+                      {event.reason_code !== null && <span className="keyword">{event.reason_code}</span>}
+                      <span className="ml-2 text-body">{event.reason_label ?? 'N/A'}</span>
                       {event.explanation !== null && (
                         <p className="measure mt-1 text-body-quiet">{event.explanation}</p>
                       )}
@@ -133,7 +124,7 @@ export default function ExplainPanel() {
                           href={`/api/v1/leads/imports/${event.import_batch_id}/rejects.csv`}
                           className="text-conformance underline underline-offset-4 hover:text-body"
                         >
-                          Yes — rejects file
+                          Yes, with the rejects file
                         </a>
                       ) : (
                         <span className="text-body-quiet">No</span>

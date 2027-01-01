@@ -86,27 +86,15 @@ export function CopyButton({
 // ── states ──────────────────────────────────────────────────────────────────
 
 export function Loading({ what }: { what: string }) {
-  return <p className="record px-6 py-8 text-body-quiet">Loading {what}…</p>
+  return <p className="record px-5 py-5 text-body-quiet">Loading {what}…</p>
 }
 
-export function Failed({
-  what,
-  detail,
-  onRetry,
-}: {
-  what: string
-  detail: string
-  onRetry: () => void
-}) {
+export function Failed({ what, detail, onRetry }: { what: string; detail: string; onRetry: () => void }) {
   return (
-    <div className="px-6 py-8">
+    <div className="px-5 py-5">
       <p className="record text-revision">{what}</p>
       <p className="measure record mt-2 text-body-quiet">{detail}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-      >
+      <button type="button" onClick={onRetry} className="action mt-4">
         Try again
       </button>
     </div>
@@ -118,16 +106,10 @@ export function Failed({
  * shows a sample row: a fake row in an empty state is a number the operator
  * did not measure.
  */
-export function Empty({
-  headline,
-  children,
-}: {
-  headline: string
-  children: ReactNode
-}) {
+export function Empty({ headline, children }: { headline: string; children: ReactNode }) {
   return (
-    <div className="px-6 py-8">
-      <p className="font-display text-lg font-semibold text-body">{headline}</p>
+    <div className="px-5 py-5">
+      <p className="heading">{headline}</p>
       <div className="measure record mt-2 space-y-2 text-body-quiet">{children}</div>
     </div>
   )
@@ -153,11 +135,11 @@ export function NotBuilt({ children }: { children: ReactNode }) {
 
 /** Section heading. No eyebrow above it, ever. */
 export function Heading({ children }: { children: ReactNode }) {
-  return <h2 className="font-display text-base font-semibold text-body">{children}</h2>
+  return <h2 className="heading">{children}</h2>
 }
 
 export function Row({ children }: { children: ReactNode }) {
-  return <div className="border-b border-stock-rule px-6 py-4">{children}</div>
+  return <div className="px-5 py-3">{children}</div>
 }
 
 // ── formatting ──────────────────────────────────────────────────────────────
@@ -165,7 +147,7 @@ export function Row({ children }: { children: ReactNode }) {
 export function relative(iso: string | null | undefined, now: number): string {
   if (!iso) return 'never'
   const then = Date.parse(iso)
-  if (Number.isNaN(then)) return '—'
+  if (Number.isNaN(then)) return 'N/A'
   const delta = now - then
   const ahead = delta < 0
   const mins = Math.floor(Math.abs(delta) / 60000)
@@ -212,13 +194,13 @@ export function severityInk(severity: string): string {
 
 /** Render an unknown JSON value from the API compactly and safely. */
 export function asText(value: unknown): string {
-  if (value === null || value === undefined) return '—'
+  if (value === null || value === undefined) return 'N/A'
   if (typeof value === 'string') return value
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   try {
     const json = JSON.stringify(value)
-    return json === '{}' ? '—' : json
+    return json === '{}' ? 'N/A' : json
   } catch {
-    return '—'
+    return 'N/A'
   }
 }

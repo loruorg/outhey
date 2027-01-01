@@ -233,47 +233,36 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-3">
-        {FILTERS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setFilter(entry.id)}
-            aria-current={filter === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              filter === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="bar">
+        <div className="tabs">
+          {FILTERS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setFilter(entry.id)}
+              aria-current={filter === entry.id ? 'true' : undefined}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
         <span className="record ml-auto text-body-quiet" aria-live="polite">
           {state === 'ready' ? `${count(rows.length)} shown` : ''}
         </span>
       </div>
 
-      <div className="px-6 py-8">
+      <div className="px-5 py-5">
         {state === 'loading' && <Loading what="the review queue" />}
         {state === 'error' && (
           <Failed what="The review queue" detail={error} onRetry={() => void load(filter)} />
         )}
 
         {state === 'ready' && rows.length === 0 && (
-          <Empty
-            title={filter === 'pending' ? 'Nothing is waiting on you' : 'Nothing here'}
-          >
+          <Empty title={filter === 'pending' ? 'Nothing is waiting on you' : 'Nothing here'}>
             {filter === 'pending' ? (
               <>
-                <p>
-                  Every produced line has been ruled on. New lines arrive here the moment a prompt
-                  with review switched on commits a run.
-                </p>
-                <p>
-                  If a prompt has review switched off, its output never appears here — it goes
-                  straight to being usable. That is worth checking on the Prompts tab.
-                </p>
+                <p>Nothing waits for review.</p>
+                <p>Prompts with review turned off do not appear here.</p>
               </>
             ) : (
               <p>No generation matches this filter.</p>
@@ -283,13 +272,9 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
 
         {state === 'ready' && rows.length > 0 && (
           <>
-            {verdictError !== '' && (
-              <p className="record mb-4 border-l-2 border-revision pl-3 text-revision">
-                {verdictError}
-              </p>
-            )}
+            {verdictError !== '' && <p className="record mb-4 text-revision">{verdictError}</p>}
 
-            <ul className="border-t border-stock-rule">
+            <ul>
               {rows.map((row, index) => {
                 const isOpen = row.id === openId
                 const isCursor = index === cursor
@@ -302,7 +287,7 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
                       else rowRefs.current.delete(row.id)
                     }}
                     aria-current={isOpen ? 'true' : undefined}
-                    className={`border-b border-stock-rule px-2 py-3 transition-colors duration-100 ${
+                    className={`px-2 py-3 transition-colors duration-100 ${
                       isCursor || isOpen ? 'bg-stock-sunk' : ''
                     }`}
                   >
@@ -328,11 +313,11 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
                       <div className="tp-reveal mt-3">
                         <div>
                           <p className="record text-body-quiet">
-                            About{' '}
+                            For{' '}
                             {lead === undefined
                               ? 'loading the lead…'
                               : lead === null
-                                ? `lead ${row.lead_id} — the lead record could not be read, so who this is addressed to is unknown`
+                                ? `lead ${row.lead_id}, which did not load`
                                 : [
                                     [lead.first_name, lead.last_name].filter(Boolean).join(' '),
                                     lead.company_name,
@@ -344,37 +329,30 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
 
                           {row.output === null ? (
                             <p className="measure record mt-2 text-body-quiet">
-                              This row produced no text, so there is nothing to approve. Its status
-                              above says why.
+                              This row has no text to approve.
                             </p>
                           ) : (
                             <>
-                              <p className="record mt-3 text-body-quiet">What the model wrote</p>
-                              <p className="measure mt-1 border-l-2 border-stock-rule pl-3 text-body">
-                                {row.output}
-                              </p>
+                              <p className="record mt-3 text-body-quiet">Text from the model</p>
+                              <p className="measure mt-1 sunk text-body">{row.output}</p>
                             </>
                           )}
 
                           {row.edited_output !== null && (
                             <>
-                              <p className="record mt-3 text-body-quiet">
-                                Your replacement, kept beside the original rather than over it
-                              </p>
-                              <p className="measure mt-1 border-l-2 border-verified pl-3 text-body">
-                                {row.edited_output}
-                              </p>
+                              <p className="record mt-3 text-body-quiet">Your text</p>
+                              <p className="measure mt-1 sunk text-body">{row.edited_output}</p>
                             </>
                           )}
 
                           {row.validator_failures.length > 0 && (
                             <p className="measure record mt-3 text-conformance">
-                              Failed your validators: {row.validator_failures.join(', ')}.
+                              Failed your checks: {row.validator_failures.join(', ')}.
                             </p>
                           )}
                           {row.advisory_flags.length > 0 && (
                             <p className="measure record mt-2 text-body-quiet">
-                              Advisories: {row.advisory_flags.join(', ')}.
+                              Notes: {row.advisory_flags.join(', ')}.
                             </p>
                           )}
                           {row.model_id_returned !== null && (
@@ -386,41 +364,30 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
 
                           {row.output !== null && (
                             <div className="mt-4">
-                              <label
-                                htmlFor={`tp-edit-${row.id}`}
-                                className="record block text-body-quiet"
-                              >
-                                Rewrite it, if it needs rewriting
+                              <label htmlFor={`tp-edit-${row.id}`} className="record block text-body-quiet">
+                                Edit the text
                               </label>
                               <textarea
                                 id={`tp-edit-${row.id}`}
                                 value={draft}
                                 rows={4}
                                 onChange={(event) => setDraft(event.target.value)}
-                                className="record mt-1 w-full max-w-2xl border border-stock-rule bg-stock px-3 py-1.5 text-body"
+                                className="field mt-1 w-full max-w-2xl"
                               />
                               <div className="mt-3 flex flex-wrap gap-2">
-                                <Primary
-                                  disabled={busy}
-                                  onClick={() => void verdict(row, 'approved')}
-                                >
+                                <Primary disabled={busy} onClick={() => void verdict(row, 'approved')}>
                                   Approve as written
                                 </Primary>
                                 <Secondary
                                   disabled={busy || draft === (row.output ?? '')}
                                   onClick={() => void verdict(row, 'edited')}
                                   title={
-                                    draft === (row.output ?? '')
-                                      ? 'Change the text first — “edited” records that you rewrote it.'
-                                      : undefined
+                                    draft === (row.output ?? '') ? 'Change the text first.' : undefined
                                   }
                                 >
                                   Save my rewrite
                                 </Secondary>
-                                <Secondary
-                                  disabled={busy}
-                                  onClick={() => void verdict(row, 'rejected')}
-                                >
+                                <Secondary disabled={busy} onClick={() => void verdict(row, 'rejected')}>
                                   Reject
                                 </Secondary>
                               </div>
@@ -435,20 +402,18 @@ export default function Review({ prompts }: { prompts: Prompt[] }): ReactNode {
             </ul>
 
             <p className="record mt-4 text-body-quiet">
-              <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> read · <kbd>Esc</kbd> close ·{' '}
-              <kbd>?</kbd> all shortcuts
+              <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> read · <kbd>Esc</kbd> close · <kbd>?</kbd>{' '}
+              all shortcuts
             </p>
 
             {/* Bulk approval, offered honestly or not at all. */}
             {pending > 0 && (
-              <div className="mt-8 border-t border-stock-rule pt-6">
+              <div className="mt-6">
                 {confirmBulk ? (
                   <div className="tp-settle">
                     <p className="measure record text-revision">
-                      This marks {count(pending)} line{pending === 1 ? '' : 's'} as approved without
-                      you having opened {pending === 1 ? 'it' : 'them'}. It is recorded as{' '}
-                      <span className="keyword">BULK_APPROVED</span>, which stays distinguishable
-                      from a line somebody read, so nobody later mistakes one for the other.
+                      This approves {count(pending)} text{pending === 1 ? '' : 's'} that you did not open.
+                      They are marked as <span className="keyword">BULK_APPROVED</span>.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Primary disabled={busy} onClick={() => void bulkApprove()}>

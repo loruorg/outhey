@@ -1,40 +1,39 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  Send,
-  Reply,
-  Flame,
-  Inbox,
-  CalendarDays,
-  ChevronDown,
-  Check,
   ArrowUpRight,
+  CalendarClock,
+  CalendarDays,
+  Check,
   CirclePause,
   Clock3,
-  Mail,
-  CalendarClock,
+  Flame,
+  Inbox,
+  Reply,
+  Send,
   Users,
-  Radio,
+  Volume2,
+  VolumeOff,
 } from 'lucide-react'
+import Count from '../Count'
 import Trend from '../overview/Trend'
+import { depart, trackPress } from '../../lib/departure'
+import { glideTabs } from '../../lib/glide'
+import { play, setSound, soundOn } from '../../lib/sound'
 import '../../styles/overview.css'
 import './tour.css'
 
 const views = [
-  { label: 'Campaigns', icon: Send, text: 'See how many messages went out and which ones got a reply.' },
+  { label: 'Campaigns', icon: Send, text: 'See how many emails went out and which ones got a reply.' },
   {
     label: 'Warmup',
     icon: Flame,
-    text: 'Change the daily increase to see how long it takes to reach your target.',
+    text: 'Set the first day, the daily increase and the limit for each mailbox.',
   },
-  {
-    label: 'Shared inbox',
-    icon: Inbox,
-    text: 'Select a reply to see what happened to the next email in the sequence.',
-  },
+  { label: 'Shared inbox', icon: Inbox, text: 'A reply stops the next email to that person.' },
   {
     label: 'Social posts',
     icon: CalendarDays,
-    text: 'Choose a time to see how a post moves into the ViceVox queue.',
+    text: 'ViceVox publishes the posts. It needs a ViceVox account.',
   },
 ] as const
 const stats = [
@@ -53,204 +52,256 @@ const example = [
   replies: Math.round(n * (0.12 + (i % 4) * 0.012)),
   leads: Math.round(n * 0.58),
 }))
-const replies = [
-  [
-    'Sam Park',
-    'Could we meet next week?',
-    'Yes, I’d like to see the new collection. Does Tuesday work for you?',
-    'Interested',
-  ],
-  ['Jo Lee', 'Another contact', 'I handle partnerships. Please send me your one-page brief.', 'Interested'],
-  ['Alex Chen', 'Re: Studio catalog', 'Please remove me from your list.', 'Unsubscribed'],
+const people = [
+  {
+    name: 'Sam Park',
+    sent: 'Do you have a new collection coming up?',
+    answer: 'Yes, it is out in March. Does Tuesday work for a call?',
+    result: 'Follow-ups stopped',
+  },
+  {
+    name: 'Jo Lee',
+    sent: 'Who looks after product photos at your shop?',
+    answer: 'I do. Please send me your one-page brief.',
+    result: 'Follow-ups stopped',
+  },
+  {
+    name: 'Alex Chen',
+    sent: 'Would a sample shot list help?',
+    answer: 'Please remove me from your list.',
+    result: 'Unsubscribed. Future emails blocked',
+  },
 ]
-const sparks = [
-  'M1 27 11 18 22 22 32 8 42 16 55 9 63 13 74 3',
-  'M1 23 11 26 22 15 32 18 42 6 55 16 63 11 74 9',
-  'M1 27 12 23 22 15 32 19 42 17 55 11 63 14 74 6',
-  'M1 24 13 15 22 20 33 9 44 14 55 8 63 16 74 7',
-]
-export default function Tour() {
-  const [view, setView] = useState(0)
-  const [range, setRange] = useState(30)
+
+function Warmup() {
   const [step, setStep] = useState(3)
-  const [thread, open] = useState(0)
-  const [time, choose] = useState('09:30')
-  const [scheduled, schedule] = useState<string | null>(null)
-  const days = example.slice(-range)
-  const current = replies[thread]!
-  const active = views[view]!
+  const reach = Math.ceil(35 / step) + 1
   return (
-    <>
-      <div className="tour-tabs" role="group" aria-label="Product examples">
-        {views.map(({ label, icon: Icon }, i) => (
-          <button
-            key={label}
-            onClick={() => {
-              setView(i)
-              document.dispatchEvent(
-                new CustomEvent('outhey:example', { detail: ['launch', 'glide', 'brake', 'bank'][i] }),
-              )
+    <div className="pair">
+      <div>
+        <h3>5 emails on the first day</h3>
+        <label>
+          <span>
+            Daily increase <b>+{step}</b>
+          </span>
+          <input
+            type="range"
+            value={step}
+            min="1"
+            max="7"
+            onChange={(e) => {
+              setStep(Number(e.target.value))
+              play('tap')
             }}
-            aria-pressed={view === i}
-          >
-            <Icon size={17} />
-            {label}
+          />
+        </label>
+        <output>
+          <Flame size={16} />
+          40 a day from day {reach}
+        </output>
+      </div>
+      <div className="ramp" role="img" aria-label={'The daily limit reaches 40 on day ' + reach}>
+        {Array.from({ length: 14 }, (_, i) => (
+          <div key={i}>
+            <div
+              data-full={5 + i * step >= 40}
+              style={{ transform: 'scaleY(' + Math.min(1, (5 + i * step) / 40) + ')' }}
+            />
+            <span>{i + 1}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Conversation() {
+  const [thread, open] = useState(0)
+  const [answered, setAnswered] = useState(true)
+  const timer = useRef(0)
+  const person = people[thread]!
+  function replay(next: number) {
+    window.clearTimeout(timer.current)
+    open(next)
+    setAnswered(false)
+    timer.current = window.setTimeout(() => {
+      setAnswered(true)
+      play('reply')
+    }, 700)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return (
+    <div className="pair talk-pair">
+      <div className="people">
+        {people.map(({ name, answer }, i) => (
+          <button key={name} type="button" aria-pressed={i === thread} onClick={() => replay(i)}>
+            <b>{name}</b>
+            <span>{answer}</span>
           </button>
         ))}
       </div>
-      <div className="stage">
-        <div className="example" key={view}>
-          <div className="demo-head">
-            <h2>{view === 0 ? 'Campaign overview' : active.label}</h2>
-            {view === 0 ? (
-              <label className="day-range">
-                <CalendarDays size={16} />
-                <select
-                  aria-label="Example period"
-                  value={range}
-                  onChange={(event) => setRange(Number(event.target.value))}
-                >
-                  {[7, 14, 30].map((n) => (
-                    <option key={n} value={n}>
-                      Last {n} days
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={15} />
-              </label>
-            ) : (
-              <span>Example workspace</span>
-            )}
-          </div>
-          {view === 0 && (
-            <>
-              <div className="stat-row">
-                {stats.map(({ label, key, icon: Icon }, i) => (
-                  <div className="stat-group" key={key}>
-                    <span>
-                      <Icon size={15} />
-                      {label}
-                    </span>
-                    <strong>{days.reduce((sum, day) => sum + day[key], 0).toLocaleString('en-US')}</strong>
-                    <svg viewBox="0 0 75 31" fill="none" aria-hidden="true">
-                      <path
-                        d={sparks[i] + 'V31H1Z'}
-                        fill={['var(--accent)', 'var(--sea)', 'var(--sun)', 'var(--rose)'][i]}
-                        opacity=".12"
-                      />
-                      <path
-                        d={sparks[i]}
-                        stroke={['var(--accent)', 'var(--sea)', 'var(--sun)', 'var(--rose)'][i]}
-                        strokeWidth="2.3"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
-                ))}
-              </div>
-              <Trend days={days} />
-            </>
-          )}
-          {view === 1 && (
-            <div className="example-pair">
-              <div>
-                <Flame size={30} />
-                <h3>Daily warmup limit</h3>
-                <p>Start at 5 emails a day. Raise the limit by {step} each day until it reaches 40.</p>
-                <label>
-                  Daily increase <b>+{step}</b>
-                  <input
-                    type="range"
-                    value={step}
-                    min="1"
-                    max="7"
-                    onChange={(e) => setStep(Number(e.target.value))}
-                  />
-                </label>
-                <output>Target on day {Math.ceil(35 / step) + 1}</output>
-              </div>
-              <div className="example-bars">
-                {Array.from({ length: 14 }, (_, i) => (
-                  <div key={i}>
-                    <div style={{ transform: 'scaleY(' + Math.min(1, (5 + i * step) / 40) + ')' }} />
-                    <span>{i + 1}</span>
-                  </div>
-                ))}
-                <small>Daily limit over the first 14 days</small>
-              </div>
-            </div>
-          )}
-          {view === 2 && (
-            <div className="example-pair">
-              <div className="conversations">
-                {replies.map(([name, subject], i) => (
-                  <button key={name} aria-pressed={i === thread} onClick={() => open(i)}>
-                    <Mail size={17} />
-                    <span>
-                      <b>{name}</b>
-                      {subject}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div key={thread}>
-                <Reply size={26} />
-                <h3>{current[1]}</h3>
-                <p>{current[2]}</p>
-                <b>{current[0]}</b>
-                <output>
-                  <CirclePause size={18} />
-                  {thread === 2
-                    ? 'Unsubscribed. Future emails blocked.'
-                    : 'Reply received. Follow-ups stopped.'}
-                </output>
-              </div>
-            </div>
-          )}
-          {view === 3 && (
-            <div className="example-pair">
-              <div>
-                <Radio size={26} />
-                <h3>Studio news</h3>
-                <p>Our fall catalog is out. See the new fabrics at our open studio on Saturday.</p>
-                <label>
-                  Tomorrow at
-                  <input type="time" value={time} onChange={(e) => choose(e.target.value)} />
-                </label>
-                <button type="button" className="action" disabled={!time} onClick={() => schedule(time)}>
-                  <CalendarClock size={17} />
-                  Schedule example
-                </button>
-              </div>
-              <div>
-                {scheduled ? (
-                  <>
-                    <Check size={30} />
-                    <h3>Tomorrow at {scheduled}</h3>
-                    <p>The example post is in the queue.</p>
-                    <button className="secondary" onClick={() => schedule(null)}>
-                      Cancel schedule
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Clock3 size={30} />
-                    <h3>Nothing scheduled</h3>
-                    <p>Connect ViceVox in your workspace to publish or schedule real posts.</p>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
+      <div className="talk">
+        <p className="mine">{person.sent}</p>
+        <p className="theirs" data-shown={answered} aria-hidden={!answered}>
+          {person.answer}
+        </p>
+        <ol aria-label="Sequence">
+          <li>
+            <Check size={15} />
+            First email
+          </li>
+          <li>
+            <Check size={15} />
+            Follow-up
+          </li>
+          <li data-stopped={answered}>
+            {answered ? <CirclePause size={15} /> : <Clock3 size={15} />}
+            {answered ? person.result : 'Last email in 3 days'}
+          </li>
+        </ol>
+      </div>
+    </div>
+  )
+}
+
+function Posts() {
+  const [time, choose] = useState('09:30')
+  const [queue, setQueue] = useState([
+    { id: 0, day: 'Friday', time: '12:00', text: 'Two studio days are free in May.' },
+  ])
+  const next = useRef(1)
+  return (
+    <div className="pair">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          setQueue([
+            { id: next.current++, day: 'Tomorrow', time, text: 'Our spring catalog is out.' },
+            ...queue.slice(0, 2),
+          ])
+          play('send')
+          depart()
+        }}
+      >
+        <h3>Our spring catalog is out.</h3>
+        <p>See the new fabrics at the open studio on Saturday.</p>
+        <label>
+          <span>Tomorrow at</span>
+          <input type="time" value={time} required onChange={(e) => choose(e.target.value)} />
+        </label>
+        <button className="action">
+          <CalendarClock size={16} />
+          Schedule
+        </button>
+      </form>
+      <ul className="queue" aria-label="Scheduled posts" aria-live="polite">
+        {queue.map((post) => (
+          <li key={post.id}>
+            <b>
+              {post.day}, {post.time}
+            </b>
+            {post.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export default function Tour() {
+  const [view, setView] = useState(0)
+  const [range, setRange] = useState(30)
+  const [sound, showSound] = useState(true)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    trackPress()
+    showSound(soundOn())
+    if (root.current) glideTabs(root.current)
+  }, [])
+  const days = example.slice(-range)
+  const active = views[view]!
+  return (
+    <div className="tour" ref={root}>
+      <div className="tour-head">
+        <div className="tabs" role="group" aria-label="Product examples">
+          {views.map(({ label, icon: Icon }, i) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                setView(i)
+                play('tap')
+              }}
+              aria-pressed={view === i}
+            >
+              <Icon size={15} />
+              {label}
+            </button>
+          ))}
         </div>
+        <button
+          type="button"
+          className="tour-sound"
+          role="switch"
+          aria-checked={sound}
+          aria-label="Sounds"
+          title="Sounds"
+          onClick={() => {
+            setSound(!sound)
+            showSound(!sound)
+          }}
+        >
+          {sound ? <Volume2 size={16} /> : <VolumeOff size={16} />}
+        </button>
       </div>
-      <div className="example-caption">
-        <span>Example data</span>
-        <p>{active.text}</p>
+      <div className="stage" key={view}>
+        {view === 0 && (
+          <>
+            <div className="stat-row">
+              {stats.map(({ label, key, icon: Icon }) => (
+                <div className="stat-group" key={key}>
+                  <span>
+                    <Icon size={14} />
+                    {label}
+                  </span>
+                  <strong>
+                    <Count value={days.reduce((sum, day) => sum + day[key], 0)} />
+                  </strong>
+                </div>
+              ))}
+            </div>
+            <Trend
+              days={days}
+              control={
+                <div className="tabs" role="group" aria-label="Example period">
+                  {[7, 14, 30].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={range === n}
+                      onClick={() => {
+                        setRange(n)
+                        play('tap')
+                      }}
+                    >
+                      {n} days
+                    </button>
+                  ))}
+                </div>
+              }
+            />
+          </>
+        )}
+        {view === 1 && <Warmup />}
+        {view === 2 && <Conversation />}
+        {view === 3 && <Posts />}
+      </div>
+      <p className="tour-caption">
+        {active.text} The data is an example.
         <a href="/docs">
-          How it works <ArrowUpRight size={15} />
+          How it works <ArrowUpRight size={14} />
         </a>
-      </div>
-    </>
+      </p>
+    </div>
   )
 }

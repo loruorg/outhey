@@ -30,8 +30,7 @@ function versionLabel(version: PromptVersion): string {
 /** Render a JSON blob the API stores verbatim, without pretending to parse it. */
 function Json({ value }: { value: unknown }): ReactNode {
   if (value === null || value === undefined) return <span className="text-body-quiet">none</span>
-  if (Array.isArray(value) && value.length === 0)
-    return <span className="text-body-quiet">none</span>
+  if (Array.isArray(value) && value.length === 0) return <span className="text-body-quiet">none</span>
   if (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0)
     return <span className="text-body-quiet">none</span>
   return (
@@ -74,18 +73,14 @@ export default function Versions({
   // "added" always means "added by the later version".
   const pair = useMemo(() => {
     if (!current || !other) return null
-    const [before, after] =
-      other.version < current.version ? [other, current] : [current, other]
+    const [before, after] = other.version < current.version ? [other, current] : [current, other]
     return { before, after, result: diffLines(before.template, after.template) }
   }, [current, other])
 
   if (versions.length === 0) {
     return (
       <Empty title="No versions">
-        <p>
-          This prompt has no version yet, so there is nothing to run and nothing to read. Add one
-          below.
-        </p>
+        <p>No version yet. Write one below.</p>
       </Empty>
     )
   }
@@ -99,12 +94,12 @@ export default function Versions({
       {/* The history. Newest first, because that is what is being changed. */}
       <div className="min-w-0">
         <h3 className="record text-body-quiet">History</h3>
-        <ul className="mt-2 border-t border-stock-rule">
+        <ul className="mt-2">
           {versions.map((version) => {
             const active = version.id === prompt.current_version_id
             const reading = version.version === current.version
             return (
-              <li key={version.id} className="border-b border-stock-rule">
+              <li key={version.id}>
                 <button
                   type="button"
                   onClick={() => onSelect(version.version)}
@@ -128,21 +123,18 @@ export default function Versions({
           })}
         </ul>
         <p className="measure record mt-3 text-body-quiet">
-          A version is never edited. Changing the template, the model or the params mints a new one,
-          so every line ever produced stays traceable to the exact text that produced it.
+          A version never changes. An edit makes a new one.
         </p>
       </div>
 
       {/* The version, exactly as it is stored. */}
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h3 className="font-display text-base font-semibold text-body">
+          <h3 className="heading">
             {versionLabel(current)}
             {isActive && <span className="keyword ml-2">ACTIVE</span>}
             {current.retired_at !== null && (
-              <span className="keyword ml-2 text-body-quiet">
-                RETIRED {stamp(current.retired_at)}
-              </span>
+              <span className="keyword ml-2 text-body-quiet">RETIRED {stamp(current.retired_at)}</span>
             )}
           </h3>
           <div className="flex flex-wrap gap-2">
@@ -150,7 +142,7 @@ export default function Versions({
               <Secondary
                 disabled={busy}
                 onClick={() => onActivate(current.version)}
-                title="Runs that name no version will use this one. Nothing is overwritten."
+                title="New runs use this version."
               >
                 Make active
               </Secondary>
@@ -159,7 +151,7 @@ export default function Versions({
               <Secondary
                 disabled={busy}
                 onClick={() => onRetire(current.version)}
-                title="Stops it being offered for new runs. It stays readable and stays cited by every generation it produced."
+                title="New runs cannot use it. You can still read it."
               >
                 Retire
               </Secondary>
@@ -167,17 +159,15 @@ export default function Versions({
           </div>
         </div>
 
-        <pre className="record mt-4 overflow-x-auto border border-stock-rule bg-stock-sunk px-4 py-3 whitespace-pre-wrap text-body">
+        <pre className="record mt-4 overflow-x-auto rounded-2xl bg-stock-sunk px-4 py-3 whitespace-pre-wrap text-body">
           {current.template}
         </pre>
 
-        <dl className="mt-6 border-t border-stock-rule">
+        <dl className="mt-6">
           <Field label="Model">{current.model_id}</Field>
           <Field label="Placeholders">
             {current.placeholders.length === 0 ? (
-              <span className="text-body-quiet">
-                none — this template renders the same text for every lead
-              </span>
+              <span className="text-body-quiet">none, so each lead gets the same text</span>
             ) : (
               current.placeholders.map((name) => (
                 <span key={name} className="keyword mr-2">
@@ -188,14 +178,12 @@ export default function Versions({
           </Field>
           <Field label="Required inputs">
             {current.input_fields.length === 0 ? (
-              <span className="text-body-quiet">
-                none declared — every lead is sent to the model, blanks included
-              </span>
+              <span className="text-body-quiet">none, so leads with missing values are included</span>
             ) : (
               current.input_fields.join(', ')
             )}
           </Field>
-          <Field label="Max output tokens">
+          <Field label="Longest answer in tokens">
             {current.max_output_tokens ?? <span className="text-body-quiet">provider default</span>}
           </Field>
           <Field label="Validators">
@@ -223,7 +211,7 @@ export default function Versions({
                 onChange={(event) =>
                   setCompareTo(event.target.value === '' ? null : Number(event.target.value))
                 }
-                className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+                className="field"
               >
                 <option value="">nothing</option>
                 {versions
@@ -258,19 +246,16 @@ export default function Versions({
 
                 {pair.result.truncated ? (
                   <p className="measure record mt-2 text-body-quiet">
-                    Both templates are longer than this diff will render. They are shown in full
-                    above; compare them there rather than being given a summary that could be wrong.
+                    The texts are too long to compare here. Read them above.
                   </p>
                 ) : pair.result.added === 0 && pair.result.removed === 0 ? (
                   <p className="record mt-2 text-body-quiet">
-                    The templates are identical. Something else changed — the model, the params or
-                    the validators above.
+                    The texts are the same. The model, the settings or the checks changed.
                   </p>
                 ) : (
                   <table className="mt-2 w-full border-collapse text-left">
                     <caption className="sr-only">
-                      Line differences between {versionLabel(pair.before)} and{' '}
-                      {versionLabel(pair.after)}
+                      Line differences between {versionLabel(pair.before)} and {versionLabel(pair.after)}
                     </caption>
                     <thead>
                       <tr className="border-b border-stock-rule">

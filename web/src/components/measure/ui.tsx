@@ -1,11 +1,5 @@
 import type { ReactNode } from 'react'
-import {
-  AlertTriangle,
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  type LucideIcon,
-} from 'lucide-react'
+import { AlertTriangle, CircleAlert, CircleCheck, CircleHelp, type LucideIcon } from 'lucide-react'
 import type { VerdictKey } from './types'
 
 /**
@@ -29,8 +23,8 @@ interface VerdictFace {
 const VERDICT: Record<VerdictKey, VerdictFace> = {
   healthy: { label: 'Healthy', icon: CircleCheck, className: 'text-verified' },
   watch: { label: 'Watch', icon: AlertTriangle, className: 'text-conformance' },
-  acting: { label: 'Acting', icon: CircleAlert, className: 'text-revision' },
-  not_readable: { label: 'Not readable', icon: CircleHelp, className: 'text-body-quiet' },
+  acting: { label: 'Problem', icon: CircleAlert, className: 'text-revision' },
+  not_readable: { label: 'Too early', icon: CircleHelp, className: 'text-body-quiet' },
 }
 
 /** A verdict, as an icon and a word. */
@@ -40,7 +34,7 @@ export function VerdictMark({ verdict }: { verdict: VerdictKey }): ReactNode {
   return (
     <span className={`record inline-flex items-center gap-1.5 ${face.className}`}>
       <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2} />
-      <span className="font-semibold tracking-[0.06em] uppercase">{face.label}</span>
+      <span className="font-semibold">{face.label}</span>
     </span>
   )
 }
@@ -79,9 +73,9 @@ export function Section({
   children: ReactNode
 }): ReactNode {
   return (
-    <section id={id} className="border-b border-stock-rule px-6 py-8 last:border-b-0">
+    <section id={id} className="px-5 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h2 className="font-display text-lg font-semibold text-body">{title}</h2>
+        <h2 className="heading">{title}</h2>
         {actions}
       </div>
       {lede && <p className="measure mt-2 text-sm text-body-quiet">{lede}</p>}
@@ -93,7 +87,7 @@ export function Section({
 /** A label/value pair in the spec-sheet register. */
 export function Field({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
-    <div className="grid grid-cols-[minmax(9rem,14rem)_1fr] gap-x-4 border-b border-stock-rule py-1.5 last:border-b-0">
+    <div className="grid grid-cols-[minmax(9rem,14rem)_1fr] gap-x-4 py-1.5">
       <dt className="record text-body-quiet">{label}</dt>
       <dd className="record min-w-0 break-words text-body">{children}</dd>
     </div>
@@ -126,11 +120,7 @@ export function Failed({
       <p className="record text-revision">{what} did not load.</p>
       <p className="measure record mt-1 text-body-quiet">{detail}</p>
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-        >
+        <button type="button" onClick={onRetry} className="action mt-3">
           Try again
         </button>
       )}
@@ -149,7 +139,7 @@ export function Failed({
 export function Empty({ title, children }: { title: string; children: ReactNode }): ReactNode {
   return (
     <div>
-      <p className="font-display text-base font-semibold text-body">{title}</p>
+      <p className="heading">{title}</p>
       <div className="measure record mt-2 space-y-2 text-body-quiet">{children}</div>
     </div>
   )

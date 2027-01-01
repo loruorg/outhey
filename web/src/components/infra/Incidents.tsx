@@ -84,27 +84,24 @@ export default function Incidents() {
     return parts.join('&')
   }, [filter, severity])
 
-  const load = useCallback(
-    (search: string, signal?: AbortSignal) => {
-      setState('loading')
-      setError('')
-      apiGet<IncidentPage>(`/incidents?${search}`, signal)
-        .then((page) => {
-          const data = page.data ?? []
-          setRows(data)
-          setNextCursor(page.has_more ? page.next_cursor : null)
-          setCursor(0)
-          setSelectedId(data[0]?.id ?? null)
-          setState('ready')
-        })
-        .catch((cause: unknown) => {
-          if (isAbort(cause)) return
-          setError(errorText(cause, 'Incidents could not be read.'))
-          setState('error')
-        })
-    },
-    [],
-  )
+  const load = useCallback((search: string, signal?: AbortSignal) => {
+    setState('loading')
+    setError('')
+    apiGet<IncidentPage>(`/incidents?${search}`, signal)
+      .then((page) => {
+        const data = page.data ?? []
+        setRows(data)
+        setNextCursor(page.has_more ? page.next_cursor : null)
+        setCursor(0)
+        setSelectedId(data[0]?.id ?? null)
+        setState('ready')
+      })
+      .catch((cause: unknown) => {
+        if (isAbort(cause)) return
+        setError(errorText(cause, 'Incidents could not be read.'))
+        setState('error')
+      })
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -187,29 +184,22 @@ export default function Incidents() {
       {/* Filters. The count and the filter that produced it are always shown
           together: a list that shrank without saying why is the thing this
           product exists not to do. */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-3">
-        {STATE_FILTERS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            onClick={() => setFilter(entry.id)}
-            aria-current={filter === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              filter === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="bar">
+        <div className="tabs">
+          {STATE_FILTERS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setFilter(entry.id)}
+              aria-current={filter === entry.id ? 'true' : undefined}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
         <label className="record flex items-center gap-2 text-body-quiet">
           <span>Severity</span>
-          <select
-            value={severity}
-            onChange={(event) => setSeverity(event.target.value)}
-            className="record border border-stock-rule bg-stock px-2 py-0.5 text-body"
-          >
+          <select value={severity} onChange={(event) => setSeverity(event.target.value)} className="field">
             <option value="">any</option>
             {SEVERITIES.map((entry) => (
               <option key={entry} value={entry}>
@@ -227,42 +217,32 @@ export default function Incidents() {
 
       {/* The asymmetry, stated once, above everything. It is the reason a
           paused campaign can be trusted to mean something. */}
-      <p className="measure record border-b border-stock-rule px-6 py-2 text-body-quiet">
-        Automatic action fires on <span className="text-body">reputation</span> signals only —
-        bounces, complaints, blocks, broken authentication. An unsubscribe spike or a reply
-        collapse opens an incident and never stops sending, because auto-pause protects
-        deliverability, never performance.
+      <p className="measure record px-5 py-2 text-body-quiet">
+        Sending stops only for bounces, complaints, blocks and failed authentication. More unsubscribes or
+        fewer replies open an incident and stop nothing.
       </p>
 
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-h-0 shrink-0 flex-col border-stock-rule xl:w-96 xl:border-r">
+        <div className="flex min-h-0 shrink-0 flex-col border-stock-rule xl:w-96">
           <div className="min-h-0 flex-1 overflow-y-auto">
             {state === 'loading' && <Loading what="incidents" />}
             {state === 'error' && (
-              <Failed
-                what="Incidents did not load."
-                detail={error}
-                onRetry={() => load(query)}
-              />
+              <Failed what="Incidents did not load." detail={error} onRetry={() => load(query)} />
             )}
             {state === 'ready' && rows.length === 0 && (
               <Empty headline={filter === 'live' ? 'Nothing is live' : 'Nothing matches'}>
                 {filter === 'live' ? (
                   <>
                     <p>
-                      No protection rule is currently firing. When one does, sending stops first
-                      and the incident appears here carrying the numbers that justified it.
+                      No limit is exceeded. If one is, sending stops and the incident appears here with its
+                      numbers.
                     </p>
-                    <p>
-                      History does not disappear — switch to Everything to read incidents that
-                      have already been resolved.
-                    </p>
+                    <p>Select Everything to see resolved incidents.</p>
                   </>
                 ) : (
                   <p>
                     No incident in this workspace matches {filter}
-                    {severity ? ` and severity ${severity}` : ''}. Widen the filter to see the
-                    rest.
+                    {severity ? ` and severity ${severity}` : ''}. Widen the filter to see the rest.
                   </p>
                 )}
               </Empty>
@@ -283,21 +263,17 @@ export default function Incidents() {
                           setCursor(index)
                         }}
                         aria-current={row.id === selectedId ? 'true' : undefined}
-                        className={`block w-full border-b border-stock-rule px-6 py-3 text-left transition-colors duration-150 ${
+                        className={`block w-full px-5 py-2.5 text-left transition-colors duration-150 ${
                           row.id === selectedId || index === cursor
                             ? 'bg-stock-sunk'
                             : 'hover:bg-stock-sunk'
                         } ${
-                          row.action_taken !== 'none'
-                            ? 'shadow-[inset_2px_0_0_var(--color-revision)]'
-                            : ''
+                          row.action_taken !== 'none' ? 'shadow-[inset_2px_0_0_var(--color-revision)]' : ''
                         }`}
                       >
                         <span className="flex flex-wrap items-baseline gap-x-3">
                           <span className="record text-body">{row.code}</span>
-                          <span className={`record ${severityInk(row.severity)}`}>
-                            {row.severity}
-                          </span>
+                          <span className={`record ${severityInk(row.severity)}`}>{row.severity}</span>
                           <span className="record text-body-quiet">
                             {INCIDENT_STATE_LABEL[row.state] ?? row.state}
                           </span>
@@ -316,24 +292,24 @@ export default function Incidents() {
                   ))}
                 </ul>
                 {nextCursor ? (
-                  <div className="px-6 py-3">
+                  <div className="px-5 py-2.5">
                     <button
                       type="button"
                       disabled={loadingMore}
                       onClick={() => void loadMore()}
-                      className="record bg-ink px-4 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
+                      className="action"
                     >
                       {loadingMore ? 'Loading…' : 'Load older incidents'}
                     </button>
                     <p className="record mt-1 text-body-quiet">
-                      Older incidents exist beyond these {count(rows.length)}.
+                      There are older incidents than these {count(rows.length)}.
                     </p>
                   </div>
                 ) : null}
               </>
             )}
           </div>
-          <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
+          <p className="record px-5 py-2 text-body-quiet">
             <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>?</kbd> all shortcuts
           </p>
         </div>
@@ -342,7 +318,7 @@ export default function Incidents() {
           {selectedId ? (
             <IncidentPane key={selectedId} id={selectedId} now={now} onChanged={merge} />
           ) : state === 'ready' && rows.length > 0 ? (
-            <p className="record px-6 py-8 text-body-quiet">Choose an incident.</p>
+            <p className="record px-5 py-5 text-body-quiet">Choose an incident.</p>
           ) : null}
         </div>
       </div>
@@ -384,20 +360,23 @@ function IncidentPane({
   const [resumeMode, setResumeMode] = useState<string>('half_rate')
   const [resumeReason, setResumeReason] = useState('')
 
-  const load = useCallback((signal?: AbortSignal) => {
-    setState('loading')
-    setError('')
-    apiGet<IncidentDetail>(`/incidents/${id}`, signal)
-      .then((next) => {
-        setDetail(next)
-        setState('ready')
-      })
-      .catch((cause: unknown) => {
-        if (isAbort(cause)) return
-        setError(errorText(cause, 'The incident could not be read.'))
-        setState('error')
-      })
-  }, [id])
+  const load = useCallback(
+    (signal?: AbortSignal) => {
+      setState('loading')
+      setError('')
+      apiGet<IncidentDetail>(`/incidents/${id}`, signal)
+        .then((next) => {
+          setDetail(next)
+          setState('ready')
+        })
+        .catch((cause: unknown) => {
+          if (isAbort(cause)) return
+          setError(errorText(cause, 'The incident could not be read.'))
+          setState('error')
+        })
+    },
+    [id],
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -426,7 +405,7 @@ function IncidentPane({
       const status = statusOf(cause)
       setActionError(
         status === 409
-          ? `${errorText(cause, 'This incident is no longer in that state.')} Reload to see who moved it.`
+          ? `${errorText(cause, 'This incident changed.')} Reload to see its state.`
           : errorText(cause, 'That did not go through.'),
       )
     } finally {
@@ -455,7 +434,7 @@ function IncidentPane({
       }`}
     >
       {/* The evidence. First, largest, and frozen. */}
-      <section className="border-b border-stock-rule px-6 py-5">
+      <section className="px-5 py-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           <Heading>{detail.code}</Heading>
           <span className={`record ${severityInk(detail.severity)}`}>
@@ -467,9 +446,7 @@ function IncidentPane({
           {relative(detail.opened_at, now)}
         </p>
 
-        <h3 className="font-display mt-5 text-base font-semibold text-body">
-          What was measured, at the moment this fired
-        </h3>
+        <h3 className="heading mt-5 text-body">Measured</h3>
         <dl className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-3">
           <div>
             <dt className="record text-body-quiet">Measured</dt>
@@ -478,7 +455,7 @@ function IncidentPane({
             </dd>
           </div>
           <div>
-            <dt className="record text-body-quiet">Had to stay under</dt>
+            <dt className="record text-body-quiet">Limit</dt>
             <dd className="font-display text-2xl font-semibold text-body">
               {signalValue(signal, detail.threshold_value)}
             </dd>
@@ -498,10 +475,7 @@ function IncidentPane({
             : '.'}
         </p>
         <p className="measure record mt-2 text-body-quiet">
-          These three numbers are stored as they read at{' '}
-          {new Date(detail.opened_at).toLocaleString()} and are never recomputed. A metric that
-          has recovered since does not erase the reason this fired — it is why the pause was
-          right, not evidence that it was wrong.
+          Recorded on {new Date(detail.opened_at).toLocaleString()}. These numbers do not change.
         </p>
       </section>
 
@@ -514,8 +488,8 @@ function IncidentPane({
       />
 
       {/* What it did, and — when it did nothing — which of the three reasons. */}
-      <section className="border-b border-stock-rule px-6 py-5">
-        <Heading>What happened automatically</Heading>
+      <section className="px-5 py-4">
+        <Heading>What Outhey did</Heading>
         <p className={`record mt-2 ${account.acted ? 'text-revision' : 'text-body'}`}>
           {account.headline}
           {detail.action_at ? ` · ${relative(detail.action_at, now)}` : ''}
@@ -523,33 +497,29 @@ function IncidentPane({
         <p className="measure record mt-1 text-body-quiet">{account.because}</p>
         {detail.cooldown_until ? (
           <p className="measure record mt-2 text-body-quiet">
-            This rule will not act on this scope again until{' '}
-            {relative(detail.cooldown_until, now)}, so one condition cannot produce a hundred
-            actions.
+            This rule can act here again {relative(detail.cooldown_until, now)}.
           </p>
         ) : null}
       </section>
 
       {detail.rule_changed_since ? (
-        <section className="revised ml-5 border-b border-stock-rule py-5 pr-6">
-          <Heading>The rule was edited after this fired</Heading>
+        <section className="revised ml-5 py-5 pr-6">
+          <Heading>The rule changed later</Heading>
           <p className="measure record mt-2 text-body">
-            The threshold stored on this incident is{' '}
-            <span className="text-revision">{signalValue(signal, detail.threshold_value)}</span>.
-            The rule now reads{' '}
+            The limit was{' '}
+            <span className="text-revision">{signalValue(signal, detail.threshold_value)}</span> when this
+            opened. It is now{' '}
             <span className="text-body">
               {signalValue(detail.current_rule?.signal, detail.current_rule?.act_threshold)}
             </span>
-            . The incident is the record of what was true then; the rule is what will happen
-            next time. They are shown together because comparing them by memory is how these
-            numbers stop adding up.
+            .
           </p>
         </section>
       ) : null}
 
       {/* Acknowledge and resolve. Different acts, said so. */}
       {live ? (
-        <section className="border-b border-stock-rule px-6 py-5">
+        <section className="px-5 py-4">
           <Heading>Your decision</Heading>
 
           {detail.state === 'open' ? (
@@ -564,25 +534,24 @@ function IncidentPane({
                     'Acknowledged. Sending is still where the action left it.',
                   )
                 }
-                className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
+                className="action"
               >
                 {working ? 'Working…' : 'Acknowledge'}
               </button>
               <p className="measure record mt-2 text-body-quiet">
-                Acknowledging records that a human has seen this. It deliberately does{' '}
-                <span className="text-body">not</span> free the rule to fire again and does not
-                restart anything — that is what resolving is for.
+                Acknowledge tells your team that you saw this. It does not restart sending. Resolve does
+                that.
               </p>
             </div>
           ) : (
             <p className="record mt-2 text-body-quiet">
-              Acknowledged {relative(detail.acknowledged_at, now)}. Still live: the rule cannot
-              fire again on this scope until it is resolved.
+              Acknowledged {relative(detail.acknowledged_at, now)}. Resolve the incident when the problem is
+              fixed.
             </p>
           )}
 
-          <fieldset className="mt-5 border-t border-stock-rule pt-4">
-            <legend className="record px-2 text-body-quiet">Resolve, and decide what resumes</legend>
+          <fieldset className="mt-5 pt-4">
+            <legend className="record px-2 text-body-quiet">Resolve and restart sending</legend>
             {RESUME_MODES.map((mode) => (
               <label key={mode.id} className="mt-2 flex items-baseline gap-3">
                 <input
@@ -603,21 +572,20 @@ function IncidentPane({
             {reasonNeeded ? (
               <div className="mt-3">
                 <label className="record block text-body-quiet" htmlFor="resume-reason">
-                  Why is full rate safe now?
+                  Why is the full rate safe now?
                 </label>
                 <textarea
                   id="resume-reason"
                   rows={3}
                   value={resumeReason}
                   onChange={(event) => setResumeReason(event.target.value)}
-                  className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+                  className="field mt-1 w-full"
                 />
                 <p className="record mt-1 text-body-quiet">
                   {reasonShort
                     ? `${MIN_RESUME_REASON_CHARS - resumeReason.trim().length} more characters. `
                     : ''}
-                  Stored on the incident. Resuming at the rate that produced this is the decision
-                  most likely to reopen it, so the product will not make it for you.
+                  Saved with the incident. The full rate can open it again.
                 </p>
               </div>
             ) : null}
@@ -635,22 +603,20 @@ function IncidentPane({
                   'Resolved.',
                 )
               }
-              className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
+              className="action mt-4"
             >
               {working ? 'Working…' : 'Resolve'}
             </button>
           </fieldset>
 
-          {actionError ? (
-            <p className="measure record mt-3 text-revision">{actionError}</p>
-          ) : null}
+          {actionError ? <p className="measure record mt-3 text-revision">{actionError}</p> : null}
           <p role="status" aria-live="polite" className="sr-only">
             {announcement}
           </p>
         </section>
       ) : (
-        <section className="border-b border-stock-rule px-6 py-5">
-          <Heading>How this ended</Heading>
+        <section className="px-5 py-4">
+          <Heading>Result</Heading>
           <p className="record mt-2 text-body">
             {detail.resolution ?? detail.state} · {relative(detail.resolved_at, now)}
           </p>
@@ -664,8 +630,8 @@ function IncidentPane({
       )}
 
       {/* The raw snapshot, for the operator who wants to check our arithmetic. */}
-      <section className="px-6 py-5">
-        <Heading>The frozen snapshot</Heading>
+      <section className="px-5 py-4">
+        <Heading>Values at that time</Heading>
         {measurement ? (
           <dl className="record mt-2 grid grid-cols-[12rem_1fr] gap-x-4 text-body-quiet">
             {measurement.numerator !== undefined ? (
@@ -722,17 +688,12 @@ function IncidentPane({
             ) : null}
           </dl>
         ) : (
-          <p className="measure record mt-2 text-body-quiet">
-            This incident carries no measurement block. The three numbers above are everything
-            that was recorded.
-          </p>
+          <p className="measure record mt-2 text-body-quiet">No other measurements were recorded.</p>
         )}
 
         <details className="mt-4">
-          <summary className="record cursor-pointer text-body-quiet">
-            The snapshot exactly as it was stored
-          </summary>
-          <pre className="record mt-2 overflow-x-auto border border-stock-rule bg-stock-sunk p-3 text-body">
+          <summary className="record cursor-pointer text-body-quiet">Raw data</summary>
+          <pre className="record mt-2 overflow-x-auto rounded-2xl bg-stock-sunk p-3 text-body">
             {JSON.stringify(detail.evidence ?? {}, null, 2)}
           </pre>
         </details>
@@ -777,11 +738,10 @@ function HysteresisGap({
   // Nothing is drawn from a number that does not exist.
   if (act === null) {
     return (
-      <section className="border-b border-stock-rule px-6 py-5">
-        <Heading>Act and clear</Heading>
+      <section className="px-5 py-4">
+        <Heading>Limit</Heading>
         <p className="measure record mt-2 text-body-quiet">
-          This rule records no act threshold, so there is no gap to show. It reports rather than
-          acts.
+          This rule reports only. It has no limit that stops sending.
         </p>
       </section>
     )
@@ -792,12 +752,10 @@ function HysteresisGap({
   const cooldown = duration(cooldownSeconds)
 
   return (
-    <section className="border-b border-stock-rule px-6 py-5">
-      <Heading>Act and clear are different numbers</Heading>
+    <section className="px-5 py-4">
+      <Heading>Stop and restart limits</Heading>
       <p className="measure record mt-1 text-body-quiet">
-        Sending does not restart the moment the measurement dips back under the line that stopped
-        it. It has to fall to the lower clear threshold and stay there. That gap is deliberate:
-        it is what stops one wobbling metric producing a pause every four minutes.
+        Sending can restart when the value falls to the lower limit and stays there.
       </p>
 
       <div className="relative mt-5 h-10" aria-hidden="true">
@@ -807,7 +765,7 @@ function HysteresisGap({
             className="absolute top-4 h-2 bg-conformance/25"
             style={{
               left: pos(Math.min(clear, act)),
-              width: `${Math.max(0, ((Math.abs(act - clear) / span) * 100))}%`,
+              width: `${Math.max(0, (Math.abs(act - clear) / span) * 100)}%`,
             }}
           />
         ) : null}
@@ -825,15 +783,13 @@ function HysteresisGap({
 
       <dl className="record mt-2 grid gap-x-8 gap-y-1 sm:grid-cols-3">
         <div>
-          <dt className="text-verified">Clears at</dt>
+          <dt className="text-verified">Restarts at</dt>
           <dd className="text-body">
-            {clear === null
-              ? 'no clear threshold — it clears when the check passes again'
-              : signalValue(signal, clear)}
+            {clear === null ? 'It clears when the check passes again' : signalValue(signal, clear)}
           </dd>
         </div>
         <div>
-          <dt className="text-conformance">Acts at</dt>
+          <dt className="text-conformance">Stops at</dt>
           <dd className="text-body">{signalValue(signal, act)}</dd>
         </div>
         <div>
@@ -846,7 +802,7 @@ function HysteresisGap({
 
       {cooldown ? (
         <p className="measure record mt-3 text-body-quiet">
-          After acting, this rule waits {cooldown} before it can act on the same scope again.
+          The rule waits {cooldown} before it acts here again.
         </p>
       ) : null}
     </section>

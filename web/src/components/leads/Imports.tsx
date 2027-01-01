@@ -4,15 +4,7 @@ import { count, get, messageOf } from './api'
 import type { LeadList, LeadListsResponse } from './types'
 import { IMPORT_STATES, importStateTone, stamp } from './quality'
 import type { DropReason, DropReasonList, ImportRecord, ListPage } from './quality'
-import {
-  Announce,
-  Empty,
-  Failed,
-  Loading,
-  QualityMotion,
-  QualityNav,
-  Section,
-} from './QualityUi'
+import { Announce, Empty, Failed, Loading, QualityMotion, QualityNav, Section } from './QualityUi'
 import { useMeasuredHeight, useWindowed } from './windowing'
 import ImportDetail from './ImportDetail'
 import ImportTemplates from './ImportTemplates'
@@ -108,9 +100,7 @@ export default function Imports() {
     if (next === null || loadingMore) return
     setLoadingMore(true)
     try {
-      const page = await get<ListPage<ImportRecord>>(
-        `/imports?${query}&cursor=${encodeURIComponent(next)}`,
-      )
+      const page = await get<ListPage<ImportRecord>>(`/imports?${query}&cursor=${encodeURIComponent(next)}`)
       setRows((prev) => [...prev, ...page.data])
       cursorRef.current = page.next_cursor
       setCursor(page.next_cursor)
@@ -227,10 +217,10 @@ export default function Imports() {
       <QualityNav current="imports" />
       <Announce message={notice} />
 
-      {/* ── 1 · Every import ─────────────────────────────────────────────── */}
+      {/* ── 1 · Imports ─────────────────────────────────────────────── */}
       <Section
         index={1}
-        title="Every import"
+        title="Imports"
         action={
           <span className="record text-body-quiet">
             {listState === 'ready' &&
@@ -261,7 +251,7 @@ export default function Imports() {
             <select
               value={sourceKind}
               onChange={(event) => setSourceKind(event.target.value)}
-              className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field"
             >
               <option value="">Any</option>
               {SOURCE_KINDS.map((kind) => (
@@ -278,7 +268,7 @@ export default function Imports() {
               type="date"
               value={since}
               onChange={(event) => setSince(event.target.value)}
-              className="record border border-stock-rule bg-stock px-2 py-1 text-body"
+              className="field"
             />
           </label>
 
@@ -290,7 +280,7 @@ export default function Imports() {
                 setSourceKind('')
                 setSince('')
               }}
-              className="record text-body-quiet transition-colors duration-150 hover:text-body"
+              className="plain"
             >
               Clear filters
             </button>
@@ -312,7 +302,7 @@ export default function Imports() {
               <p>
                 {states.size > 0 || sourceKind !== '' || since !== ''
                   ? 'Clear the filters above to see the whole history.'
-                  : 'Nothing has been imported into this workspace yet. Start one from the Grid — the file is staged and its balance sheet is shown before a single lead is written.'}
+                  : 'Import a file from Leads. You review the rows before they are saved.'}
               </p>
             </Empty>
           )}
@@ -322,7 +312,7 @@ export default function Imports() {
               <div
                 ref={windowed.scrollRef}
                 onScroll={windowed.onScroll}
-                className="max-h-[26rem] overflow-y-auto border border-stock-rule"
+                className="max-h-[26rem] overflow-y-auto rounded-2xl bg-stock-sunk"
               >
                 <table className="w-full border-collapse text-left">
                   <thead ref={headRef} className="sticky top-0 bg-stock">
@@ -339,31 +329,40 @@ export default function Imports() {
                       <th scope="col" className="border-b border-stock-rule px-3 py-1.5 font-normal">
                         State
                       </th>
-                      <th scope="col" className="border-b border-stock-rule px-3 py-1.5 text-right font-normal">
+                      <th
+                        scope="col"
+                        className="border-b border-stock-rule px-3 py-1.5 text-right font-normal"
+                      >
                         In file
                       </th>
-                      <th scope="col" className="border-b border-stock-rule px-3 py-1.5 text-right font-normal">
+                      <th
+                        scope="col"
+                        className="border-b border-stock-rule px-3 py-1.5 text-right font-normal"
+                      >
                         Created
                       </th>
-                      <th scope="col" className="border-b border-stock-rule px-3 py-1.5 text-right font-normal">
+                      <th
+                        scope="col"
+                        className="border-b border-stock-rule px-3 py-1.5 text-right font-normal"
+                      >
                         Updated
                       </th>
-                      <th scope="col" className="border-b border-stock-rule px-3 py-1.5 text-right font-normal">
+                      <th
+                        scope="col"
+                        className="border-b border-stock-rule px-3 py-1.5 text-right font-normal"
+                      >
                         Dropped
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {windowed.topPad > 0 && (
-                      <tr aria-hidden="true" style={{ height: windowed.topPad }} />
-                    )}
+                    {windowed.topPad > 0 && <tr aria-hidden="true" style={{ height: windowed.topPad }} />}
                     {visible.map((record, offset) => {
                       const index = windowed.first + offset
                       const isCursor = index === cursorIndex
                       const isOpen = record.id === openId
                       const dropped = record.counts.rows_dropped + record.counts.rows_unparseable
-                      const unbalanced =
-                        !record.counts.parse_balances || !record.counts.apply_balances
+                      const unbalanced = !record.counts.parse_balances || !record.counts.apply_balances
                       return (
                         <tr
                           key={record.id}
@@ -403,9 +402,7 @@ export default function Imports() {
                             className={`record border-b border-stock-rule px-3 whitespace-nowrap ${importStateTone(record.state)}`}
                           >
                             {record.state}
-                            {unbalanced && (
-                              <span className="ml-1 text-revision">· does not balance</span>
-                            )}
+                            {unbalanced && <span className="ml-1 text-revision">· does not balance</span>}
                           </td>
                           <td className="record border-b border-stock-rule px-3 text-right tabular-nums text-body-quiet">
                             {record.counts.counts_are_estimate ? '≈' : ''}
@@ -457,8 +454,8 @@ export default function Imports() {
         )}
       </Section>
 
-      {/* ── 2 · Why is an address not here? ──────────────────────────────── */}
-      <Section index={2} title="Why is an address not here?">
+      {/* ── 2 · Why is an address missing? ──────────────────────────────── */}
+      <Section index={2} title="Why is an address missing?">
         <ExplainPanel />
       </Section>
 
@@ -470,29 +467,23 @@ export default function Imports() {
       {/* ── 4 · The reason catalogue ─────────────────────────────────────── */}
       <Section
         index={4}
-        title="Every reason a row can be dropped"
+        title="Reasons for skipped rows"
         action={
           <button
             type="button"
             onClick={() => setCatalogueOpen((open) => !open)}
             aria-expanded={catalogueOpen}
-            className="record text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain"
           >
             {catalogueOpen ? 'Hide' : 'Show'} the catalogue
           </button>
         }
       >
-        <p className="measure text-body-quiet">
-          A closed, seeded catalogue: an import cannot invent a reason, because every dropped row's
-          reason code is a foreign key into this table. That is what makes "every drop has a name" a
-          property of the schema rather than a promise in a changelog.
-        </p>
+        <p className="measure text-body-quiet">Each skipped row has one of these reasons.</p>
 
         {catalogueOpen &&
           (dropReasons.length === 0 ? (
-            <p className="record mt-4 text-body-quiet">
-              The catalogue did not load. Every bucket still shows its code and its count.
-            </p>
+            <p className="record mt-4 text-body-quiet">The reasons did not load. Reload the page.</p>
           ) : (
             <div className="tp-q-settle mt-4 overflow-x-auto">
               <table className="w-full min-w-[48rem] border-collapse text-left">
@@ -522,16 +513,14 @@ export default function Imports() {
                         {reason.phase}
                       </td>
                       <td className="border-b border-stock-rule py-2 pr-4 text-body-quiet">
-                        <span className="text-body">{reason.label}</span> — {reason.explanation}
-                        {reason.is_policy_choice && (
-                          <span className="text-body"> A policy you chose.</span>
-                        )}
+                        <span className="text-body">{reason.label}</span>: {reason.explanation}
+                        {reason.is_policy_choice && <span className="text-body"> A policy you chose.</span>}
                       </td>
                       <td className="record border-b border-stock-rule py-2 whitespace-nowrap">
                         {reason.is_recoverable ? (
-                          <span className="text-verified">Yes — re-import the bucket</span>
+                          <span className="text-verified">Yes, import the rows again</span>
                         ) : (
-                          <span className="text-body-quiet">No — rejects file only</span>
+                          <span className="text-body-quiet">No, rejects file only</span>
                         )}
                       </td>
                     </tr>

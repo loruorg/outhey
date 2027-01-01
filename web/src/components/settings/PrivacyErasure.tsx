@@ -49,59 +49,44 @@ export default function PrivacyErasure() {
 
   return (
     <section aria-labelledby="erasure" className="mt-14">
-      <h2 id="erasure" className="font-display text-lg font-semibold text-body">
+      <h2 id="erasure" className="heading">
         Erase a person
       </h2>
 
       <p className="measure record mt-2 text-body-quiet">
-        The most complete mechanism here, and the only subject-request type this build executes. The
-        job suppresses first — a hash-only entry written <em>before</em> anything is erased, so a
-        worker that dies halfway leaves somebody protected rather than erased and contactable again
-        — then clears every personal column on the lead, writes a tombstone so a re-import cannot
-        resurrect them, clears the messages and threads, redacts the event log, and redacts rather
-        than deletes the audit chain, because deleting a row from a hash chain would destroy the
-        tamper-evidence of every row after it.
+        Outhey blocks the address first. Then it removes the personal data from the lead, the messages and
+        the event log. A later import cannot bring the person back.
       </p>
 
       <p className="measure record mt-3 text-body-quiet">
-        It is irreversible, it covers this instance’s tables and nothing else, and it does not reach
-        a database snapshot you took last week or an export archive you have already produced. Both
-        are files, and the job never opens one.
+        You cannot undo an erasure. It does not change your database backups or the exports that you
+        downloaded.
       </p>
 
       <p className="measure record mt-3 text-body-quiet">
-        Requester identity is not verified anywhere in this software. Every route behind this panel
-        is authenticated as you, the operator; the subject never touches it. Checking that the
-        person asking is the person the data is about happens in your intake process, before you
-        fill this in.
+        Check that the request comes from the person. Outhey cannot check this.
       </p>
 
       <ErasureForm onLodged={reload} />
 
       <h3 className="record mt-8 text-body">Register</h3>
       <p className="measure record mt-1 text-body-quiet">
-        Requests, newest first, identified by job. No address appears here or in the certificate.
+        Newest first. This list and the certificate show no address.
       </p>
 
       {loadError !== '' && rows === null && (
-        <Failed
-          what="The register of subject requests did not load."
-          detail={loadError}
-          onRetry={reload}
-        />
+        <Failed what="The register of subject requests did not load." detail={loadError} onRetry={reload} />
       )}
       {loadError === '' && rows === null && <Loading what="the register" />}
 
       {rows !== null && rows.length === 0 && (
-        <p className="measure record mt-4 text-body-quiet">
-          No erasure has been requested in this workspace.
-        </p>
+        <p className="measure record mt-4 text-body-quiet">No requests yet.</p>
       )}
 
       {rows !== null && rows.length > 0 && (
-        <ul className="mt-4 border-t border-stock-rule">
+        <ul className="mt-4">
           {rows.map((row) => (
-            <li key={row.id} className="border-b border-stock-rule py-4">
+            <li key={row.id} className="py-4">
               <SubjectRequest row={row} />
             </li>
           ))}
@@ -135,8 +120,8 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
     try {
       const lodged = await requestErasure(email, note)
       setNotice(
-        `Erasure accepted and queued as ${lodged.id}. Accepted is not performed — watch it reach ` +
-          'succeeded below, then read the certificate, before you tell anybody the request was honoured.',
+        `Erasure accepted as ${lodged.id}. Wait until it shows ` +
+          'succeeded below before you tell the person.',
       )
       setEmail('')
       setNote('')
@@ -151,7 +136,7 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
   }
 
   return (
-    <div className="mt-6 border-t border-stock-rule pt-6">
+    <div className="mt-5">
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -162,7 +147,7 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
       >
         <div className="flex flex-col gap-4 sm:max-w-md">
           <label className="record block">
-            <span className="text-body-quiet">Subject’s email address</span>
+            <span className="text-body-quiet">Email address</span>
             <input
               type="email"
               required
@@ -171,39 +156,34 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
                 setEmail(event.target.value)
                 setConfirming(false)
               }}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+              className="field mt-1 w-full"
               autoComplete="off"
               spellCheck={false}
             />
           </label>
           <label className="record block">
-            <span className="text-body-quiet">Intake note, for the audit trail (optional)</span>
+            <span className="text-body-quiet">Note (optional)</span>
             <input
               type="text"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+              className="field mt-1 w-full"
             />
           </label>
         </div>
 
         {!confirming && (
-          <button
-            type="submit"
-            className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-          >
+          <button type="submit" className="action mt-4">
             Request erasure
           </button>
         )}
       </form>
 
       {confirming && (
-        <div className="mt-4 border-l-2 border-l-revision bg-stock-sunk px-5 py-4">
+        <div className="mt-4 sunk">
           <p className="measure record text-body">
-            This erases <strong className="text-revision">{email}</strong> from this workspace and
-            cannot be undone. Their lead row is cleared and kept, their messages and threads are
-            stripped, the event and audit logs are redacted, and a suppression entry is written that
-            no operator here can remove.
+            This erases <strong className="text-revision">{email}</strong> from this workspace. You cannot
+            undo it. The address stays blocked, and nobody can unblock it.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <button
@@ -214,11 +194,7 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
             >
               {busy ? 'Lodging…' : 'Erase this person'}
             </button>
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              className="record text-body-quiet transition-colors duration-150 hover:text-body"
-            >
+            <button type="button" onClick={() => setConfirming(false)} className="plain">
               Cancel
             </button>
           </div>
@@ -231,12 +207,8 @@ function ErasureForm({ onLodged }: { onLodged: () => void }) {
       {refused !== '' && <p className="measure record mt-1 text-revision">{refused}</p>}
 
       <p className="measure record mt-3 text-body-quiet">
-        Access and rectification are the other two subject-request types, and this build refuses
-        both with a 422 rather than accepting them and doing nothing — an access request that
-        silently disappears leaves you believing an obligation was met that was not. There is no
-        control for either above because there is nothing behind one. A subject access request is
-        served here by scoping the export yourself; a rectification, by editing the lead, which
-        cannot change its address.
+        For a request to see the data, make an export and take out the data of other people. To correct
+        data, edit the lead.
       </p>
     </div>
   )
@@ -294,13 +266,11 @@ function SubjectRequest({ row }: { row: SubjectRequestView }) {
 
       {!settled(row.status) && (
         <p className="record mt-1 text-body-quiet">
-          Accepted, not yet performed. If it stays queued, the queue worker is not running.
+          Waiting. If it stays here, check the workers in Operations.
         </p>
       )}
       {settled(row.status) && row.status !== 'succeeded' && (
-        <p className="measure record mt-1 text-body-quiet">
-          This erasure did not complete, so nothing certifies it. Treat the request as outstanding.
-        </p>
+        <p className="measure record mt-1 text-body-quiet">This erasure did not finish. Start it again.</p>
       )}
 
       {row.certificate_available && certificate === null && (
@@ -309,7 +279,7 @@ function SubjectRequest({ row }: { row: SubjectRequestView }) {
             type="button"
             onClick={() => void fetchCertificate()}
             disabled={busy}
-            className="record text-body-quiet underline transition-colors duration-150 hover:text-body disabled:opacity-60"
+            className="plain underline"
           >
             {busy ? 'Fetching…' : 'Fetch the signed certificate'}
           </button>
@@ -317,9 +287,7 @@ function SubjectRequest({ row }: { row: SubjectRequestView }) {
       )}
       {refused !== '' && <p className="measure record mt-1 text-revision">{refused}</p>}
 
-      {certificate !== null && (
-        <Certificate certificate={certificate} copy={copy} onSave={save} />
-      )}
+      {certificate !== null && <Certificate certificate={certificate} copy={copy} onSave={save} />}
     </div>
   )
 }
@@ -334,7 +302,7 @@ function Certificate({
   onSave: () => void
 }) {
   return (
-    <div className="mt-3 border-l-2 border-l-stock-rule pl-4">
+    <div className="mt-3 sunk">
       <dl className="record grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1">
         <dt className="text-body-quiet">Completed</dt>
         <dd className="text-body">{stamp(certificate.completed_at)}</dd>
@@ -351,9 +319,9 @@ function Certificate({
         </dd>
         <dt className="text-body-quiet">Rows deleted</dt>
         <dd className="text-body">{certificate.rows_deleted.toLocaleString()}</dd>
-        <dt className="text-body-quiet">Rows anonymised</dt>
+        <dt className="text-body-quiet">Rows without personal data now</dt>
         <dd className="text-body">{certificate.rows_anonymized.toLocaleString()}</dd>
-        <dt className="text-body-quiet">Suppression kept</dt>
+        <dt className="text-body-quiet">Address blocked</dt>
         <dd className={certificate.suppression_hash_retained ? 'text-verified' : 'text-revision'}>
           {certificate.suppression_hash_retained ? 'Yes' : 'No'}
         </dd>
@@ -365,30 +333,36 @@ function Certificate({
 
       {!certificate.signature_valid && (
         <p className="measure record mt-2 text-revision">
-          The signature no longer verifies. Either the row was edited, or the key that signed it is
-          not loaded on this instance. A certificate that does not verify proves nothing, and it is
-          the thing a controller most needs to know about.
+          The signature of this certificate is not valid. The record was changed, or the server does not
+          have the signing key.
         </p>
       )}
 
       <h4 className="record mt-4 text-body">Coverage</h4>
       <p className="measure record mt-1 text-body-quiet">
-        Every table the job touched, with counts and nothing else. A zero line means the table was
-        examined and had nothing to erase — recorded so the document says “we looked” rather than
-        being silent about a table an auditor will ask about.
+        Each table and the number of rows changed. Zero means that the table had no data about the person.
       </p>
       <div className="mt-2 overflow-x-auto">
         <table className="record w-full">
           <thead>
             <tr>
-              <th scope="col" className="border-b border-stock-rule py-1 text-left font-normal text-body-quiet">
+              <th
+                scope="col"
+                className="border-b border-stock-rule py-1 text-left font-normal text-body-quiet"
+              >
                 Table
               </th>
-              <th scope="col" className="border-b border-stock-rule py-1 text-right font-normal text-body-quiet">
+              <th
+                scope="col"
+                className="border-b border-stock-rule py-1 text-right font-normal text-body-quiet"
+              >
                 Deleted
               </th>
-              <th scope="col" className="border-b border-stock-rule py-1 text-right font-normal text-body-quiet">
-                Anonymised
+              <th
+                scope="col"
+                className="border-b border-stock-rule py-1 text-right font-normal text-body-quiet"
+              >
+                Anonymized
               </th>
             </tr>
           </thead>
@@ -409,11 +383,7 @@ function Certificate({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          onClick={onSave}
-          className="record text-body-quiet underline transition-colors duration-150 hover:text-body"
-        >
+        <button type="button" onClick={onSave} className="plain underline">
           Save this certificate as JSON
         </button>
         <CopyButton
@@ -425,8 +395,7 @@ function Certificate({
         />
       </div>
       <p className="measure record mt-2 text-body-quiet">
-        The saved file is the response as it arrived, signature included. It names no address, so it
-        is a document you can hand to a regulator without disclosing who was erased.
+        The file contains no address, so you can give it to an authority.
       </p>
     </div>
   )

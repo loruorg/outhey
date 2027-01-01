@@ -295,21 +295,16 @@ export default function WarmupMailbox({
   const blocking = useMemo(() => new Set(readiness?.blocked_by ?? []), [readiness])
 
   return (
-    <section className="min-w-0 px-6 py-6 xl:w-[38rem] xl:shrink-0 [overflow-wrap:anywhere]">
+    <section className="min-w-0 px-5 py-5 xl:w-[38rem] xl:shrink-0 [overflow-wrap:anywhere]">
       <Heading>{email}</Heading>
 
-      <div className="mail-tabs mt-2 flex flex-wrap items-center gap-1">
+      <div className="tabs mt-2">
         {TABS.map((entry) => (
           <button
             key={entry.id}
             type="button"
             onClick={() => setTab(entry.id)}
             aria-current={tab === entry.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              tab === entry.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
           >
             {entry.label}
           </button>
@@ -409,7 +404,7 @@ export default function WarmupMailbox({
                 type="button"
                 disabled={busy !== ''}
                 onClick={() => run('reactivate', () => reactivateWarmup(mailboxId), 'Warmup resumed.')}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
+                className="plain"
               >
                 Resume warmup
               </button>
@@ -419,7 +414,7 @@ export default function WarmupMailbox({
                 type="button"
                 disabled={busy !== ''}
                 onClick={() => run('tag', () => regenerateFilterTag(mailboxId), 'Filter tag changed.')}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-50"
+                className="plain"
               >
                 Change filter tag
               </button>
@@ -437,7 +432,7 @@ export default function WarmupMailbox({
 
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-medium">All warmup settings</summary>
-            <dl className="mt-4 border-t border-stock-rule">
+            <dl className="mt-4">
               {[
                 ['Ramp starts at', `${count(settings.ramp_start)} emails`],
                 ['Grows by', `${count(settings.increase_by_day)} emails per accrued ramp day`],
@@ -465,10 +460,7 @@ export default function WarmupMailbox({
                   )}, tracking ${ratio(settings.steady_state_share)} of campaign volume`,
                 ],
               ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-stock-rule py-1"
-                >
+                <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1">
                   <dt className="record text-body-quiet">{label}</dt>
                   <dd className="record text-body">{value}</dd>
                 </div>
@@ -501,7 +493,7 @@ export default function WarmupMailbox({
               {!readiness.ready ? (
                 <p className="measure record text-body-quiet">
                   {readiness.eta_days === null || readiness.eta_days === undefined
-                    ? 'At least one blocking condition has no estimate, so no date is given. A made-up date would be worse than none.'
+                    ? 'At least one check has no estimate, so there is no date.'
                     : `Expected to clear in ${count(readiness.eta_days)} days if nothing changes.`}
                 </p>
               ) : null}
@@ -509,16 +501,14 @@ export default function WarmupMailbox({
               <RampPanel ramp={readiness.ramp} />
 
               {gates.length === 0 ? (
-                <p className="measure record mt-3 text-body-quiet">
-                  No warmup condition has been evaluated for this mailbox yet.
-                </p>
+                <p className="measure record mt-3 text-body-quiet">Not checked yet.</p>
               ) : (
-                <ul className="mt-4 border-t border-stock-rule">
+                <ul className="mt-4">
                   {gates.map((gate) => {
                     const meta = GATES[gate.key]
                     const isBlocking = gate.blocking || blocking.has(gate.key)
                     return (
-                      <li key={gate.key} className="border-b border-stock-rule py-2">
+                      <li key={gate.key} className="py-2">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                           <span className="text-body">{meta?.label ?? gate.key}</span>
                           <span
@@ -549,8 +539,7 @@ export default function WarmupMailbox({
                         </p>
                         {gate.key === 'pool_placement_ratio' ? (
                           <p className="measure record text-body-quiet">
-                            This condition is measured among warmup peers in your own pool, not at real
-                            recipients.
+                            Measured with the mailboxes of your pool.
                           </p>
                         ) : null}
                         {gate.eta_days !== null && gate.eta_days !== undefined ? (
@@ -631,7 +620,7 @@ export default function WarmupMailbox({
                   : '.'}
               </p>
 
-              <dl className="mt-4 border-t border-stock-rule">
+              <dl className="mt-4">
                 {[
                   ['Sent into the pool', analytics.totals.sent],
                   ['Received from the pool', analytics.totals.received],
@@ -646,7 +635,7 @@ export default function WarmupMailbox({
                 ].map(([label, value]) => (
                   <div
                     key={String(label)}
-                    className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-stock-rule py-1"
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 py-1"
                   >
                     <dt className="record text-body-quiet">{label}</dt>
                     <dd className="record text-body">{count(Number(value))}</dd>
@@ -655,18 +644,15 @@ export default function WarmupMailbox({
               </dl>
 
               {analytics.series.length === 0 ? (
-                <p className="measure record mt-3 text-body-quiet">
-                  No day in this window has a warmup rollup. Days with no warmup activity have no row and
-                  are not back-filled with zeroes.
-                </p>
+                <p className="measure record mt-3 text-body-quiet">No warmup email in this period.</p>
               ) : (
                 <>
                   <p className="record mt-4 text-body-quiet">By day</p>
-                  <ul className="mt-1 border-t border-stock-rule">
+                  <ul className="mt-1">
                     {analytics.series.map((day) => (
                       <li
                         key={day.on}
-                        className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-stock-rule py-1"
+                        className="flex flex-wrap items-baseline justify-between gap-x-4 py-1"
                       >
                         <span className="record text-body">{day.on}</span>
                         <span className="record text-body-quiet">
@@ -694,25 +680,20 @@ export default function WarmupMailbox({
       {tab === 'messages' && (
         <>
           <p className="measure record mt-3 text-body-quiet">
-            Every warmup message this mailbox sent or received, with where the receiving side actually found
-            it over its own IMAP or API connection. A placement here is a peer folder, never a real
-            recipient's.
+            Each warmup email of this mailbox and the folder where the other mailbox found it.
           </p>
           {messagesError ? <p className="measure record mt-2 text-revision">{messagesError}</p> : null}
           {messages === null && !messagesError && <Loading what="the message log" />}
           {messages !== null && messages.length === 0 && (
-            <Empty headline="No warmup messages in the window">
-              <p>
-                The log reads back 30 days. Once warmup sends, each message appears here with its placement,
-                whether it was rescued from spam, and the receiver's own Authentication-Results.
-              </p>
+            <Empty headline="No warmup emails yet">
+              <p>Emails of the last 30 days appear here with their folder.</p>
             </Empty>
           )}
           {messages !== null && messages.length > 0 && (
             <>
-              <ul className="mt-3 border-t border-stock-rule">
+              <ul className="mt-3">
                 {messages.map((message) => (
-                  <li key={message.id} className="border-b border-stock-rule py-2">
+                  <li key={message.id} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                       <span className="record text-body">
                         {message.direction === 'sent' ? 'Sent' : 'Received'} ·{' '}
@@ -779,15 +760,15 @@ export default function WarmupMailbox({
           {pairingsError ? <p className="measure record mt-2 text-revision">{pairingsError}</p> : null}
           {pairings === null && !pairingsError && <Loading what="the pairing log" />}
           {pairings !== null && pairings.length === 0 && (
-            <Empty headline="No pairings in the window">
+            <Empty headline="No pairings yet">
               <p>Outhey checks the pool every hour. Check the domain and cooldown for each partner.</p>
             </Empty>
           )}
           {pairings !== null && pairings.length > 0 && (
             <>
-              <ul className="mt-3 border-t border-stock-rule">
+              <ul className="mt-3">
                 {pairings.map((pairing) => (
-                  <li key={pairing.id} className="border-b border-stock-rule py-2">
+                  <li key={pairing.id} className="py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                       <span className="record text-body">
                         {pairing.paired_on} · {pairing.direction}
@@ -849,11 +830,11 @@ export default function WarmupMailbox({
               <p className="record text-body">
                 {recipe.title} · {recipe.provider}
               </p>
-              <ol className="mt-1 border-t border-stock-rule">
+              <ol className="mt-1">
                 {recipeSteps(recipe.steps).map((step, index) => (
-                  <li key={step.n ?? index} className="border-b border-stock-rule py-1">
+                  <li key={step.n ?? index} className="py-1">
                     <p className="measure record text-body">
-                      {step.n ?? index + 1}. {step.text ?? '—'}
+                      {step.n ?? index + 1}. {step.text ?? 'N/A'}
                     </p>
                     {step.note ? <p className="measure record text-body-quiet">{step.note}</p> : null}
                   </li>
@@ -956,7 +937,7 @@ function SettingsForm({
   )
 
   return (
-    <form onSubmit={submit} className="mail-controls mt-5 border-t border-stock-rule pt-4">
+    <form onSubmit={submit} className="mail-controls mt-5 pt-4">
       <h3 className="font-medium">Edit warmup settings</h3>
       <div className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
         {field('Daily limit', limit, setLimit, 200, 1)}

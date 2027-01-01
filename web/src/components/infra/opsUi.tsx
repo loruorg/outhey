@@ -85,11 +85,10 @@ export function Warning({
   headline: string
   children: ReactNode
 }) {
-  const rule = tone === 'stopped' ? 'border-l-revision' : 'border-l-conformance'
   const ink = tone === 'stopped' ? 'text-revision' : 'text-conformance'
   return (
-    <section className={`border-l-2 ${rule} bg-stock-sunk px-5 py-4`}>
-      <h3 className={`font-display text-base font-semibold ${ink}`}>{headline}</h3>
+    <section className="sunk mx-4 mt-3">
+      <h3 className={`text-[15px] font-semibold ${ink}`}>{headline}</h3>
       <div className="measure record mt-1 space-y-2 text-body">{children}</div>
     </section>
   )
@@ -135,18 +134,12 @@ export function deliveryInk(status: string): string {
  * from the keyboard never saw the row change. This is the live region that
  * tells them which one happened.
  */
-export function ActionResult({
-  message,
-  tone,
-}: {
-  message: string
-  tone: 'ok' | 'refused'
-}) {
+export function ActionResult({ message, tone }: { message: string; tone: 'ok' | 'refused' }) {
   return (
     <p
       role="status"
       aria-live="polite"
-      className={`record px-6 py-2 ${tone === 'refused' ? 'text-revision' : 'text-body'}`}
+      className={`record px-5 py-2 ${tone === 'refused' ? 'text-revision' : 'text-body'}`}
     >
       {message || ' '}
     </p>
@@ -154,13 +147,7 @@ export function ActionResult({
 }
 
 /** A column heading in a data table. Left-aligned, quiet, never a graphic. */
-export function Th({
-  children,
-  numeric,
-}: {
-  children: ReactNode
-  numeric?: boolean
-}) {
+export function Th({ children, numeric }: { children: ReactNode; numeric?: boolean }) {
   return (
     <th
       scope="col"

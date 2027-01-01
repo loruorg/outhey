@@ -32,31 +32,23 @@ export default function SegmentBar({ segments, query, activeId, onApply, onSave,
   const savable = !isDefaultQuery(query) && activeId === null
 
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-stock-rule px-6 py-2">
-      <button
-        type="button"
-        onClick={() => onApply(null)}
-        aria-current={activeId === null ? 'true' : undefined}
-        className={`record transition-colors duration-150 ${
-          activeId === null
-            ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-            : 'text-body-quiet hover:text-body'
-        }`}
-      >
-        All leads
-      </button>
+    <div className="bar">
+      <span className="tabs">
+        <button
+          type="button"
+          onClick={() => onApply(null)}
+          aria-current={activeId === null ? 'true' : undefined}
+        >
+          All leads
+        </button>
+      </span>
 
       {segments.map((segment) => (
-        <span key={segment.id} className="flex items-center gap-1.5">
+        <span key={segment.id} className="tabs">
           <button
             type="button"
             onClick={() => onApply(segment)}
             aria-current={activeId === segment.id ? 'true' : undefined}
-            className={`record transition-colors duration-150 ${
-              activeId === segment.id
-                ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                : 'text-body-quiet hover:text-body'
-            }`}
           >
             {segment.name}
           </button>
@@ -88,7 +80,7 @@ export default function SegmentBar({ segments, query, activeId, onApply, onSave,
             }}
             placeholder="Name this view"
             aria-label="Name this view"
-            className="record border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+            className="field"
           />
           <button type="button" onClick={commit} className="record text-conformance hover:text-body">
             Save
@@ -96,19 +88,13 @@ export default function SegmentBar({ segments, query, activeId, onApply, onSave,
         </span>
       ) : (
         savable && (
-          <button
-            type="button"
-            onClick={() => setNaming(true)}
-            className="record text-body-quiet transition-colors duration-150 hover:text-body"
-          >
+          <button type="button" onClick={() => setNaming(true)} className="plain">
             Save this view
           </button>
         )
       )}
 
-      {segments.length > 0 && (
-        <span className="record ml-auto text-body-quiet">Views saved in this browser</span>
-      )}
+      {segments.length > 0 && <span className="record ml-auto text-body-quiet">Saved in this browser</span>}
     </div>
   )
 }

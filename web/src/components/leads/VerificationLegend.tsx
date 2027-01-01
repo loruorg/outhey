@@ -21,7 +21,7 @@ export default function VerificationLegend() {
                 Status
               </th>
               <th scope="col" className="border-b border-stock-rule py-1.5 pr-4 font-normal">
-                At send time
+                When Outhey sends
               </th>
               <th scope="col" className="border-b border-stock-rule py-1.5 font-normal">
                 Because

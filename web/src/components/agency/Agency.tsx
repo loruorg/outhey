@@ -196,7 +196,7 @@ export default function Agency() {
       </header>
       <div className="ag-strip">
         {group ? (
-          <div className="ag-tabs" role="group" aria-label="Group views">
+          <div className="tabs" role="group" aria-label="Group views">
             <button
               type="button"
               aria-pressed={!people}

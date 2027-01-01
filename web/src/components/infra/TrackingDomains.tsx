@@ -12,12 +12,7 @@ import {
   postIdempotent,
   stepIndex,
 } from './deliverability'
-import type {
-  Certificate,
-  TrackingCheckPage,
-  TrackingDomain,
-  TrackingDomainPage,
-} from './deliverability'
+import type { Certificate, TrackingCheckPage, TrackingDomain, TrackingDomainPage } from './deliverability'
 
 /**
  * Tracking domains: the record to publish, whether it resolves, and whether a
@@ -185,9 +180,7 @@ export default function TrackingDomains() {
     setVerifyError('')
     setAnnouncement('')
     try {
-      const next = await postIdempotent<TrackingDomain>(
-        `/tracking_domains/${selected.id}/verify`,
-      )
+      const next = await postIdempotent<TrackingDomain>(`/tracking_domains/${selected.id}/verify`)
       setHosts((prev) => prev.map((entry) => (entry.id === next.id ? next : entry)))
       // Motion has to mean something: the stepper only flashes when the step
       // actually moved. A flash on an unchanged result would teach the operator
@@ -276,13 +269,11 @@ export default function TrackingDomains() {
   return (
     <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
       {/* Register + list */}
-      <div className="flex min-h-0 shrink-0 flex-col border-stock-rule xl:w-80 xl:border-r">
-        <div className="border-b border-stock-rule px-6 py-4">
-          <Heading>Register a tracking host</Heading>
+      <div className="flex min-h-0 shrink-0 flex-col border-stock-rule xl:w-80">
+        <div className="px-5 py-3">
+          <Heading>Add a tracking domain</Heading>
           <p className="measure record mt-1 text-body-quiet">
-            It must be a subdomain of a domain you already send from. An unrelated tracking
-            hostname is the shape of a phishing link and moves link reputation off the domain
-            that earns it.
+            Use a subdomain of a domain that you send from.
           </p>
           <label className="record mt-3 block text-body-quiet" htmlFor="tracking-hostname">
             Hostname
@@ -299,13 +290,13 @@ export default function TrackingDomains() {
               if (event.key === 'Enter') void register()
             }}
             placeholder="links.yourdomain.com"
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1 text-body"
+            className="field mt-1 w-full"
           />
           <button
             type="button"
             disabled={adding || hostname.trim().length === 0}
             onClick={() => void register()}
-            className="record mt-2 w-full bg-ink px-4 py-1.5 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
+            className="action mt-2 w-full"
           >
             {adding ? 'Registering…' : 'Register'}
           </button>
@@ -318,16 +309,9 @@ export default function TrackingDomains() {
             <Failed what="Tracking domains did not load." detail={error} onRetry={() => load()} />
           )}
           {state === 'ready' && hosts.length === 0 && (
-            <Empty headline="No tracking hosts yet">
-              <p>
-                Register one above. You will get the exact record to paste into your registrar,
-                and this screen re-checks it on a two-minute cadence, so the row changes while
-                you are still in the other tab.
-              </p>
-              <p>
-                Until a tracking host is active, campaigns that use link tracking have nowhere to
-                send the click through.
-              </p>
+            <Empty headline="No tracking domains yet">
+              <p>Add one above. Outhey gives you the DNS record and checks it every two minutes.</p>
+              <p>Link tracking needs an active tracking domain.</p>
             </Empty>
           )}
           {state === 'ready' && hosts.length > 0 && (
@@ -348,10 +332,8 @@ export default function TrackingDomains() {
                           setCursor(index)
                         }}
                         aria-current={entry.id === selectedId ? 'true' : undefined}
-                        className={`block w-full border-b border-stock-rule px-6 py-2 text-left transition-colors duration-150 ${
-                          entry.id === selectedId || isCursor
-                            ? 'bg-stock-sunk'
-                            : 'hover:bg-stock-sunk'
+                        className={`block w-full px-5 py-2 text-left transition-colors duration-150 ${
+                          entry.id === selectedId || isCursor ? 'bg-stock-sunk' : 'hover:bg-stock-sunk'
                         }`}
                       >
                         <span className="record block truncate text-body">{entry.hostname}</span>
@@ -372,7 +354,7 @@ export default function TrackingDomains() {
                 })}
               </ul>
               {hasMore ? (
-                <p className="record px-6 py-3 text-body-quiet">
+                <p className="record px-5 py-2.5 text-body-quiet">
                   Showing the newest {HOST_PAGE}. Older hosts exist and are not on this page.
                 </p>
               ) : null}
@@ -380,7 +362,7 @@ export default function TrackingDomains() {
           )}
         </div>
 
-        <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
+        <p className="record px-5 py-2 text-body-quiet">
           <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>?</kbd> all shortcuts
         </p>
       </div>
@@ -388,13 +370,13 @@ export default function TrackingDomains() {
       {/* Detail */}
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         {state === 'ready' && hosts.length > 0 && !selected && (
-          <p className="record px-6 py-8 text-body-quiet">Choose a tracking host.</p>
+          <p className="record px-5 py-5 text-body-quiet">Choose a tracking domain.</p>
         )}
 
         {selected && (
           <>
             <section
-              className={`border-b border-stock-rule px-6 py-5 transition-colors duration-700 ${
+              className={`px-5 py-4 transition-colors duration-700 ${
                 flash ? 'bg-conformance/15' : 'bg-transparent'
               }`}
             >
@@ -402,19 +384,14 @@ export default function TrackingDomains() {
 
               {/* The single sentence that matters. Serving or not serving —
                   never inferred from the DNS half alone. */}
-              <p
-                className={`record mt-1 ${
-                  selected.serving_links ? 'text-verified' : 'text-conformance'
-                }`}
-              >
+              <p className={`record mt-1 ${selected.serving_links ? 'text-verified' : 'text-conformance'}`}>
                 {selected.serving_links
                   ? 'Tracked links on this host work right now.'
                   : 'Tracked links on this host do not work yet.'}
               </p>
               {DNS_OK_BUT_NOT_SERVING.has(selected.state) && !selected.serving_links ? (
                 <p className="measure record mt-1 text-body-quiet">
-                  DNS is not the whole job. This host needs a certificate for its exact name
-                  before a click can be redirected, and that is a separate subsystem — see below.
+                  The DNS record is correct. The host also needs a certificate before links work.
                 </p>
               ) : null}
               {selected.state_reason ? (
@@ -424,29 +401,20 @@ export default function TrackingDomains() {
               <Lifecycle state={selected.state} />
 
               <p className="record mt-4 text-body-quiet">
-                Last checked {relative(selected.verification.last_attempt_at, now)} · next
-                automatic check {relative(selected.next_check_at, now)} ·{' '}
+                Last checked {relative(selected.verification.last_attempt_at, now)} · next automatic check{' '}
+                {relative(selected.next_check_at, now)} ·{' '}
                 {selected.warm_in_warmup
                   ? 'warmup mail carries this host, so it earns its own reputation'
                   : 'warmup mail does not carry this host'}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-                <button
-                  type="button"
-                  disabled={verifying}
-                  onClick={() => void verify()}
-                  className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:cursor-not-allowed disabled:opacity-50"
-                >
+                <button type="button" disabled={verifying} onClick={() => void verify()} className="action">
                   {verifying ? 'Checking DNS…' : 'Verify now'}
                 </button>
-                <span className="record text-body-quiet">
-                  DNS only. This instance never fetches your tracking host to prove it.
-                </span>
+                <span className="record text-body-quiet">Outhey checks DNS only.</span>
               </div>
-              {verifyError ? (
-                <p className="measure record mt-2 text-revision">{verifyError}</p>
-              ) : null}
+              {verifyError ? <p className="measure record mt-2 text-revision">{verifyError}</p> : null}
 
               {/* Async results are announced, because the operator is often
                   looking at the registrar tab when this resolves. */}
@@ -458,11 +426,9 @@ export default function TrackingDomains() {
             {selected.proxy.detected ? <ProxyFinding host={selected} /> : null}
 
             {!selected.proxy.detected && selected.verification.failure_reason ? (
-              <section className="border-b border-stock-rule px-6 py-5">
-                <Heading>What the check found</Heading>
-                <p className="measure record mt-1 text-revision">
-                  {selected.verification.failure_reason}
-                </p>
+              <section className="px-5 py-4">
+                <Heading>Result</Heading>
+                <p className="measure record mt-1 text-revision">{selected.verification.failure_reason}</p>
               </section>
             ) : null}
 
@@ -503,10 +469,7 @@ function Lifecycle({ state }: { state: string }) {
 
   return (
     <div className="mt-4">
-      <div
-        className="relative h-px w-full bg-stock-rule"
-        aria-hidden="true"
-      >
+      <div className="relative h-px w-full bg-stock-rule" aria-hidden="true">
         <div
           className={`absolute inset-y-0 left-0 transition-[width] duration-700 ease-[var(--ease-settle)] ${
             failed ? 'bg-revision' : 'bg-verified'
@@ -529,7 +492,7 @@ function Lifecycle({ state }: { state: string }) {
                 }`}
               >
                 {index + 1}. {step.label}
-                {done ? (failed && index === reached ? ' — stuck' : ' — done') : ''}
+                {done ? (failed && index === reached ? ', stuck' : ', done') : ''}
               </p>
               <p className="record text-body-quiet">{step.detail}</p>
             </li>
@@ -560,38 +523,30 @@ function ProxyFinding({ host }: { host: TrackingDomain }) {
 
   return (
     <section
-      className={`revised ml-5 border-b border-stock-rule py-5 pr-6 transition-all duration-500 ease-[var(--ease-settle)] ${
+      className={`revised ml-5 py-5 pr-6 transition-all duration-500 ease-[var(--ease-settle)] ${
         entered ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
       }`}
     >
       <Heading>
-        {advisory
-          ? 'This record may be proxied'
-          : 'This record is proxied, and that is why it cannot work'}
+        {advisory ? 'This record may be proxied' : 'This record is proxied, and that is why it cannot work'}
       </Heading>
       <div className="measure record mt-2 space-y-2 text-body">
         <p>
-          {advisory
-            ? 'The address this host resolves to falls inside a CDN range this instance carries a bundled list for. That is a hint, not proof — the list can be out of date.'
-            : 'The lookup answered with a proxy hostname, not with this instance.'}{' '}
-          A proxied record (Cloudflare&rsquo;s orange cloud, and every equivalent) terminates the
-          TLS handshake at the provider. Certificate issuance for this hostname never runs here,
-          so every tracked link fails with a TLS error that says nothing about DNS.
+          {advisory ? 'This host seems to use a proxy.' : 'This host uses a proxy.'} Outhey cannot get a
+          certificate through a proxy, so the tracked links fail.
         </p>
         <p className="text-body-quiet">
-          <span className="keyword mr-2">Fix</span>
-          In your DNS provider, set this record to DNS-only — in Cloudflare, click the orange
-          cloud so it turns grey — then verify again. Do not change the value; the value is
-          correct.
+          <span className="keyword mr-2">Fix</span> Set the record to DNS only. In Cloudflare, click the
+          orange cloud so that it turns gray. Then verify again. Keep the value.
         </p>
       </div>
       <dl className="record mt-3 grid grid-cols-[9rem_1fr] gap-x-4 text-body-quiet">
-        <dt>What was seen</dt>
+        <dt>Answer</dt>
         <dd className="break-all text-body">{host.proxy.observed_value ?? 'not recorded'}</dd>
         <dt>Confidence</dt>
         <dd className="text-body">
           {host.proxy.confidence ?? 'not recorded'}
-          {advisory ? ' — an address-range match, so this asks rather than accuses' : ''}
+          {advisory ? ', from its address range' : ''}
         </dd>
         {host.proxy.cdn_list_version ? (
           <>
@@ -623,11 +578,11 @@ function RecordToPublish({
   const wholeLine = `${record.host}\t${record.ttl_seconds}\tIN\t${record.dns_type}\t${record.value}`
 
   return (
-    <section className="border-b border-stock-rule px-6 py-5">
+    <section className="px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-        <Heading>The record to create</Heading>
+        <Heading>DNS record</Heading>
         <div className="flex items-center gap-2">
-          <span className="record text-body-quiet">copy the whole line</span>
+          <span className="record text-body-quiet">Copy the line</span>
           <CopyButton
             value={wholeLine}
             copyKey="whole-line"
@@ -638,13 +593,11 @@ function RecordToPublish({
         </div>
       </div>
       <p className="measure record mt-1 text-body-quiet">
-        The host below is fully qualified and is never written as{' '}
-        <span className="text-body">@</span>. Many registrars append the zone to whatever you put
-        in their Host field; if yours does, paste only the leading label, or you will create the
-        record one zone deeper than intended and it will read as absent when it is not.
+        The host below is the full name. If your DNS provider adds the domain by itself, enter only the
+        first part.
       </p>
 
-      <dl className="mt-4 border-t border-stock-rule">
+      <dl className="mt-4">
         <Field label="Type" value={record.dns_type} clipboard={clipboard} copyKey="type" />
         <Field label="Host" value={record.host} clipboard={clipboard} copyKey="host" />
         <Field label="Value" value={record.value} clipboard={clipboard} copyKey="value" />
@@ -657,25 +610,19 @@ function RecordToPublish({
         />
         <Field
           label="Proxy"
-          value="Off — DNS only"
+          value="Off (DNS only)"
           clipboard={clipboard}
           copyKey="proxy"
           copyValue="DNS only"
         />
-        <Field
-          label="Check it yourself"
-          value={record.dig_command}
-          clipboard={clipboard}
-          copyKey="dig"
-        />
+        <Field label="Check it yourself" value={record.dig_command} clipboard={clipboard} copyKey="dig" />
       </dl>
 
       <p className="measure record mt-3 text-conformance">{record.warning}</p>
 
       {clipboard.failed ? (
         <p className="measure record mt-2 text-revision">
-          The browser refused clipboard access — usually because this page is served over plain
-          HTTP. Select the value and copy it by hand.
+          The browser blocked the copy. Select the value and copy it.
         </p>
       ) : null}
     </section>
@@ -696,7 +643,7 @@ function Field({
   clipboard: ReturnType<typeof useCopy>
 }) {
   return (
-    <div className="flex items-baseline gap-3 border-b border-stock-rule py-2">
+    <div className="flex items-baseline gap-3 py-2">
       <dt className="record w-32 shrink-0 text-body-quiet">{label}</dt>
       <dd className="record min-w-0 flex-1 break-all text-body">{value}</dd>
       <CopyButton
@@ -728,10 +675,10 @@ function CertificateSection({
   now: number
 }) {
   return (
-    <section className="border-b border-stock-rule px-6 py-5">
+    <section className="px-5 py-4">
       <Heading>Certificate</Heading>
       <p className="measure record mt-1 text-body-quiet">
-        Separate from DNS on purpose. A verified record with no certificate serves nothing.
+        Tracked links work after the certificate is active.
       </p>
 
       {state === 'loading' && <p className="record mt-3 text-body-quiet">Reading status…</p>}
@@ -740,8 +687,8 @@ function CertificateSection({
           <p className="measure record mt-3 text-revision">{error}</p>
           <p className="record mt-1 text-body-quiet">
             The summary on the host still says{' '}
-            <span className="text-body">{CERT_STATE_LABEL[summaryState] ?? summaryState}</span>,
-            and {summaryServing ? 'a certificate is serving' : 'nothing is serving'}.
+            <span className="text-body">{CERT_STATE_LABEL[summaryState] ?? summaryState}</span>, and{' '}
+            {summaryServing ? 'a certificate is serving' : 'nothing is serving'}.
           </p>
         </>
       )}
@@ -762,7 +709,7 @@ function CertificateSection({
             <dt>Managed by</dt>
             <dd className="text-body">
               {cert.managed_by === 'reverse_proxy'
-                ? 'a reverse proxy in front of this process — it cannot inspect the certificate'
+                ? 'a reverse proxy in front of this server, which Outhey cannot check'
                 : 'this instance'}
             </dd>
             <dt>Issued</dt>
@@ -782,8 +729,8 @@ function CertificateSection({
 
           {cert.last_error !== null && cert.last_error !== undefined ? (
             <div className="mt-3">
-              <p className="record text-revision">The last issuance or renewal failed.</p>
-              <pre className="record mt-1 overflow-x-auto border border-stock-rule bg-stock-sunk p-3 text-body">
+              <p className="record text-revision">The last certificate request failed.</p>
+              <pre className="record mt-1 overflow-x-auto rounded-2xl bg-stock-sunk p-3 text-body">
                 {JSON.stringify(cert.last_error, null, 2)}
               </pre>
             </div>
@@ -801,24 +748,15 @@ function CertificateSection({
  * that verified in March and was orange-clouded in June looks fine in the
  * current state and was wrong for every message sent in between.
  */
-function ChecksTable({
-  page,
-  error,
-  now,
-}: {
-  page: TrackingCheckPage | null
-  error: string
-  now: number
-}) {
+function ChecksTable({ page, error, now }: { page: TrackingCheckPage | null; error: string; now: number }) {
   return (
-    <section className="px-6 py-5">
-      <Heading>Every check that has run</Heading>
+    <section className="px-5 py-4">
+      <Heading>Earlier checks</Heading>
       {error ? <p className="measure record mt-2 text-revision">{error}</p> : null}
       {!error && !page ? <p className="record mt-2 text-body-quiet">Reading history…</p> : null}
       {page && page.data.length === 0 ? (
         <p className="measure record mt-2 text-body-quiet">
-          Nothing has been checked yet. The first automatic check runs within two minutes of
-          registration, or press Verify now.
+          The first check runs within two minutes. Select Verify now to check at once.
         </p>
       ) : null}
       {page && page.data.length > 0 ? (
@@ -839,10 +777,10 @@ function ChecksTable({
                   Result
                 </th>
                 <th scope="col" className="record py-2 pr-4 font-normal text-body-quiet">
-                  Resolvers agreeing
+                  Servers that agree
                 </th>
                 <th scope="col" className="record py-2 font-normal text-body-quiet">
-                  What was seen
+                  Answer
                 </th>
               </tr>
             </thead>
@@ -874,7 +812,7 @@ function ChecksTable({
                       : ''}
                   </td>
                   <td className="record py-2 break-all text-body">
-                    {check.observed_value ?? check.error ?? '—'}
+                    {check.observed_value ?? check.error ?? 'N/A'}
                     {check.finding_code ? (
                       <span className="block text-body-quiet">{check.finding_code}</span>
                     ) : null}
@@ -886,9 +824,7 @@ function ChecksTable({
         </div>
       ) : null}
       {page?.has_more ? (
-        <p className="record mt-3 text-body-quiet">
-          Older checks exist beyond these {page.data.length}.
-        </p>
+        <p className="record mt-3 text-body-quiet">Older checks exist beyond these {page.data.length}.</p>
       ) : null}
     </section>
   )

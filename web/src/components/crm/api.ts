@@ -295,7 +295,7 @@ export function span(fromIso: string, toIso: string | null, now: number): string
 /** A timestamp written out, for the places a relative one is not enough. */
 export function stamp(iso: string): string {
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   return at.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',

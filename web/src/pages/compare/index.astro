@@ -1,0 +1,63 @@
+---
+import Site from '../../layouts/Site.astro'
+import Facts from '../../components/compare/Facts.astro'
+import { ArrowRight } from 'lucide-react'
+import { hub, path, rivals, title } from '../../data/compare'
+---
+
+<Site title={hub.title + ' | Outhey'} description={hub.description} wide>
+  <h1>{hub.heading}</h1>
+  <p class="lead">{hub.intro}</p>
+  <Facts rivals={rivals} />
+  <ul>
+    {
+      rivals.map((rival) => (
+        <li>
+          <a href={path(rival)}>
+            <h2>
+              {title(rival)} <ArrowRight size={16} />
+            </h2>
+            <p>{rival.short}</p>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</Site>
+<style>
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  li a {
+    display: block;
+    height: 100%;
+    padding: 22px 24px;
+    border-radius: 24px;
+    background: var(--card);
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  li p {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  h2 :global(svg) {
+    color: var(--muted);
+    transition: transform 0.18s var(--ease-out);
+  }
+  @media (hover: hover) {
+    li a:hover h2 :global(svg) {
+      transform: translateX(3px);
+    }
+  }
+</style>

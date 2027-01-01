@@ -2,6 +2,7 @@ import { Outbox, WriteMessage } from './Outbox'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Inbox as InboxIcon, Paperclip, RefreshCw, Reply, Search } from 'lucide-react'
 import { api } from '../../lib/session'
+import { play } from '../../lib/sound'
 import { failure } from '../crm/Forms'
 import { fetchMemberNames } from '../crm/api'
 import ThreadDetail from './ThreadDetail'
@@ -63,6 +64,9 @@ export default function Inbox() {
   const inflight = useRef<AbortController | null>(null)
   const revision = useInboxChanges(!outbox && !compose)
   const [lastSeen, setLastSeen] = useState(0)
+  const [arrived, setArrived] = useState(new Set<string>())
+  // Unread messages of each conversation in the list on screen, by the filters that made it.
+  const unread = useRef<{ filters: string; counts: Map<string, number> }>(null)
   const rows = page?.data ?? []
   const current = rows.find((row) => row.id === open)
 
@@ -106,6 +110,14 @@ export default function Inbox() {
         if (controller.signal.aborted) return
         setPage(previous ? { ...next, data: [...previous.data, ...next.data] } : next)
         if (!previous) {
+          const filters = params.toString()
+          const known = unread.current?.filters === filters ? unread.current.counts : undefined
+          const replies = known
+            ? next.data.filter((row) => row.unread_count > (known.get(row.id) ?? 0)).map((row) => row.id)
+            : []
+          if (replies.length) play('reply')
+          setArrived(new Set(replies))
+          unread.current = { filters, counts: new Map(next.data.map((row) => [row.id, row.unread_count])) }
           setSelection([])
           setIndex(0)
         }
@@ -365,6 +377,7 @@ export default function Inbox() {
                   <div
                     key={row.id}
                     data-row={row.id}
+                    data-arrived={arrived.has(row.id) || undefined}
                     className={
                       'conversation' + (row.id === open ? ' selected' : i === index ? ' current' : '')
                     }

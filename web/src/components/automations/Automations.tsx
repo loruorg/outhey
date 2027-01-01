@@ -153,33 +153,35 @@ export default function Automations() {
       ) : (
         <>
           <div className="ar-tools ar-main-tools">
-            <button type="button" aria-pressed={tab === 'rules'} onClick={() => setTab('rules')}>
-              <ListFilter />
-              Rules
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === 'history'}
-              disabled={busy}
-              onClick={() => {
-                setTab('history')
-                void load()
-              }}
-            >
-              <History />
-              History
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === 'assistant'}
-              onClick={() => {
-                setTab('assistant')
-                setNotice('')
-              }}
-            >
-              <MessageSquareText />
-              Assistant
-            </button>
+            <div className="tabs" role="group" aria-label="Automation views">
+              <button type="button" aria-pressed={tab === 'rules'} onClick={() => setTab('rules')}>
+                <ListFilter />
+                Rules
+              </button>
+              <button
+                type="button"
+                aria-pressed={tab === 'history'}
+                disabled={busy}
+                onClick={() => {
+                  setTab('history')
+                  void load()
+                }}
+              >
+                <History />
+                History
+              </button>
+              <button
+                type="button"
+                aria-pressed={tab === 'assistant'}
+                onClick={() => {
+                  setTab('assistant')
+                  setNotice('')
+                }}
+              >
+                <MessageSquareText />
+                Assistant
+              </button>
+            </div>
             <span className="ar-fill" />
             {tab !== 'assistant' && (
               <>

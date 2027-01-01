@@ -213,7 +213,7 @@ const ENHANCED: Readonly<Record<string, string>> = {
   '4.4.2': 'bad connection',
   '4.4.7': 'message expired in queue',
   '4.5.3': 'too many recipients',
-  '4.7.0': 'policy — temporarily refused',
+  '4.7.0': 'policy, refused for now',
   '4.7.1': 'delivery not authorized, temporarily refused',
   '4.7.26': 'unauthenticated per DMARC policy, DNS temporary failure',
   '4.7.28': 'rate limited: unusual volume or unsolicited mail',
@@ -229,11 +229,11 @@ function enhancedMeaning(code: string): string {
   if (known !== undefined) return known
   switch (code.charAt(0)) {
     case '2':
-      return 'success — class 2, detail not in the registry'
+      return 'success (class 2)'
     case '4':
-      return 'transient failure, may clear on retry — class 4, detail not in the registry'
+      return 'failed for now, a retry can work (class 4)'
     case '5':
-      return 'permanent failure, do not retry this address — class 5, detail not in the registry'
+      return 'failed for good, do not retry this address (class 5)'
     default:
       return 'not a well-formed RFC 3463 code'
   }
@@ -241,9 +241,9 @@ function enhancedMeaning(code: string): string {
 
 /** `2026-08-07 14:03` in the reader's own zone. Record-shaped, sortable by eye. */
 function stamp(iso: string | null): string {
-  if (iso === null) return '—'
+  if (iso === null) return 'N/A'
   const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return '—'
+  if (Number.isNaN(at.getTime())) return 'N/A'
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`
 }
@@ -399,7 +399,7 @@ function Transcript({ attemptId }: { attemptId: string }) {
       <button
         type="button"
         onClick={() => void open()}
-        className="record text-body-quiet underline decoration-stock-rule underline-offset-4 transition-colors duration-150 hover:text-body"
+        className="plain underline decoration-stock-rule underline-offset-4"
       >
         Open the SMTP transcript
       </button>
@@ -428,11 +428,9 @@ function Transcript({ attemptId }: { attemptId: string }) {
         )}
       </dl>
 
-      <div className="mt-3 overflow-x-auto border-t border-stock-rule pt-3">
+      <div className="mt-3 overflow-x-auto pt-3">
         {exchanges.length === 0 ? (
-          <p className="record text-body-quiet">
-            The transcript carries no exchange lines — the connection failed before a command was sent.
-          </p>
+          <p className="record text-body-quiet">The connection failed before the conversation started.</p>
         ) : (
           <ol className="record">
             {exchanges.map((exchange, index) => (
@@ -468,7 +466,7 @@ function Transcript({ attemptId }: { attemptId: string }) {
           Direct SQL access to your own instance is a feature of this product, so
           a redaction that only existed in the renderer would be theatre. */}
       <p className="measure record mt-2 text-body-quiet">
-        AUTH arguments were redacted at capture, in the stored row — not by this screen.
+        Outhey removes the AUTH values before it saves the conversation.
       </p>
     </div>
   )
@@ -511,12 +509,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
 
   return (
     <div className="mt-2">
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="record flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
-      >
+      <button type="button" onClick={toggle} aria-expanded={open} className="plain flex items-center gap-1">
         {open ? (
           <ChevronDown aria-hidden="true" className="size-3.5" />
         ) : (
@@ -526,7 +519,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
       </button>
 
       {open && (
-        <div className="mt-2 border-l-2 border-stock-rule pl-4">
+        <div className="mt-2 sunk">
           {sendId === null && (
             <p className="measure record text-body-quiet">This message has no linked delivery record.</p>
           )}
@@ -545,7 +538,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
                 <p className="record mt-3 text-body-quiet">No transmission has been attempted yet.</p>
               ) : (
                 timeline.attempts.map((attempt) => (
-                  <div key={attempt.id} className="mt-4 border-t border-stock-rule pt-3">
+                  <div key={attempt.id} className="mt-4 pt-3">
                     <p className="record text-body">
                       Attempt {attempt.attempt_no} · {attempt.transport} ·{' '}
                       <span className={attempt.outcome === 'accepted' ? 'text-verified' : 'text-revision'}>
@@ -562,7 +555,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
                       {attempt.smtp_code !== null && <Field label="SMTP code">{attempt.smtp_code}</Field>}
                       {attempt.smtp_enhanced !== null && (
                         <Field label="Enhanced code">
-                          {attempt.smtp_enhanced} — {enhancedMeaning(attempt.smtp_enhanced)}
+                          {attempt.smtp_enhanced}: {enhancedMeaning(attempt.smtp_enhanced)}
                         </Field>
                       )}
                       {attempt.smtp_response !== null && (
@@ -572,7 +565,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
                       )}
                       <Field label="Delivered">
                         {attempt.definitely_not_delivered
-                          ? 'no — the receiver refused before the message body was accepted'
+                          ? 'no, the server refused before it took the message'
                           : attempt.outcome === 'accepted'
                             ? 'accepted by the receiving server; what it did next is not observable'
                             : 'not known'}
@@ -590,8 +583,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
               {timeline.bounces.map((bounce) => (
                 <div key={bounce.id} className="mt-4 border-t border-revision pt-3">
                   <p className="record text-revision">
-                    Bounce · {bounce.class}
-                    {bounce.unconfirmed ? ' (unconfirmed — the classifier fell through to 5xx)' : ''}
+                    Bounce · {bounce.class} {bounce.unconfirmed ? ' (not confirmed)' : ''}
                   </p>
                   <dl className="mt-1 grid grid-cols-[9rem_1fr] gap-x-4">
                     <Field label="When">{stamp(bounce.occurred_at)}</Field>
@@ -599,7 +591,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
                     {bounce.smtp_code !== null && <Field label="SMTP code">{bounce.smtp_code}</Field>}
                     {bounce.enhanced_code !== null && (
                       <Field label="Enhanced code">
-                        {bounce.enhanced_code} — {enhancedMeaning(bounce.enhanced_code)}
+                        {bounce.enhanced_code}: {enhancedMeaning(bounce.enhanced_code)}
                       </Field>
                     )}
                     {bounce.diagnostic_text !== null && (
@@ -619,7 +611,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
               ))}
 
               {timeline.events.length > 0 && (
-                <div className="mt-4 border-t border-stock-rule pt-3">
+                <div className="mt-4 pt-3">
                   <ol className="record">
                     {timeline.events.map((event) => (
                       <li key={event.id} className="text-body-quiet">
@@ -633,10 +625,7 @@ function DeliveryEvidence({ message }: { message: MessageView }) {
                       say why an open is not a fact. */}
                   {opened && (
                     <p className="measure record mt-2 text-body-quiet">
-                      Opens are unreliable. Apple Mail Privacy Protection pre-fetches images for every
-                      recipient who enables it, and Gmail proxies them, so an open may be a machine and a
-                      real read may leave no trace. Each row above carries what the classifier decided and
-                      why. Do not report these as a rate.
+                      Opens are not reliable. Apple and Google load images for their users.
                     </p>
                   )}
                 </div>
@@ -711,16 +700,14 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
   )
 
   return (
-    <section aria-label="Classification" className="border-b border-stock-rule px-6 py-3">
+    <section aria-label="Classification" className="px-5 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
         {abstained ? (
           <span className="record text-body">Needs review</span>
         ) : byOperator ? (
           <>
             <span className="keyword">Yours</span>
-            <span className="record text-body">
-              Set by an operator. This outranks the classifier and is not reverted.
-            </span>
+            <span className="record text-body">Set by a person.</span>
           </>
         ) : (
           <>
@@ -738,7 +725,7 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
           type="button"
           onClick={() => setWhy((was) => !was)}
           aria-expanded={why}
-          className="record text-body-quiet underline decoration-stock-rule underline-offset-4 transition-colors duration-150 hover:text-body"
+          className="plain underline decoration-stock-rule underline-offset-4"
         >
           Why this?
         </button>
@@ -746,14 +733,14 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
           type="button"
           onClick={() => setCorrecting((was) => !was)}
           aria-expanded={correcting}
-          className="record text-body-quiet underline decoration-stock-rule underline-offset-4 transition-colors duration-150 hover:text-body"
+          className="plain underline decoration-stock-rule underline-offset-4"
         >
           {byOperator ? 'Change the label' : 'Correct this'}
         </button>
       </div>
 
       {why && (
-        <dl className="mt-3 grid max-w-3xl grid-cols-[10rem_1fr] gap-x-4 border-l-2 border-stock-rule pl-4">
+        <dl className="mt-3 grid max-w-3xl grid-cols-[10rem_1fr] gap-x-4 sunk">
           <Field label="Label set by">{thread.label_set_by ?? 'No label'}</Field>
           <Field label="Confidence">
             {thread.label_confidence === null
@@ -773,7 +760,7 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
       )}
 
       {correcting && (
-        <div className="mt-3 border-l-2 border-conformance pl-4">
+        <div className="mt-3 sunk">
           {labels === null && labelProblem === null && (
             <p className="record text-body-quiet">Reading the workspace&rsquo;s labels…</p>
           )}
@@ -811,9 +798,7 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
 
               {tierTwo.length > 0 && (
                 <fieldset className="mt-3 border-0 p-0">
-                  <legend className="record text-body-quiet">
-                    Facts about the world — only you can assert these
-                  </legend>
+                  <legend className="record text-body-quiet">Facts that only you know</legend>
                   <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
                     {tierTwo.map((label) => (
                       <label key={label.id} className="record flex items-center gap-2 text-body">
@@ -838,18 +823,18 @@ function Classification({ thread, onCorrected }: { thread: ThreadView; onCorrect
                   type="text"
                   value={phrase}
                   onChange={(event) => setPhrase(event.target.value)}
-                  className="record mt-1 block w-full max-w-md border border-stock-rule bg-stock px-2 py-1 text-body"
+                  className="field mt-1 block w-full max-w-md"
                 />
               </label>
               <p className="measure record text-body-quiet">
-                Corrections sharing a phrase propose a rule later, with the corrections as its proof.
+                If you correct a label several times, Outhey proposes a rule.
               </p>
 
               <button
                 type="button"
                 onClick={() => void submit()}
                 disabled={chosen.length === 0 || saving}
-                className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
+                className="action mt-3"
               >
                 {saving ? 'Saving…' : 'Save correction'}
               </button>
@@ -1158,9 +1143,9 @@ export default function ThreadDetail({
 
   return (
     <section ref={paneRef} aria-label="Conversation" className="flex min-h-0 flex-1 flex-col bg-stock">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-stock-rule px-4 py-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
-          <h2 className="truncate font-display text-lg font-semibold text-body">{subject}</h2>
+          <h2 className="truncate heading">{subject}</h2>
           <p className="record truncate text-body-quiet">
             {counterparty}
             {thread !== null && (
@@ -1187,16 +1172,16 @@ export default function ThreadDetail({
           <button
             type="button"
             onClick={() => setComposerOpen(true)}
-            className="record flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain flex items-center gap-1"
           >
             <CornerUpLeft aria-hidden="true" className="size-3.5" />
-            Reply <kbd className="text-[0.625rem]">r</kbd>
+            Reply <kbd>r</kbd>
           </button>
           <button
             type="button"
             disabled={sending || composerOpen}
             onClick={() => void handle()}
-            className="record text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain"
           >
             Mark handled
           </button>
@@ -1204,27 +1189,21 @@ export default function ThreadDetail({
             type="button"
             onClick={onClose}
             aria-label="Close the conversation"
-            className="record flex items-center gap-1 text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain flex items-center gap-1"
           >
             <X aria-hidden="true" className="size-3.5" />
-            <kbd className="text-[0.625rem]">Esc</kbd>
+            <kbd>Esc</kbd>
           </button>
         </div>
       </header>
 
-      {state === 'loading' && (
-        <p className="record px-6 py-10 text-body-quiet">Reading the conversation…</p>
-      )}
+      {state === 'loading' && <p className="record px-5 py-6 text-body-quiet">Reading the conversation…</p>}
 
       {state === 'error' && (
-        <div className="px-6 py-10">
+        <div className="px-5 py-6">
           <p className="record text-revision">The conversation did not open.</p>
           <p className="measure record mt-2 text-body-quiet">{error}</p>
-          <button
-            type="button"
-            onClick={() => void load(threadId)}
-            className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-          >
+          <button type="button" onClick={() => void load(threadId)} className="action mt-4">
             Try again
           </button>
         </div>
@@ -1241,11 +1220,10 @@ export default function ThreadDetail({
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             {messages.length === 0 && pending.length === 0 && (
-              <div className="px-6 py-10">
-                <p className="font-display text-lg font-semibold">No messages stored yet</p>
+              <div className="px-5 py-6">
+                <p className="heading">No messages stored yet</p>
                 <p className="measure record mt-2 text-body-quiet">
-                  This conversation exists but none of its messages have been ingested into this instance.
-                  Messages appear here as the mailbox&rsquo;s IMAP sync reads them.
+                  No messages yet. They appear after the next check of the mailbox.
                 </p>
               </div>
             )}
@@ -1258,7 +1236,7 @@ export default function ThreadDetail({
               return (
                 <article
                   key={message.id}
-                  className="border-b border-stock-rule px-6 py-4"
+                  className="px-5 py-3"
                   aria-label={`${outbound ? 'Sent' : 'Received'} ${stamp(message.occurred_at)}`}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -1285,8 +1263,8 @@ export default function ThreadDetail({
                     <>
                       <p className="measure mt-3 whitespace-pre-wrap text-body">{message.snippet}</p>
                       <p className="measure record mt-1 text-body-quiet">
-                        Only an HTML body was stored. This pane renders plain text, so remote content is
-                        never fetched — loading a sender&rsquo;s images tells them you opened their mail.
+                        This message has HTML only. Outhey shows it as text and loads no images, so the
+                        sender does not see that you opened it.
                       </p>
                     </>
                   ) : (
@@ -1322,16 +1300,16 @@ export default function ThreadDetail({
             })}
 
             {capped && (
-              <p className="record px-6 py-3 text-body-quiet">
+              <p className="record px-5 py-2.5 text-body-quiet">
                 Showing the first 200 messages of this conversation.
               </p>
             )}
 
             {/* Optimistic replies, marked as what they are. */}
             {notes.length > 0 && (
-              <section aria-label="Internal notes" className="px-6 py-4">
+              <section aria-label="Internal notes" className="px-5 py-3">
                 <h3 className="record text-body">Internal notes · {notes.length}</h3>
-                <ul className="mt-2 border-l-2 border-conformance pl-4">
+                <ul className="mt-2 sunk">
                   {notes.map((note) => (
                     <li key={note.id} className="mt-2 first:mt-0">
                       <p className="record text-body-quiet">
@@ -1375,7 +1353,7 @@ export default function ThreadDetail({
           )}
           <div aria-live="polite" className="max-h-40 overflow-auto">
             {pending.map((row) => (
-              <div key={row.id} className="work-line work-appear border-t border-stock-rule px-5 py-2">
+              <div key={row.id} className="work-line work-appear px-5 py-2">
                 <span>
                   {row.delivery_status === 'planned' ? 'Queued for ' + stamp(row.send_at) : row.dispatch} ·{' '}
                   {row.to.join(', ')}
@@ -1412,7 +1390,7 @@ export default function ThreadDetail({
           />
 
           {!composerOpen && (
-            <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
+            <p className="record px-5 py-2 text-body-quiet">
               <kbd>r</kbd> reply · <kbd>Esc</kbd> close · <kbd>j</kbd> / <kbd>k</kbd> next conversation
             </p>
           )}

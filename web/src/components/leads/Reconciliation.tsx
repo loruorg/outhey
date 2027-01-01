@@ -31,9 +31,7 @@ interface Props {
 }
 
 function sum(lines: ReconciliationLine[], section: string): number {
-  return lines
-    .filter((line) => line.section === section)
-    .reduce((total, line) => total + line.row_count, 0)
+  return lines.filter((line) => line.section === section).reduce((total, line) => total + line.row_count, 0)
 }
 
 export default function Reconciliation({ batch, lines, balances, onFlip, flipping }: Props) {
@@ -58,9 +56,7 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
   const sampled = shown.some((line) => line.count_is_estimate)
   const scanned = shown.find((line) => line.scanned_rows !== null)
 
-  const figure = (value: number) => (
-    <span className="record tabular-nums">{count(value)}</span>
-  )
+  const figure = (value: number) => <span className="record tabular-nums">{count(value)}</span>
 
   return (
     <div className="tp-settle">
@@ -79,9 +75,7 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
 
       <table className="w-full border-collapse text-left">
         <caption className="record pb-3 text-left text-body-quiet">
-          Import #{count(batch.sequence_number)} · {phase === 'projected' ? 'projected' : 'resolved'}{' '}
-          balance sheet
-          {phase === 'projected' && ' · nothing has been written to the workspace yet'}
+          Import #{count(batch.sequence_number)}
         </caption>
         <tbody>
           <tr className="border-b border-stock-rule">
@@ -92,36 +86,18 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
             <td className="w-8" />
           </tr>
 
-          <tr className="border-b border-stock-rule">
-            <th scope="row" className="py-1.5 pr-4 pl-6 text-left font-normal text-body-quiet">
-              Parsed
-            </th>
-            <td className="py-1.5 text-right text-body-quiet">{figure(candidates)}</td>
-            <td />
-          </tr>
-
           {unparseable > 0 && (
             <tr className="border-b border-stock-rule">
               <th scope="row" className="py-1.5 pr-4 pl-6 text-left font-normal">
-                <span className="text-body">Unparseable</span>
-                <span className="keyword ml-2 text-revision">PARSE_ERROR</span>
+                <span className="text-body">Not readable</span>
                 <p className="measure record mt-1 text-body-quiet">
-                  A row whose field count does not match the header. Padding it would invent values;
-                  these are kept in the ledger and carried in the rejects file with the reason.
+                  These rows have a different number of columns. They are in the rejects file.
                 </p>
               </th>
               <td className="py-1.5 text-right align-top text-body">{figure(unparseable)}</td>
               <td />
             </tr>
           )}
-
-          <tr className="border-b border-stock-rule">
-            <th scope="row" className="pt-5 pr-4 pb-2 text-left font-normal text-body">
-              Candidates
-            </th>
-            <td className="pt-5 pb-2 text-right text-body">{figure(candidates)}</td>
-            <td />
-          </tr>
 
           <tr className="border-b border-stock-rule">
             <th scope="row" className="py-1.5 pr-4 pl-6 text-left font-normal text-body-quiet">
@@ -157,30 +133,19 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
                     )}
                     {line.label}
                   </button>
-                  {line.reason_code !== null && (
-                    <span className="keyword ml-2">{line.reason_code}</span>
-                  )}
                   {line.is_policy_choice && (
                     <button
                       type="button"
                       disabled={flipping !== null}
                       onClick={() => onFlip(code, !line.is_included)}
-                      className="record ml-3 border border-stock-rule px-2 py-0.5 text-conformance transition-colors duration-150 hover:bg-stock-sunk disabled:opacity-40"
+                      className="plain ml-1"
                     >
-                      {flipping === code
-                        ? 'recomputing…'
-                        : line.is_included
-                          ? 'exclude again'
-                          : 'include these after all'}
+                      {flipping === code ? 'Counting…' : line.is_included ? 'Skip again' : 'Include'}
                     </button>
                   )}
                   {isOpen && (
                     <div className="mt-2 mb-1">
-                      <BucketRows
-                        batchId={batch.id}
-                        reasonCode={code}
-                        expected={line.row_count}
-                      />
+                      <BucketRows batchId={batch.id} reasonCode={code} expected={line.row_count} />
                     </div>
                   )}
                 </th>
@@ -191,12 +156,10 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
           })}
 
           <tr className="border-b-2 border-ink">
-            <th scope="row" className="pt-5 pr-4 pb-2 text-left font-display text-lg font-semibold">
+            <th scope="row" className="pt-5 pr-4 pb-2 text-left heading">
               {phase === 'projected' ? 'Will import' : 'Imported'}
             </th>
-            <td className="pt-5 pb-2 text-right font-display text-lg font-semibold">
-              {figure(willImport)}
-            </td>
+            <td className="pt-5 pb-2 text-right heading">{figure(willImport)}</td>
             <td />
           </tr>
         </tbody>
@@ -207,57 +170,44 @@ export default function Reconciliation({ batch, lines, balances, onFlip, flippin
         {count(rowsInFile)} rows in the file. {count(willImport)}{' '}
         {phase === 'projected' ? 'will become leads' : 'became leads'}.{' '}
         {droppedTotal + unparseable === 0
-          ? 'Nothing was dropped.'
-          : `The other ${count(droppedTotal + unparseable)} ${
-              phase === 'projected' ? 'will not' : 'did not'
-            }, and every one of them is named above with its reason. Open a reason to read the rows.`}
+          ? 'No rows are skipped.'
+          : `The other ${count(droppedTotal + unparseable)} ${phase === 'projected' ? 'will be skipped' : 'were skipped'}. Open a reason to see the rows.`}
       </p>
 
       {!balances && (
         <p className="revised measure record mt-4 ml-5 text-revision">
-          This sheet does not balance: the sections do not add up to the candidate count. That is a
-          planner fault, not a rounding difference. Do not confirm this batch — download the rejects
-          file and report the batch number.
+          The counts do not match. Do not confirm this import. Download the rejects file and report the
+          import number.
         </p>
       )}
 
       {sampled && (
         <p className="measure record mt-4 text-conformance">
-          These counts are sampled, not a full pass.
+          Counting.
           {scanned?.scanned_rows !== undefined &&
             scanned.scanned_rows !== null &&
             scanned.denominator_rows !== null &&
-            ` ${count(scanned.scanned_rows)} of ${count(scanned.denominator_rows)} rows scanned so far.`}{' '}
-          They will be exact before anything is written.
+            ` ${count(scanned.scanned_rows)} of ${count(scanned.denominator_rows)} rows so far.`}
         </p>
       )}
 
-      <p className="measure record mt-4 text-body-quiet">
-        Verification is not in this sheet. It resolves after the write, so the batch carries a
-        post-verification delta rather than this page showing a balanced total and a slice
-        disappearing afterwards.
-      </p>
+      <p className="measure record mt-4 text-body-quiet">Outhey verifies the addresses after the import.</p>
 
       {batch.custom_fields_created.length > 0 && (
         <p className="measure record mt-3 text-body-quiet">
           This import creates {count(batch.custom_fields_created.length)} custom field
-          {batch.custom_fields_created.length === 1 ? '' : 's'}:{' '}
-          {batch.custom_fields_created.join(', ')}.
+          {batch.custom_fields_created.length === 1 ? '' : 's'}: {batch.custom_fields_created.join(', ')}.
         </p>
       )}
 
       <p className="mt-5">
-        <a
-          href={`/api/v1/leads/imports/${batch.id}/rejects.csv`}
-          className="record inline-flex items-center gap-2 border border-stock-rule px-3 py-1.5 text-body transition-colors duration-150 hover:bg-stock-sunk"
-        >
+        <a href={`/api/v1/leads/imports/${batch.id}/rejects.csv`} className="secondary">
           <Download aria-hidden="true" className="h-3.5 w-3.5" />
           Download the rejects file
         </a>
         <span className="record ml-3 text-body-quiet">
-          Every original column byte-for-byte, plus `_row_number`, `_reason_code`, `_reason`,
-          `_suggested_fix`, `_existing_lead_id`, `_batch_id`. The underscore columns auto-ignore on
-          re-import, so a fixed file goes straight back in.
+          The rejects file has your original columns and the reason for each row. Correct the rows and
+          import the file again. Outhey ignores the added columns.
         </span>
       </p>
     </div>

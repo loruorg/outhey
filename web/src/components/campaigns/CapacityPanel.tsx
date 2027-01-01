@@ -207,7 +207,7 @@ export default function CapacityPanel({ forecast, limits, limitsStatus, limitsEr
 
 function Row({ label, value, emphasis = false }: { label: string; value: string; emphasis?: boolean }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-stock-rule py-1">
+    <div className="flex justify-between gap-4 py-1">
       <dt className="text-body-quiet">{label}</dt>
       <dd className={emphasis ? 'font-semibold text-body' : 'text-body'}>{value}</dd>
     </div>

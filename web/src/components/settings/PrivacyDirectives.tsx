@@ -45,7 +45,7 @@ export default function PrivacyDirectives() {
       })
       .catch((cause: unknown) => {
         if (isAbort(cause)) return
-        setLoadError(errorText(cause, 'The directive register did not load.'))
+        setLoadError(errorText(cause, 'The privacy requests did not load.'))
       })
     return () => controller.abort()
   }, [reloads, includeRevoked])
@@ -54,15 +54,13 @@ export default function PrivacyDirectives() {
 
   return (
     <section aria-labelledby="directives" className="mt-14">
-      <h2 id="directives" className="font-display text-lg font-semibold text-body">
-        Standing directives
+      <h2 id="directives" className="heading">
+        Privacy requests
       </h2>
 
       <p className="measure record mt-2 text-body-quiet">
-        A directive is an instruction a subject attaches to themselves and leaves in place. It is
-        recorded against a digest of their address, never the address, so this register cannot
-        become a list of the people who objected. Each row states the statute it was filed under and
-        what this build actually does about it.
+        A person can tell you not to sell, share or use their data. Outhey records the request under a code
+        made from their address, never the address.
       </p>
 
       <RecordForm onRecorded={reload} />
@@ -80,7 +78,7 @@ export default function PrivacyDirectives() {
       </div>
 
       {loadError !== '' && rows === null && (
-        <Failed what="The directive register did not load." detail={loadError} onRetry={reload} />
+        <Failed what="The privacy requests did not load." detail={loadError} onRetry={reload} />
       )}
       {loadError === '' && rows === null && <Loading what="the directive register" />}
 
@@ -93,9 +91,9 @@ export default function PrivacyDirectives() {
       )}
 
       {rows !== null && rows.length > 0 && (
-        <ul className="mt-4 border-t border-stock-rule">
+        <ul className="mt-4">
           {rows.map((row) => (
-            <li key={row.id} className="border-b border-stock-rule py-4">
+            <li key={row.id} className="py-4">
               <Directive row={row} />
             </li>
           ))}
@@ -103,20 +101,15 @@ export default function PrivacyDirectives() {
       )}
 
       <p className="measure record mt-6 text-body-quiet">
-        Withdrawing one is <code className="text-body">DELETE /api/v1/gdpr/directives/&#123;id&#125;?reason=…</code>{' '}
-        and this panel deliberately leaves it to the API. Withdrawal removes the register row and
-        leaves the suppression it wrote in place: lifting a do-not-contact entry is its own act with
-        its own audit trail, and re-opening the mail tap as a side effect of a register edit is the
-        accident that separation exists to prevent.
+        To withdraw a request, use{' '}
+        <code className="text-body">DELETE /api/v1/gdpr/directives/&#123;id&#125;?reason=…</code>. The
+        person stays blocked from email until you unblock them.
       </p>
 
       <p className="measure record mt-3 text-body-quiet">
-        Looking one subject up is <code className="text-body">GET /api/v1/gdpr/directives/check?email=…</code>{' '}
-        — it takes an address because you already hold one, and the register is stored as digests
-        precisely so that this is the only way in. That call is the step to put in front of every
-        enrichment provider, CRM sync, webhook destination and audience upload you configured;
-        nothing in this build makes it for you, because nothing in this build discloses to a third
-        party on its own.
+        To look a person up, use{' '}
+        <code className="text-body">GET /api/v1/gdpr/directives/check?email=…</code>. Check it before you
+        send their data to another service.
       </p>
     </section>
   )
@@ -136,9 +129,7 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
   const [notice, setNotice] = useState('')
   const [refused, setRefused] = useState('')
 
-  const kind: DirectiveKindOption | undefined = DIRECTIVE_KINDS.find(
-    (option) => option.value === kindValue,
-  )
+  const kind: DirectiveKindOption | undefined = DIRECTIVE_KINDS.find((option) => option.value === kindValue)
   const regimes = kind === undefined ? [] : regimesFor(kind)
 
   const submit = async (event: React.FormEvent) => {
@@ -156,8 +147,8 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
       })
       setNotice(
         recorded.stops_sending
-          ? 'Recorded, and mail to this subject is stopped: the suppression entry was written before the register row, so a failure between the two leaves them over-protected rather than under-protected.'
-          : 'Recorded. This kind stops nothing on its own — it is a register entry for you to consult at your own disclosure boundaries.',
+          ? 'Recorded. Email to this person has stopped.'
+          : 'Recorded. Check this list before you share data with another service.',
       )
       setEmail('')
       setEvidence('')
@@ -170,16 +161,16 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="mt-6 border-t border-stock-rule pt-6">
+    <form onSubmit={(event) => void submit(event)} className="mt-5">
       <div className="flex flex-col gap-4 sm:max-w-md">
         <label className="record block">
-          <span className="text-body-quiet">Subject’s email address</span>
+          <span className="text-body-quiet">Email address</span>
           <input
             type="email"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+            className="field mt-1 w-full"
             autoComplete="off"
             spellCheck={false}
           />
@@ -197,11 +188,11 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
               // form's fault.
               setRegime(next?.regime ?? 'other')
             }}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+            className="field mt-1 w-full"
           >
             {DIRECTIVE_KINDS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label} — {option.citation}
+                {option.label}: {option.citation}
               </option>
             ))}
           </select>
@@ -212,7 +203,7 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
           <select
             value={regime}
             onChange={(event) => setRegime(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+            className="field mt-1 w-full"
           >
             {regimes.map((option) => (
               <option key={option.value} value={option.value}>
@@ -227,7 +218,7 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
           <select
             value={source}
             onChange={(event) => setSource(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+            className="field mt-1 w-full"
           >
             {DIRECTIVE_SOURCES.map((option) => (
               <option key={option.value} value={option.value}>
@@ -238,19 +229,15 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
         </label>
 
         <label className="record block">
-          <span className="text-body-quiet">Intake reference (optional)</span>
+          <span className="text-body-quiet">Reference (optional)</span>
           <input
             type="text"
             value={evidence}
             onChange={(event) => setEvidence(event.target.value)}
-            className="record mt-1 w-full border border-stock-rule bg-stock px-3 py-2 text-body"
+            className="field mt-1 w-full"
             placeholder="A form id, a ticket, a message id"
           />
-          <span className="mt-1 block text-body-quiet">
-            It may carry no “@”. The register is hash-only so that a list of people who objected
-            cannot become a list of their addresses by way of a free-text column, and the database
-            enforces that too.
-          </span>
+          <span className="mt-1 block text-body-quiet">Do not enter an email address here.</span>
         </label>
       </div>
 
@@ -263,11 +250,7 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={busy}
-        className="record mt-4 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-60"
-      >
+      <button type="submit" disabled={busy} className="action mt-4">
         {busy ? 'Recording…' : 'Record this directive'}
       </button>
 
@@ -277,9 +260,7 @@ function RecordForm({ onRecorded }: { onRecorded: () => void }) {
       {refused !== '' && <p className="measure record mt-1 text-revision">{refused}</p>}
 
       <p className="measure record mt-3 text-body-quiet">
-        Recording the same live directive twice is one directive: a partial unique index collapses
-        the second write and answers with the row already on file, so a double-submitted form
-        records one opt-out.
+        If you record the same request twice, Outhey keeps one.
       </p>
     </form>
   )
@@ -295,7 +276,9 @@ function Directive({ row }: { row: DirectiveView }) {
         <p className="record text-body">
           {label(row.kind)} <span className="text-body-quiet">· {row.citation}</span>
         </p>
-        <p className={`record ${withdrawn ? 'text-body-quiet' : row.stops_sending ? 'text-verified' : 'text-conformance'}`}>
+        <p
+          className={`record ${withdrawn ? 'text-body-quiet' : row.stops_sending ? 'text-verified' : 'text-conformance'}`}
+        >
           {withdrawn ? 'withdrawn' : row.stops_sending ? 'stops mail' : 'register only'}
         </p>
       </div>
@@ -316,9 +299,7 @@ function Directive({ row }: { row: DirectiveView }) {
         <dt className="text-body-quiet">Intake</dt>
         <dd className="text-body">
           {sourceLabel(row.source)}
-          {row.evidence_ref !== null && (
-            <span className="text-body-quiet"> · {row.evidence_ref}</span>
-          )}
+          {row.evidence_ref !== null && <span className="text-body-quiet"> · {row.evidence_ref}</span>}
         </dd>
         {withdrawn && (
           <>
@@ -335,8 +316,7 @@ function Directive({ row }: { row: DirectiveView }) {
 
       {withdrawn && row.enforcement === 'suppression' && (
         <p className="measure record mt-2 text-body-quiet">
-          This directive was withdrawn. The suppression entry it wrote is unaffected — mail to this
-          subject is still stopped until somebody removes that entry deliberately.
+          This request was withdrawn. The person stays blocked from email until you unblock them.
         </p>
       )}
     </div>

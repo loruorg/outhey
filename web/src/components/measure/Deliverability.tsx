@@ -59,22 +59,16 @@ export default function Deliverability({ range }: { range: Range }): ReactNode {
   return (
     <div className="space-y-10">
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Failure taxonomy</h3>
+        <h3 className="heading">Failures</h3>
         <p className="measure mt-1 text-sm text-body-quiet">
-          Every way a send can fail, what this instance does about each, and whether it counts
-          against the bounce rate. The classes are not interchangeable: a rate limit is the
-          receiver asking for less, and treating it as a bounce would suppress leads who did
-          nothing wrong.
+          Why emails were refused, and what Outhey does about it. A request to slow down does not count as a
+          bounce.
         </p>
 
         {!anyVolume ? (
           <div className="mt-4">
-            <Empty title="Nothing has been attempted in this range">
-              <p>
-                Once this instance attempts its first send, each row below fills in with a real
-                count from the SMTP conversations it had. No class is shown with a sample figure
-                and none is estimated from the others.
-              </p>
+            <Empty title="No emails in this period">
+              <p>The first send fills this list.</p>
             </Empty>
           </div>
         ) : (
@@ -106,12 +100,8 @@ export default function Deliverability({ range }: { range: Range }): ReactNode {
                       <span className="text-body">{humanise(row.class)}</span>
                       <p className="text-body-quiet">{row.meaning}</p>
                     </th>
-                    <td className="py-2 pr-4 text-right tabular-nums text-body">
-                      {count(row.count)}
-                    </td>
-                    <td className="py-2 pr-4 text-right tabular-nums text-body-quiet">
-                      {row.formatted}
-                    </td>
+                    <td className="py-2 pr-4 text-right tabular-nums text-body">{count(row.count)}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums text-body-quiet">{row.formatted}</td>
                     <td className="py-2 text-body-quiet">{row.suppresses_lead ? 'Yes' : 'No'}</td>
                   </tr>
                 ))}
@@ -120,13 +110,13 @@ export default function Deliverability({ range }: { range: Range }): ReactNode {
           </div>
         )}
         <p className="record mt-3 text-body-quiet">
-          {count(report.attempted)} attempted · {count(report.accepted)} accepted by a receiving
-          server between {report.from} and {report.to}.
+          {count(report.attempted)} attempted · {count(report.accepted)} accepted, from {report.from} to{' '}
+          {report.to}
         </p>
       </section>
 
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Reputation metrics</h3>
+        <h3 className="heading">Reputation</h3>
         <div className="mt-4">
           {report.metrics.map((metric) => (
             <MetricTile key={metric.key} metric={metric} range={range} />
@@ -135,16 +125,11 @@ export default function Deliverability({ range }: { range: Range }): ReactNode {
       </section>
 
       <section>
-        <h3 className="font-display text-base font-semibold text-body">
-          What this instance cannot measure
-        </h3>
-        <p className="measure mt-1 text-sm text-body-quiet">
-          These are absences, published deliberately. A dashboard that shows only what it can
-          measure implies it measured everything.
-        </p>
+        <h3 className="heading">Not measured</h3>
+        <p className="measure mt-1 text-sm text-body-quiet">Outhey cannot measure these.</p>
         <ul className="mt-4">
           {report.named_absences.map((absence) => (
-            <li key={absence.key} className="flex gap-3 border-b border-stock-rule py-4 last:border-b-0">
+            <li key={absence.key} className="flex gap-3 py-4">
               <EyeOff
                 aria-hidden="true"
                 className="mt-1 size-3.5 shrink-0 text-body-quiet"

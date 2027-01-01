@@ -311,9 +311,7 @@ export default function Pipeline() {
           message:
             outcome.affected === outcome.requested
               ? `Moved ${count(outcome.affected)} to ${target?.name ?? 'the stage'}.`
-              : `Moved ${count(outcome.affected)} of ${count(outcome.requested)} to ${
-                  target?.name ?? 'the stage'
-                }. The rest no longer exist in this workspace.`,
+              : `Moved ${count(outcome.affected)} of ${count(outcome.requested)} to ${target?.name ?? 'the stage'}. The others were deleted.`,
           tone: 'ok',
         })
         flag(ids)
@@ -443,7 +441,7 @@ export default function Pipeline() {
       <div className={`min-h-0 min-w-0 flex-1 flex-col ${openDeal === null ? 'flex' : 'hidden xl:flex'}`}>
         {/* Which pipeline. Named rather than numbered, and the workspace default
             is marked because it is where automation puts new deals. */}
-        <div className="work-line border-b border-stock-rule px-6 py-3">
+        <div className="work-line px-5 py-2.5">
           <strong className="mr-auto">{pipeline.name}</strong>
           <button className="work-button" onClick={() => setEditor('pipeline')}>
             New pipeline
@@ -471,39 +469,31 @@ export default function Pipeline() {
           )}
         </div>
         {pipelines.length > 1 && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-2">
-            {pipelines.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setPipelineId(entry.id)}
-                aria-current={entry.id === pipelineId ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  entry.id === pipelineId
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : 'text-body-quiet hover:text-body'
-                }`}
-              >
-                {entry.name}
-                {entry.is_default ? ' · default' : ''}
-              </button>
-            ))}
+          <div className="bar">
+            <div className="tabs">
+              {pipelines.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => setPipelineId(entry.id)}
+                  aria-current={entry.id === pipelineId ? 'true' : undefined}
+                >
+                  {entry.name}
+                  {entry.is_default ? ' · default' : ''}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-stock-rule px-6 py-3">
-          <div className="flex items-center gap-x-5">
+        <div className="bar">
+          <div className="tabs">
             {(['board', 'list'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => setView(option)}
                 aria-current={view === option ? 'true' : undefined}
-                className={`record transition-colors duration-150 ${
-                  view === option
-                    ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                    : 'text-body-quiet hover:text-body'
-                }`}
               >
                 {option === 'board' ? 'Board' : 'List'}
               </button>
@@ -512,18 +502,13 @@ export default function Pipeline() {
 
           {view === 'list' && (
             <>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <div className="tabs">
                 {STATUS_FILTERS.map((entry) => (
                   <button
                     key={entry.id || 'any'}
                     type="button"
                     onClick={() => setStatus(entry.id)}
                     aria-current={status === entry.id ? 'true' : undefined}
-                    className={`record transition-colors duration-150 ${
-                      status === entry.id
-                        ? 'text-body underline decoration-conformance decoration-2 underline-offset-4'
-                        : 'text-body-quiet hover:text-body'
-                    }`}
                   >
                     {entry.label}
                   </button>
@@ -545,9 +530,9 @@ export default function Pipeline() {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="Title contains…"
-                  className="record w-44 border border-stock-rule bg-stock px-2 py-1 text-body placeholder:text-body-quiet"
+                  className="field w-44"
                 />
-                <button type="submit" className="record text-body-quiet hover:text-body">
+                <button type="submit" className="plain">
                   Search
                 </button>
               </form>
@@ -556,33 +541,23 @@ export default function Pipeline() {
 
           <span className="record ml-auto text-body-quiet">
             {board
-              ? `${count(board.open_deals)} open${
-                  mixedCurrency
-                    ? ''
-                    : board.open_value_total === 0
-                      ? ''
-                      : ` · ${money(board.open_value_total, board.currency)} stated`
-                }`
+              ? `${count(board.open_deals)} open${mixedCurrency ? '' : board.open_value_total === 0 ? '' : ` · ${money(board.open_value_total, board.currency)}`}`
               : boardError
                 ? 'totals unavailable'
                 : ''}
           </span>
         </div>
 
-        {boardError && (
-          <p className="record border-b border-stock-rule px-6 py-2 text-revision">{boardError}</p>
-        )}
+        {boardError && <p className="record px-5 py-2 text-revision">{boardError}</p>}
 
         {mixedCurrency && (
-          <p className="measure record border-b border-stock-rule px-6 py-2 text-body-quiet">
-            This pipeline holds deals in more than one currency. Amounts are shown per deal and the column
-            totals are withheld: a single sum across currencies is not an amount, and printing one to the
-            cent would make it look measured.
+          <p className="measure record px-5 py-2 text-body-quiet">
+            The deals use more than one currency, so there is no total.
           </p>
         )}
 
         {selected.size > 0 && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-stock-rule bg-stock-sunk px-6 py-2">
+          <div className="bar bg-stock-sunk">
             <span className="record text-body">{selected.size} selected</span>
             <span className="record text-body-quiet">Move to</span>
             {pipeline.stages.map((stage) => (
@@ -591,17 +566,13 @@ export default function Pipeline() {
                 type="button"
                 disabled={bulkPending}
                 onClick={() => void moveSelected(stage.id)}
-                className="record text-body-quiet transition-colors duration-150 hover:text-body disabled:opacity-60"
+                className="plain"
               >
                 {stage.name}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={() => setSelected(new Set())}
-              className="record ml-auto text-body-quiet hover:text-body"
-            >
-              Clear <kbd className="text-[0.625rem]">Esc</kbd>
+            <button type="button" onClick={() => setSelected(new Set())} className="plain ml-auto">
+              Clear <kbd>Esc</kbd>
             </button>
           </div>
         )}
@@ -632,7 +603,7 @@ export default function Pipeline() {
         )}
 
         {dealsPhase === 'ready' && deals.length > 0 && view === 'board' && (
-          <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
+          <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
             <div className="flex items-start gap-5">
               {columns.map((column) => {
                 const cards = byStage.get(column.stage_id) ?? []
@@ -640,8 +611,8 @@ export default function Pipeline() {
                 const total = totalFor(column.deal_count, column.value_total)
                 return (
                   <section key={column.stage_id} className="w-72 shrink-0">
-                    <div className="border-b border-stock-rule pb-2">
-                      <h2 className="font-display text-base font-semibold text-body">{column.name}</h2>
+                    <div className="pb-2">
+                      <h2 className="heading">{column.name}</h2>
                       <p className="record text-body-quiet">
                         {column.deal_count < 0 ? 'count unavailable' : `${count(column.deal_count)} open`}
                         {total ? ` · ${total}` : ''}
@@ -658,8 +629,7 @@ export default function Pipeline() {
 
                     {(column.is_won || column.is_lost) && (
                       <p className="record mt-2 text-body-quiet">
-                        The board counts open deals. Deals that closed here are in the list, filtered to{' '}
-                        {column.is_won ? 'won' : 'lost'}.
+                        See {column.is_won ? 'won' : 'lost'} deals in the list.
                       </p>
                     )}
 
@@ -683,7 +653,7 @@ export default function Pipeline() {
                             // The wash marks the card an action just moved, then
                             // decays. It is a transition, so reduced-motion drops
                             // it to nothing and the card simply is where it is.
-                            className={`border border-stock-rule px-3 py-2 transition-colors duration-700 ${
+                            className={`rounded-2xl bg-stock-sunk px-3 py-2 transition-colors duration-700 ${
                               moved.has(deal.id)
                                 ? 'bg-conformance/15'
                                 : isCursor || openDeal?.id === deal.id
@@ -732,8 +702,7 @@ export default function Pipeline() {
 
                     {column.deal_count > shown.length && (
                       <p className="record mt-2 text-body-quiet">
-                        Showing {count(shown.length)} of {count(column.deal_count)}. The list pages through
-                        the rest.
+                        {count(shown.length)} of {count(column.deal_count)}. The list has all of them.
                       </p>
                     )}
                   </section>
@@ -746,7 +715,7 @@ export default function Pipeline() {
         {dealsPhase === 'ready' && deals.length > 0 && view === 'list' && (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <TableScroll>
-              <div className="px-6">
+              <div className="px-5">
                 <table className="w-full min-w-[48rem] border-collapse">
                   <caption className="sr-only">
                     Deals in {pipeline.name}, newest first. Use j and k to move, Enter to open.
@@ -843,12 +812,8 @@ export default function Pipeline() {
             </TableScroll>
 
             {hasMore && (
-              <div className="px-6 py-3">
-                <button
-                  type="button"
-                  onClick={() => loadDeals(pipelineId, cursor)}
-                  className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-                >
+              <div className="px-5 py-2.5">
+                <button type="button" onClick={() => loadDeals(pipelineId, cursor)} className="action">
                   Load the next {count(pageSize)}
                 </button>
               </div>
@@ -857,20 +822,19 @@ export default function Pipeline() {
         )}
 
         {view === 'board' && hasMore && dealsPhase === 'ready' && (
-          <p className="measure record border-t border-stock-rule px-6 py-2 text-body-quiet">
-            The board drew the first {count(pageSize)} open deals. Past a few hundred a board stops being
-            readable — switch to the list, which pages through all of them.
+          <p className="measure record px-5 py-2 text-body-quiet">
+            The board shows the first {count(pageSize)} open deals. The list has all of them.
           </p>
         )}
 
-        <p className="record border-t border-stock-rule px-6 py-2 text-body-quiet">
+        <p className="record px-5 py-2 text-body-quiet">
           <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>Enter</kbd> open · <kbd>x</kbd> select · <kbd>v</kbd>{' '}
           board or list · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts
         </p>
       </div>
 
       {openDeal && (
-        <div className="flex min-h-0 w-full min-w-0 flex-col border-stock-rule xl:w-[42rem] xl:shrink-0 xl:border-l">
+        <div className="flex min-h-0 w-full min-w-0 flex-col border-stock-rule xl:w-[42rem] xl:shrink-0">
           <DealDetail
             key={openDeal.id}
             deal={openDeal}

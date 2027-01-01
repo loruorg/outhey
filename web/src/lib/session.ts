@@ -71,6 +71,13 @@ export class RequestError extends Error {
 let pageSession: Promise<Session | null> | undefined
 const root = '/api/v1/'
 
+type Answered = (method: string, path: string, ok: boolean) => void
+let answered: Answered | undefined
+/** Tells the app shell how each request ended, so that it can answer with a sound or a movement. */
+export function onAnswer(listener: Answered) {
+  answered = listener
+}
+
 export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const request = input instanceof Request ? input : undefined
   const url = new URL(request?.url ?? input.toString(), location.origin)
@@ -99,7 +106,9 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
       headers.set('idempotency-key', Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join(''))
     }
   }
-  return fetch(input, { ...init, headers, credentials: 'same-origin', redirect: 'error' })
+  const response = await fetch(input, { ...init, headers, credentials: 'same-origin', redirect: 'error' })
+  answered?.(method, path, response.ok)
+  return response
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

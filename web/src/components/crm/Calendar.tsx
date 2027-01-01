@@ -394,7 +394,7 @@ export default function Calendar() {
               </button>
             )}
           </div>
-          <nav className="work-line agenda-tabs" aria-label="Activities">
+          <nav className="tabs" aria-label="Activities">
             {(['Open', 'Overdue', 'Meetings', 'History'] as const).map((label) => (
               <button key={label} aria-pressed={windowName === label} onClick={() => setWindowName(label)}>
                 {label}

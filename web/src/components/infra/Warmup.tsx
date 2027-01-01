@@ -263,7 +263,7 @@ export default function Warmup() {
         onChange={(event) => set({ ...field, value: event.target.value })}
         disabled={!field.on}
         inputMode="numeric"
-        className="record mt-1 w-24 border-b border-stock-rule bg-transparent py-1 text-body outline-none focus:border-ink disabled:opacity-40"
+        className="record mt-1 w-24 bg-transparent py-1 text-body outline-none focus:border-ink disabled:opacity-40"
       />
       <span className="record text-body-quiet">{hint}</span>
     </label>
@@ -271,7 +271,7 @@ export default function Warmup() {
 
   return (
     <div className="warmup-workspace min-h-0 flex-1 overflow-y-auto">
-      <section className="mail-controls flex flex-wrap items-center justify-between gap-4 border-b border-stock-rule px-6 py-5">
+      <section className="mail-controls flex flex-wrap items-center justify-between gap-4 px-5 py-4">
         <div>
           <h2>Mailbox warmup</h2>
           <p>Use two active mailboxes on different domains. Start warmup for both in the same pool.</p>
@@ -291,14 +291,14 @@ export default function Warmup() {
           </a>
         </div>
       </section>
-      <details className="border-b border-stock-rule">
-        <summary className="cursor-pointer px-6 py-3 text-sm font-medium">
+      <details>
+        <summary className="cursor-pointer px-5 py-2.5 text-sm font-medium">
           Manage pools ({count(pools.length)})
         </summary>
         <WarmupPools key={revision + poolRevision} selectedPoolId={selectedPoolId} onPools={setPools} />
       </details>
       <div className="flex min-h-0 flex-col xl:flex-row">
-        <section className="min-w-0 flex-1 border-b border-stock-rule px-6 py-6 xl:border-r xl:border-b-0">
+        <section className="min-w-0 flex-1 px-5 py-5">
           <Heading>Mailboxes</Heading>
           {rows.length > 0 && (
             <p className="measure record mt-1 text-body-quiet">
@@ -311,7 +311,7 @@ export default function Warmup() {
             <Failed what="Mailboxes did not load." detail={error} onRetry={() => load()} />
           )}
           {state === 'ready' && rows.length === 0 && (
-            <Empty headline="No mailboxes to warm">
+            <Empty headline="No mailboxes yet">
               <p>Connect a mailbox to set its daily limit and schedule.</p>
             </Empty>
           )}
@@ -322,15 +322,11 @@ export default function Warmup() {
             </p>
           )}
           {marked.size > 0 && (
-            <div className="mt-4 rounded-xl border border-stock-rule bg-stock-sunk px-4 py-3">
+            <div className="mt-4 rounded-xl rounded-2xl bg-stock-sunk px-4 py-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                 <span className="record text-body">{count(marked.size)} mailboxes marked</span>
-                <button
-                  type="button"
-                  onClick={() => setMarked(new Set())}
-                  className="record text-body-quiet transition-colors duration-150 hover:text-body"
-                >
-                  Clear <kbd className="text-[0.625rem]">Esc</kbd>
+                <button type="button" onClick={() => setMarked(new Set())} className="plain">
+                  Clear <kbd>Esc</kbd>
                 </button>
               </div>
               <p className="measure record mt-1 text-body-quiet">
@@ -353,7 +349,7 @@ export default function Warmup() {
                     value={weekdays.value ? 'yes' : 'no'}
                     onChange={(event) => setWeekdays({ ...weekdays, value: event.target.value === 'yes' })}
                     disabled={!weekdays.on}
-                    className="record mt-1 border-b border-stock-rule bg-transparent py-1 text-body outline-none focus:border-ink disabled:opacity-40"
+                    className="record mt-1 bg-transparent py-1 text-body outline-none focus:border-ink disabled:opacity-40"
                   >
                     <option value="no">no</option>
                     <option value="yes">yes</option>
@@ -361,12 +357,7 @@ export default function Warmup() {
                   <span className="record text-body-quiet">still receives at weekends</span>
                 </label>
               </div>
-              <button
-                type="button"
-                onClick={applyBulk}
-                disabled={bulkBusy}
-                className="record mt-3 bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised disabled:opacity-50"
-              >
+              <button type="button" onClick={applyBulk} disabled={bulkBusy} className="action mt-3">
                 {bulkBusy ? 'Applying…' : `Apply to ${count(marked.size)} mailboxes`}
               </button>
               <p className="measure record mt-2 text-body-quiet">
@@ -410,9 +401,9 @@ export default function Warmup() {
                 <h3 className="record text-body-quiet">
                   {WARMUP_STATE[group.state] ?? group.state} · {group.rows.length}
                 </h3>
-                <ul className="mt-1 border-t border-stock-rule">
+                <ul className="mt-1">
                   {group.rows.map((row) => (
-                    <li key={row.id} className="flex items-start gap-2 border-b border-stock-rule">
+                    <li key={row.id} className="flex items-start gap-2">
                       <input
                         type="checkbox"
                         disabled={bulkBusy}
@@ -462,8 +453,8 @@ export default function Warmup() {
             }}
           />
         ) : (
-          <section className="min-w-0 px-6 py-6 xl:w-[34rem] xl:shrink-0">
-            <Heading>Per mailbox</Heading>
+          <section className="min-w-0 px-5 py-5 xl:w-[34rem] xl:shrink-0">
+            <Heading>Mailbox</Heading>
             <p className="record mt-2 text-body-quiet">Choose a mailbox.</p>
           </section>
         )}

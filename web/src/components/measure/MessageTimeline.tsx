@@ -61,7 +61,7 @@ export default function MessageTimeline(): ReactNode {
       <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           <label className="record block text-body-quiet" htmlFor="timeline-id">
-            Scheduled send id
+            Email ID
           </label>
           <input
             id="timeline-id"
@@ -70,40 +70,28 @@ export default function MessageTimeline(): ReactNode {
             placeholder="00000000-0000-0000-0000-000000000000"
             spellCheck={false}
             autoComplete="off"
-            className="record mt-1 w-full border border-stock-rule bg-stock px-2 py-1.5 text-body placeholder:text-body-quiet"
+            className="field mt-1 w-full"
           />
         </div>
-        <button
-          type="submit"
-          className="record bg-ink px-4 py-2 text-reverse transition-colors duration-150 hover:bg-ink-raised"
-        >
-          Open the record
+        <button type="submit" className="action">
+          Open
         </button>
       </form>
       <p className="measure record mt-2 text-body-quiet">
-        The id of an outbox row. Every send on this instance has one, and it appears on the
-        campaign's activity list and in the `scheduled_send` table of your own database.
+        The ID of one email. You find it in the activity of a campaign.
       </p>
 
       <div className="mt-6">
         {state === 'idle' && (
-          <Empty title="Nothing opened yet">
+          <Empty title="No email selected">
             <p>
-              Paste a scheduled send id above to see every attempt this instance made, what the
-              receiving server said back at each step, the DSN behind any bounce with its RFC 3463
-              enhanced status code, and the verbatim SMTP transcript where one was captured.
+              Enter the ID of an email to see each attempt, the answer of the server and the bounce report.
             </p>
-            <p>
-              Successful sends are transcribed as a bounded sample. Every failure and every
-              deferral is transcribed in full and kept, because those are the ones anybody needs to
-              read.
-            </p>
+            <p>Outhey keeps the full conversation of each failed email and of a sample of the others.</p>
           </Empty>
         )}
         {state === 'loading' && <Loading what="the message record" />}
-        {state === 'error' && (
-          <Failed what="The message record" detail={detail} onRetry={() => load(id)} />
-        )}
+        {state === 'error' && <Failed what="The message record" detail={detail} onRetry={() => load(id)} />}
         {state === 'ready' && timeline && <Record timeline={timeline} />}
       </div>
     </div>
@@ -148,12 +136,10 @@ function chronology(timeline: Timeline): Moment[] {
       const code = [attempt.smtp_code, attempt.smtp_enhanced].filter(Boolean).join(' ')
       moments.push({
         at: attempt.finished_at,
-        label: refused
-          ? `Attempt ${attempt.attempt_no} refused`
-          : `Attempt ${attempt.attempt_no} accepted`,
+        label: refused ? `Attempt ${attempt.attempt_no} refused` : `Attempt ${attempt.attempt_no} accepted`,
         detail: refused
           ? `The receiver refused it${code ? ` with ${code}` : ''}.`
-          : `The receiver took the message${code ? ` with ${code}` : ''}. Acceptance is not placement.`,
+          : `The receiving server accepted the email${code ? ` with ${code}` : ''}. This does not show the folder.`,
         tone: refused ? 'bad' : 'good',
       })
     }
@@ -163,7 +149,8 @@ function chronology(timeline: Timeline): Moment[] {
     moments.push({
       at: bounce.occurred_at,
       label: `${humanise(bounce.class)} bounce`,
-      detail: [bounce.enhanced_code, bounce.diagnostic_text].filter(Boolean).join(' — ') ||
+      detail:
+        [bounce.enhanced_code, bounce.diagnostic_text].filter(Boolean).join(', ') ||
         'A DSN was correlated to this send.',
       tone: 'bad',
     })
@@ -189,7 +176,7 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
   return (
     <div className="space-y-8">
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Chronology</h3>
+        <h3 className="heading">Timeline</h3>
         <ol className="record mt-3">
           {moments.map((moment, index) => (
             <li
@@ -218,17 +205,15 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
         <Line label="Status">{humanise(timeline.status)}</Line>
         <Line label="Scheduled for">{stamp(timeline.scheduled_for)}</Line>
         <Line label="Mailbox">{timeline.mailbox_id}</Line>
-        <Line label="Campaign">{timeline.campaign_id ?? '—'}</Line>
-        <Line label="Lead">{timeline.lead_id ?? '—'}</Line>
-        <Line label="Step">{timeline.step_index ?? '—'}</Line>
+        <Line label="Campaign">{timeline.campaign_id ?? 'N/A'}</Line>
+        <Line label="Lead">{timeline.lead_id ?? 'N/A'}</Line>
+        <Line label="Step">{timeline.step_index ?? 'N/A'}</Line>
       </dl>
 
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Attempts</h3>
+        <h3 className="heading">Attempts</h3>
         {timeline.attempts.length === 0 ? (
-          <p className="measure record mt-2 text-body-quiet">
-            This row is queued and has not been attempted yet.
-          </p>
+          <p className="measure record mt-2 text-body-quiet">This email waits to be sent.</p>
         ) : (
           <ol className="mt-3">
             {timeline.attempts.map((attempt) => (
@@ -239,44 +224,40 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
       </section>
 
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Bounces</h3>
+        <h3 className="heading">Bounces</h3>
         {timeline.bounces.length === 0 ? (
-          <p className="measure record mt-2 text-body-quiet">No DSN was correlated to this send.</p>
+          <p className="measure record mt-2 text-body-quiet">No bounce report.</p>
         ) : (
           <ul className="mt-3">
             {timeline.bounces.map((bounce) => (
-              <li key={bounce.id} className="border-b border-stock-rule py-4 last:border-b-0">
+              <li key={bounce.id} className="py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-                  <h4 className="text-sm font-semibold text-body">
-                    {humanise(bounce.class)} bounce
-                  </h4>
+                  <h4 className="text-sm font-semibold text-body">{humanise(bounce.class)} bounce</h4>
                   <VerdictMark verdict={bounce.unconfirmed ? 'not_readable' : 'acting'} />
                 </div>
                 <dl className="mt-2">
                   <Line label="Occurred">{stamp(bounce.occurred_at)}</Line>
-                  <Line label="SMTP code">{bounce.smtp_code ?? '—'}</Line>
-                  <Line label="Enhanced code">{bounce.enhanced_code ?? '—'}</Line>
-                  <Line label="DSN action">{bounce.dsn_action ?? '—'}</Line>
-                  <Line label="Remote MTA">{bounce.remote_mta ?? '—'}</Line>
+                  <Line label="SMTP code">{bounce.smtp_code ?? 'N/A'}</Line>
+                  <Line label="Enhanced code">{bounce.enhanced_code ?? 'N/A'}</Line>
+                  <Line label="DSN action">{bounce.dsn_action ?? 'N/A'}</Line>
+                  <Line label="Remote MTA">{bounce.remote_mta ?? 'N/A'}</Line>
                   <Line label="Diagnostic text">
                     {bounce.diagnostic_text ? (
-                      <pre className="whitespace-pre-wrap break-words">
-                        {bounce.diagnostic_text}
-                      </pre>
+                      <pre className="whitespace-pre-wrap break-words">{bounce.diagnostic_text}</pre>
                     ) : (
-                      '—'
+                      'N/A'
                     )}
                   </Line>
                   <Line label="Classified by">{bounce.classified_by}</Line>
                   <Line label="Correlated by">
                     {bounce.correlation_method} · {bounce.correlation_confidence} confidence
                   </Line>
-                  <Line label="Block scope">{bounce.block_scope ?? '—'}</Line>
+                  <Line label="Block scope">{bounce.block_scope ?? 'N/A'}</Line>
                   <Line label="Lead suppressed">{bounce.suppressed ? 'Yes' : 'No'}</Line>
                   {bounce.unconfirmed && (
                     <Line label="Unconfirmed">
-                      This DSN could not be tied to the send with certainty, so it is recorded but
-                      does not count against the bounce rate.
+                      This bounce report does not name the email with certainty, so it does not count as a
+                      bounce.
                     </Line>
                   )}
                 </dl>
@@ -287,11 +268,9 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
       </section>
 
       <section>
-        <h3 className="font-display text-base font-semibold text-body">Events</h3>
+        <h3 className="heading">Events</h3>
         {timeline.events.length === 0 ? (
-          <p className="measure record mt-2 text-body-quiet">
-            No downstream event has been recorded for this send.
-          </p>
+          <p className="measure record mt-2 text-body-quiet">No events yet.</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="record w-full min-w-[36rem] border-collapse text-left">
@@ -315,14 +294,12 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
               <tbody>
                 {timeline.events.map((event) => (
                   <tr key={event.id} className="border-b border-stock-rule last:border-b-0">
-                    <td className="py-1 pr-4 text-body-quiet tabular-nums">
-                      {stamp(event.occurred_at)}
-                    </td>
+                    <td className="py-1 pr-4 text-body-quiet tabular-nums">{stamp(event.occurred_at)}</td>
                     <td className="py-1 pr-4 text-body">{humanise(event.kind)}</td>
                     <td className="py-1 pr-4 text-body-quiet">
-                      {event.classified_as ? humanise(event.classified_as) : '—'}
+                      {event.classified_as ? humanise(event.classified_as) : 'N/A'}
                     </td>
-                    <td className="py-1 text-body-quiet">{event.bot_reason ?? '—'}</td>
+                    <td className="py-1 text-body-quiet">{event.bot_reason ?? 'N/A'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -337,7 +314,7 @@ function Record({ timeline }: { timeline: Timeline }): ReactNode {
 function Attempt({ attempt }: { attempt: AttemptRow }): ReactNode {
   const [open, setOpen] = useState(false)
   return (
-    <li className="border-b border-stock-rule py-4 last:border-b-0">
+    <li className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h4 className="text-sm font-semibold text-body">
           Attempt {attempt.attempt_no} · {attempt.transport}
@@ -358,27 +335,27 @@ function Attempt({ attempt }: { attempt: AttemptRow }): ReactNode {
         <Line label="Started">{stamp(attempt.started_at)}</Line>
         <Line label="Finished">{stamp(attempt.finished_at)}</Line>
         <Line label="Outcome">{attempt.outcome ? humanise(attempt.outcome) : 'in flight'}</Line>
-        <Line label="Failure stage">{attempt.failure_stage ?? '—'}</Line>
-        <Line label="SMTP code">{attempt.smtp_code ?? '—'}</Line>
-        <Line label="Enhanced code">{attempt.smtp_enhanced ?? '—'}</Line>
+        <Line label="Failure stage">{attempt.failure_stage ?? 'N/A'}</Line>
+        <Line label="SMTP code">{attempt.smtp_code ?? 'N/A'}</Line>
+        <Line label="Enhanced code">{attempt.smtp_enhanced ?? 'N/A'}</Line>
         <Line label="Server said">
           {attempt.smtp_response ? (
             <pre className="whitespace-pre-wrap break-words">{attempt.smtp_response}</pre>
           ) : (
-            '—'
+            'N/A'
           )}
         </Line>
         <Line label="Message-ID">
           <span className="break-all">{attempt.mime_message_id}</span>
         </Line>
         <Line label="Provider id">
-          <span className="break-all">{attempt.provider_message_id ?? '—'}</span>
+          <span className="break-all">{attempt.provider_message_id ?? 'N/A'}</span>
         </Line>
         <Line label="DKIM signed">{attempt.dkim_signed ? 'Yes' : 'No'}</Line>
-        <Line label="Definitely not delivered">
+        <Line label="Not delivered">
           {attempt.definitely_not_delivered
-            ? 'Yes — the receiver refused this attempt outright.'
-            : 'No. Note that this is not the same as confirmed delivery: acceptance says the message was taken, not where it landed.'}
+            ? 'Yes, the receiving server refused this attempt.'
+            : 'No. The email was accepted or can be tried again.'}
         </Line>
       </dl>
 
@@ -388,7 +365,7 @@ function Attempt({ attempt }: { attempt: AttemptRow }): ReactNode {
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((prev) => !prev)}
-            className="record mt-3 text-body-quiet transition-colors duration-150 hover:text-body"
+            className="plain mt-3"
           >
             {open ? 'Hide' : 'Show'} the SMTP transcript
           </button>
@@ -396,9 +373,7 @@ function Attempt({ attempt }: { attempt: AttemptRow }): ReactNode {
         </>
       )}
       {attempt.transcript_id === null && (
-        <p className="measure record mt-3 text-body-quiet">
-          No transcript is linked to this attempt.
-        </p>
+        <p className="measure record mt-3 text-body-quiet">No transcript is linked to this attempt.</p>
       )}
     </li>
   )
@@ -444,11 +419,7 @@ function TranscriptView({ attemptId }: { attemptId: string }): ReactNode {
     )
   }
   if (state === 'gone') {
-    return (
-      <p className="measure record mt-3 border-l-2 border-conformance pl-4 text-body-quiet">
-        {detail}
-      </p>
-    )
+    return <p className="measure record mt-3 sunk text-body-quiet">{detail}</p>
   }
   if (state === 'error') {
     return (
@@ -462,7 +433,7 @@ function TranscriptView({ attemptId }: { attemptId: string }): ReactNode {
   return (
     <div className="mt-3">
       <dl>
-        <Line label="Remote host">{transcript.remote_host ?? '—'}</Line>
+        <Line label="Remote host">{transcript.remote_host ?? 'N/A'}</Line>
         <Line label="TLS">
           {transcript.tls
             ? `${transcript.tls.protocol} · ${transcript.tls.cipher_suite} · ${transcript.tls.peer_chain_len} certificates · ${
@@ -471,37 +442,27 @@ function TranscriptView({ attemptId }: { attemptId: string }): ReactNode {
             : 'The connection was not secured.'}
         </Line>
         <Line label="ESMTP capabilities">
-          {transcript.esmtp_capabilities.length > 0
-            ? transcript.esmtp_capabilities.join(' ')
-            : '—'}
+          {transcript.esmtp_capabilities.length > 0 ? transcript.esmtp_capabilities.join(' ') : 'N/A'}
         </Line>
         <Line label="Capture class">{transcript.capture_class}</Line>
         {transcript.truncated && (
-          <Line label="Truncated">
-            {transcript.truncation_reason ?? 'The capture was cut short.'}
-          </Line>
+          <Line label="Truncated">{transcript.truncation_reason ?? 'The capture was cut short.'}</Line>
         )}
         <Line label="Retained until">
           {transcript.retain_until ? stamp(transcript.retain_until) : 'indefinitely'}
         </Line>
       </dl>
 
-      <div className="mt-4 overflow-x-auto border-l-2 border-stock-rule pl-4">
+      <div className="mt-4 overflow-x-auto sunk">
         <ol className="record">
           {transcript.exchanges.map((exchange, index) => (
             <li key={`${exchange.at_ms}-${index}`} className="py-1">
               <div className="text-body-quiet">
-                <span className="tabular-nums">{millis(exchange.at_ms)}</span> ·{' '}
-                {exchange.stage}
+                <span className="tabular-nums">{millis(exchange.at_ms)}</span> · {exchange.stage}
               </div>
-              <pre className="whitespace-pre-wrap break-words text-body">
-                {`C: ${exchange.command}`}
-              </pre>
+              <pre className="whitespace-pre-wrap break-words text-body">{`C: ${exchange.command}`}</pre>
               {exchange.lines.map((line, lineIndex) => (
-                <pre
-                  key={lineIndex}
-                  className="whitespace-pre-wrap break-words text-body-quiet"
-                >
+                <pre key={lineIndex} className="whitespace-pre-wrap break-words text-body-quiet">
                   {`S: ${line}`}
                 </pre>
               ))}
@@ -528,9 +489,7 @@ function TranscriptView({ attemptId }: { attemptId: string }): ReactNode {
       )}
 
       <p className="measure record mt-3 text-body-quiet">
-        `AUTH` arguments were redacted when this was captured, not when it was displayed. Direct
-        SQL access to your own instance is a feature of this product, so a redaction that only
-        existed in the renderer would be theatre.
+        Outhey removes the <code>AUTH</code> values before it saves the conversation.
       </p>
     </div>
   )
@@ -538,7 +497,7 @@ function TranscriptView({ attemptId }: { attemptId: string }): ReactNode {
 
 function Line({ label, children }: { label: string; children: ReactNode }): ReactNode {
   return (
-    <div className="grid grid-cols-[minmax(8rem,12rem)_1fr] gap-x-4 border-b border-stock-rule py-1.5 last:border-b-0">
+    <div className="grid grid-cols-[minmax(8rem,12rem)_1fr] gap-x-4 py-1.5">
       <dt className="record text-body-quiet">{label}</dt>
       <dd className="record min-w-0 break-words text-body">{children}</dd>
     </div>

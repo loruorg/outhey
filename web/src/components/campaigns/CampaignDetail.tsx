@@ -221,7 +221,7 @@ export default function CampaignDetail({ campaign, onClose, onChanged, onDuplica
             </div>
           </form>
         )}
-        <nav className="cp-tabs" aria-label="Campaign">
+        <nav className="tabs" aria-label="Campaign">
           {(Object.keys(tabs) as CampaignTab[]).map((item) => {
             const Icon = tabs[item]
             return (
@@ -238,7 +238,7 @@ export default function CampaignDetail({ campaign, onClose, onChanged, onDuplica
         </nav>
       </header>
       {error && <p role="alert">{error}</p>}
-      <Outcome controller={controller} refusal="The campaign status did not change." className="" />
+      <Outcome controller={controller} refusal="The campaign status did not change." />
       <div key={tab} className="cp-motion">
         {tab === 'Sequence' && <SequencePanel {...editor} />}
         {tab === 'Audience' && (

@@ -167,7 +167,7 @@ export default function Campaigns() {
               <Plus /> New campaign
             </button>
           </div>
-          <nav className="cp-tabs" aria-label="Filter campaigns">
+          <nav className="tabs" aria-label="Filter campaigns">
             {STATUS_FILTERS.map(({ id, label }) => (
               <button
                 key={id}
