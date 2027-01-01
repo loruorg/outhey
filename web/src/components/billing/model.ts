@@ -22,7 +22,7 @@ export function outlook(state: Subscription): string {
   const end = day(state.current_period_end)
   switch (state.status) {
     case 'none':
-      return 'Choose a plan to connect mailboxes and send.'
+      return 'You need one to connect mailboxes and to send.'
     case 'self_hosted':
       return 'This workspace has no limits.'
     case 'past_due':
@@ -75,7 +75,9 @@ export function offer(plan: Plan, state: Subscription, method: Method): Offer {
       note: 'Cancel the card plan first. You can pay with crypto when it ends.',
     }
   if (same)
-    return state.next_plan_key ? { label: 'Keep ' + plan.name, action: 'keep' } : { label: 'Your plan' }
+    return state.next_plan_key || state.cancel_at_period_end
+      ? { label: 'Keep ' + plan.name, action: 'keep' }
+      : { label: 'Your plan' }
   if (plan.key === state.next_plan_key) return { label: 'Starts ' + day(state.current_period_end) }
   return next > now
     ? {

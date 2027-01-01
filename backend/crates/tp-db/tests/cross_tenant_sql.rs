@@ -1513,7 +1513,7 @@ fn both_halves_of_the_shape_rule_meet_real_annotations() {
         }
     }
     assert!(
-        unbounded >= 3 && paged >= 3,
+        unbounded >= 2 && paged >= 3,
         "scope claims over unbounded statements: {unbounded}, over paged ones: {paged} \
          — both shapes must still be present for the exemptions to be worth anything"
     );

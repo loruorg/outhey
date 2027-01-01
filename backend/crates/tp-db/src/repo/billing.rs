@@ -477,8 +477,8 @@ pub async fn add_plan_emails(
     emails: i64,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "insert into plan_usage (plan_workspace_id, period_start, emails) values ($1,$2,$3) \
-         on conflict (plan_workspace_id, period_start) \
+        "insert into plan_usage (workspace_id, period_start, emails) values ($1,$2,$3) \
+         on conflict (workspace_id, period_start) \
              do update set emails = plan_usage.emails + excluded.emails",
     )
     .bind(payer.as_uuid())
@@ -496,7 +496,7 @@ pub async fn plan_emails(
     period_start: DateTime<Utc>,
 ) -> Result<i64, DbError> {
     let row: Option<(i64,)> = sqlx::query_as(
-        "select emails from plan_usage where plan_workspace_id = $1 and period_start = $2",
+        "select emails from plan_usage where workspace_id = $1 and period_start = $2",
     )
     .bind(payer.as_uuid())
     .bind(period_start)

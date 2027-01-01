@@ -26,7 +26,7 @@ Select another plan under [Billing](/app/billing). You see the amount before you
 - A larger plan starts at once. You pay the difference for the rest of the month.
 - A smaller plan starts when the month ends. Until then you can change your mind.
 
-To cancel, select **Manage card and invoices**. The plan runs until the end of the month that you paid for.
+To cancel, select **Manage card and invoices**, open the plan and select **Cancel plan**. The plan runs until the end of the month that you paid for.
 
 ## Pay with crypto
 

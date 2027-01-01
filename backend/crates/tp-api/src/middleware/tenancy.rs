@@ -120,7 +120,7 @@ impl FromRequestParts<AppState> for ScopedGuarded {
 
 /// The groups of routes that work without a plan: paying, the account, and the data of the customer
 /// with the right to export it and to have it erased. Blocking an address is one of them, because a
-/// person who wants no mail must be heard in any case.
+/// person who wants no mail must be heard in any case. Presence only says who has a page open.
 const OPEN_GROUPS: &[&str] = &[
     "auth",
     "billing",
@@ -129,6 +129,7 @@ const OPEN_GROUPS: &[&str] = &[
     "invites",
     "jobs",
     "members",
+    "presence",
     "suppressions",
     "users",
     "workspaces",

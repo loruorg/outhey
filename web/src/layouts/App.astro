@@ -252,7 +252,8 @@ const sold = (id: string) => (id === 'billing' ? true : undefined)
         const endsSoon = plan.provider === 'prepaid' && ends < 7 * 86_400_000
         if (!plan.read_only && !plan.banner && !endsSoon) return
         const notice = document.querySelector<HTMLAnchorElement>('.shell-plan')!
-        notice.textContent = outlook(plan)
+        notice.textContent =
+          plan.status === 'none' ? 'Choose a plan to connect mailboxes and to send.' : outlook(plan)
         notice.hidden = false
       }
       requireSession()

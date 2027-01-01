@@ -817,7 +817,8 @@ mod tests {
 
     #[test]
     fn environment_variables_follow_the_naming_rule() {
-        // SPEC.md §7.10: everything is TP_*, except DATABASE_* and STRIPE_*.
+        // SPEC.md §7.10: everything is TP_*, except the names of the database and of the two
+        // payment services.
         let command = Harness::command();
         for arg in command.get_arguments() {
             let Some(env) = arg.get_env().and_then(|value| value.to_str()) else {
@@ -826,7 +827,8 @@ mod tests {
             assert!(
                 env.starts_with("TP_")
                     || env.starts_with("DATABASE_")
-                    || env.starts_with("STRIPE_"),
+                    || env.starts_with("STRIPE_")
+                    || env.starts_with("TURMITE_"),
                 "`{env}` does not follow the naming rule"
             );
             assert_eq!(env, env.to_uppercase(), "`{env}` is not upper case");

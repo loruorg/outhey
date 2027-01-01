@@ -488,6 +488,20 @@ async fn a_larger_plan_starts_at_once_and_a_smaller_one_waits() {
             .len(),
         1
     );
+
+    // The same choice takes back a cancellation.
+    {
+        let mut shop = lab.shop();
+        shop.subscriptions[0]["schedule"] = Value::Null;
+        shop.subscriptions[0]["cancel_at_period_end"] = json!(true);
+    }
+    lab.billing().sync(lab.workspace).await.expect("read again");
+    let ends = lab.state(lab.workspace).await.subscription.expect("a row");
+    assert!(ends.cancel_at_period_end);
+    let kept = lab.billing().change_plan(lab.workspace, "scale").await;
+    assert_eq!(kept.expect("no page"), None);
+    let path = format!("/v1/subscriptions/sub_{}", lab.workspace.as_uuid().simple());
+    assert_eq!(lab.shop().posted(&path), ["cancel_at_period_end=false"]);
 }
 
 #[tokio::test]
@@ -651,13 +665,8 @@ async fn another_customer_sees_nothing_of_a_plan() {
         .await
         .expect("a connection");
     for table in ["workspace_subscription", "entitlement", "plan_usage"] {
-        let key = if table == "plan_usage" {
-            "plan_workspace_id"
-        } else {
-            "workspace_id"
-        };
         let seen: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "select count(*) from {table} where {key} = $1"
+            "select count(*) from {table} where workspace_id = $1"
         )))
         .bind(lab.workspace.as_uuid())
         .fetch_one(&mut *conn)

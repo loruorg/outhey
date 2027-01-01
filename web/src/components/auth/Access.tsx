@@ -528,6 +528,14 @@ export default function Access({ page }: { page: Page }) {
           </button>
         </form>
       )}
+      {step === 'register' && !invite && (
+        <p className="auth-support">
+          <span>
+            With an account you accept the <a href="/terms">terms</a> and the{' '}
+            <a href="/privacy">privacy policy</a>.
+          </span>
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {error && !options && tryAgain}
       {secondFactor && (

@@ -122,7 +122,7 @@ function Payments({ rows }: { rows: Payment[] }) {
           {rows.map((row) => (
             <tr key={row.id}>
               <td>{day(row.issued_at)}</td>
-              <td>{dollars(row.total_cents)}</td>
+              <td>{amount(row.total_cents)}</td>
               <td>{row.method === 'card' ? 'Card' : 'Crypto'}</td>
               <td>{row.status[0]?.toUpperCase() + row.status.slice(1)}</td>
               <td>
@@ -140,6 +140,8 @@ function Payments({ rows }: { rows: Payment[] }) {
   )
 }
 
+const amount = (cents: number) =>
+  (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 export default function Billing() {
@@ -163,14 +165,14 @@ export default function Billing() {
     ])
     setUsage(used)
     setPayments(paid)
-    return next
+    return { ...next, paid: paid.map((row) => row.id) }
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     const query = new URLSearchParams(location.search)
-    const back = query.has('paid')
+    const back = query.get('paid')
     setChosen(query.get('plan') ?? rememberedPlan())
     if (location.search) history.replaceState(null, '', location.pathname)
 
@@ -190,9 +192,12 @@ export default function Billing() {
           now.next_plan_key !== before.next_plan_key ||
           now.current_period_end !== before.current_period_end ||
           now.cancel_at_period_end !== before.cancel_at_period_end
-        if (changed || (runs(now) && !now.read_only)) {
+        // A card is charged before the browser comes back. A crypto order comes back with its number.
+        const arrived = back === 'card' ? !now.read_only : before.paid.includes(back)
+        if (changed || arrived) {
           await load(signal)
-          setNotice(changed && runs(now) ? planName(now.plan_key) + ' is active.' : '')
+          const stays = runs(now) && (now.provider === 'prepaid' || !now.cancel_at_period_end)
+          setNotice(stays ? planName(now.plan_key) + ' is active.' : '')
           if (changed) play('done')
           if (runs(now)) forgetPlan()
           return
@@ -201,7 +206,7 @@ export default function Billing() {
       }
       if (!signal.aborted)
         setNotice(
-          'No payment arrived yet. A crypto payment can take some minutes, and this page shows it then.',
+          'No payment arrived yet. With crypto this can take some minutes. Open this page again later.',
         )
     }
     open().catch((reason: unknown) => {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowUpRight, Check, FolderInput, LoaderCircle, Mail, Search } from 'lucide-react'
 import { api, apiFetch } from '../../lib/session'
 import { authorize, ProbeReport, type Probe } from './MailboxConnection'
@@ -12,6 +12,12 @@ interface Host {
   security: 'tls' | 'starttls'
 }
 type Settings = Record<Protocol, Host>
+/** Providers whose sign-in this server has an app for. */
+type SignIn = Record<'google' | 'microsoft', boolean>
+const gmail: Settings = {
+  imap: { host: 'imap.gmail.com', port: 993, security: 'tls' },
+  smtp: { host: 'smtp.gmail.com', port: 465, security: 'tls' },
+}
 interface Batch {
   dry_run: boolean
   rows: { line: number; email: string; status: string; error_code: string | null; imap: Host; smtp: Host }[]
@@ -109,6 +115,20 @@ export default function ConnectMailboxes({
   const [candidates, setCandidates] = useState<Settings[]>([])
   const [choice, setChoice] = useState(0)
   const [revision, setRevision] = useState(0)
+  const [signIn, setSignIn] = useState<SignIn>()
+  const [appPassword, setAppPassword] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    api<{ providers_configured: { google_oauth: boolean; microsoft_oauth: boolean } }>('system/info', {
+      signal: controller.signal,
+    })
+      .then(({ providers_configured: apps }) =>
+        setSignIn({ google: apps.google_oauth, microsoft: apps.microsoft_oauth }),
+      )
+      // Without the answer, the form for server settings still works for each mailbox.
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
   const chosen = candidates[choice]
 
   async function run(name: string, work: () => Promise<void>) {
@@ -173,7 +193,7 @@ export default function ConnectMailboxes({
       })
       form.reset()
       setEmail('')
-      setCandidates([])
+      setCandidates(appPassword ? [gmail] : [])
       setRevision((n) => n + 1)
       setShared(true)
       setProbe(response.connection_test)
@@ -214,29 +234,49 @@ export default function ConnectMailboxes({
   return (
     <section className="mail-controls mail-connect">
       <h2>Connect a mailbox</h2>
-      <p>
-        Sign in through your provider or enter the server settings. You can start warmup after the
-        connection check.
-      </p>
+      <p>Choose where the mailbox is. You can start warmup after the connection check.</p>
       <div className="mail-providers">
-        {(['Google', 'Microsoft'] as const).map((name) => (
+        {signIn && (
           <button
-            key={name}
             type="button"
             className="mail-button"
             disabled={locked}
-            onClick={() => void run('Opening ' + name, () => authorize(name.toLowerCase() + '_oauth'))}
+            aria-pressed={signIn.google ? undefined : source === 'manual' && appPassword}
+            onClick={() => {
+              if (signIn.google) return void run('Opening Google', () => authorize('google_oauth'))
+              setSource('manual')
+              setAppPassword(true)
+              setCandidates([gmail])
+              setChoice(0)
+              setRevision((n) => n + 1)
+            }}
           >
-            {name}
+            Google
+            {signIn.google && <ArrowUpRight size={16} aria-hidden="true" />}
+          </button>
+        )}
+        {signIn?.microsoft && (
+          <button
+            type="button"
+            className="mail-button"
+            disabled={locked}
+            onClick={() => void run('Opening Microsoft', () => authorize('microsoft_oauth'))}
+          >
+            Microsoft 365
             <ArrowUpRight size={16} aria-hidden="true" />
           </button>
-        ))}
+        )}
         <button
           type="button"
           className="mail-button"
           disabled={locked}
-          aria-pressed={source === 'manual'}
-          onClick={() => setSource('manual')}
+          aria-pressed={source === 'manual' && !appPassword}
+          onClick={() => {
+            setSource('manual')
+            if (appPassword) setCandidates([])
+            setAppPassword(false)
+            setRevision((n) => n + 1)
+          }}
         >
           <Mail size={16} aria-hidden="true" />
           IMAP and SMTP
@@ -268,6 +308,16 @@ export default function ConnectMailboxes({
       {source === 'manual' ? (
         <form onSubmit={submit}>
           <fieldset disabled={locked}>
+            {appPassword && (
+              <p>
+                Google needs an app password here, not the password of the account. Turn on 2-Step
+                Verification, then{' '}
+                <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
+                  create an app password
+                </a>{' '}
+                and enter its 16 letters below.
+              </p>
+            )}
             <div className="mail-inline">
               <label>
                 Email address
@@ -279,7 +329,7 @@ export default function ConnectMailboxes({
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value)
-                    if (candidates.length) {
+                    if (candidates.length && !appPassword) {
                       setCandidates([])
                       setChoice(0)
                       setRevision((n) => n + 1)
@@ -287,15 +337,17 @@ export default function ConnectMailboxes({
                   }}
                 />
               </label>
-              <button
-                type="button"
-                className="mail-button"
-                disabled={!email.includes('@') || duplicate}
-                onClick={discover}
-              >
-                <Search size={16} aria-hidden="true" />
-                Find servers
-              </button>
+              {!appPassword && (
+                <button
+                  type="button"
+                  className="mail-button"
+                  disabled={!email.includes('@') || duplicate}
+                  onClick={discover}
+                >
+                  <Search size={16} aria-hidden="true" />
+                  Find servers
+                </button>
+              )}
             </div>
             {duplicate && <p role="alert">This address is already connected. Select it in Mailboxes.</p>}
             <div key={revision}>

@@ -222,7 +222,7 @@ impl BillingService {
                 cents,
                 what: &what,
                 webhook: &format!("{base}/webhooks/turmite"),
-                done: &format!("{page}?paid=1"),
+                done: &format!("{page}?paid={}", order.id),
                 back: &page,
             })
             .await?;

@@ -51,6 +51,7 @@ test('a card plan changes in Stripe and never with crypto', () => {
   assert.equal(offer(scale, state(), 'card').action, 'change')
   assert.match(offer(starter, state(), 'card').note, /month ends/)
   for (const plan of plans) assert.equal(offer(plan, state(), 'crypto').action, undefined)
+  assert.equal(offer(growth, state({ cancel_at_period_end: true }), 'card').action, 'keep')
   const waits = state({ next_plan_key: 'starter' })
   assert.equal(offer(growth, waits, 'card').action, 'keep')
   assert.equal(offer(starter, waits, 'card').action, undefined)

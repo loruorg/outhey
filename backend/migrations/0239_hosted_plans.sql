@@ -17,20 +17,21 @@ create policy entitlement_plan_read on entitlement for select
 create policy workspace_subscription_plan_read on workspace_subscription for select
     using (workspace_id = tp_plan_workspace());
 
--- Emails sent under one plan in one billing period, by all the workspaces that it covers.
+-- Emails sent under one plan in one billing period, by all the workspaces that it covers. The
+-- workspace is the one that pays.
 create table plan_usage (
-    plan_workspace_id uuid        not null references workspace (id) on delete cascade,
-    period_start      timestamptz not null,
-    emails            bigint      not null default 0 check (emails >= 0),
-    primary key (plan_workspace_id, period_start)
+    workspace_id uuid        not null references workspace (id) on delete cascade,
+    period_start timestamptz not null,
+    emails       bigint      not null default 0 check (emails >= 0),
+    primary key (workspace_id, period_start)
 );
 
 alter table plan_usage set (fillfactor = 70);
 alter table plan_usage enable row level security;
 alter table plan_usage force  row level security;
 create policy plan_usage_covered on plan_usage
-    using      (plan_workspace_id = tp_plan_workspace())
-    with check (plan_workspace_id = tp_plan_workspace());
+    using      (workspace_id = tp_plan_workspace())
+    with check (workspace_id = tp_plan_workspace());
 grant select, insert, update, delete on plan_usage to outhey_app;
 
 alter table workspace_subscription

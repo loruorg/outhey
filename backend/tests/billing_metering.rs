@@ -285,10 +285,7 @@ async fn every_column_the_billing_queries_bind_exists_with_the_expected_type() {
                 "error",
             ],
         ),
-        (
-            "plan_usage",
-            &["plan_workspace_id", "period_start", "emails"],
-        ),
+        ("plan_usage", &["workspace_id", "period_start", "emails"]),
         (
             "plan_order",
             &[

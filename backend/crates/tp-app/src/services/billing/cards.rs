@@ -89,8 +89,10 @@ impl BillingService {
             ("client_reference_id", tenant.clone()),
             ("line_items[0][price]", price),
             ("line_items[0][quantity]", "1".to_owned()),
-            ("success_url", format!("{page}?paid=1")),
+            ("success_url", format!("{page}?paid=card")),
             ("cancel_url", page),
+            // The page would show a converted amount, and the offer is in dollars.
+            ("adaptive_pricing[enabled]", "false".to_owned()),
             ("tax_id_collection[enabled]", "true".to_owned()),
             ("customer_update[name]", "auto".to_owned()),
             ("customer_update[address]", "auto".to_owned()),
@@ -105,7 +107,7 @@ impl BillingService {
     ///
     /// Returns the page on which Stripe shows the amount and asks for the confirmation: a larger plan
     /// starts at once, a smaller one at the end of the period. Returns `None` when nothing has to be
-    /// confirmed, because the customer keeps the plan and only drops a change that was planned.
+    /// confirmed, because the customer keeps the plan and only takes back a change or a cancellation.
     pub async fn change_plan(
         &self,
         workspace: WorkspaceId,
@@ -126,9 +128,14 @@ impl BillingService {
         if let Some(schedule) = &running.schedule_id {
             let path = format!("/v1/subscription_schedules/{schedule}/release");
             client.post(&path, &[], None).await?;
-            self.sync(workspace).await?;
         }
         if running.plan == plan {
+            if running.ends {
+                let path = format!("/v1/subscriptions/{}", running.id);
+                let keep = ("cancel_at_period_end", "false".to_owned());
+                client.post(&path, &[keep], None).await?;
+            }
+            self.sync(workspace).await?;
             return Ok(None);
         }
 
@@ -152,7 +159,7 @@ impl BillingService {
             ("flow_data[after_completion][type]", "redirect".to_owned()),
             (
                 "flow_data[after_completion][redirect][return_url]",
-                format!("{page}?paid=1"),
+                format!("{page}?paid=card"),
             ),
         ];
         Self::portal_page(&client, &form).await.map(Some)
@@ -164,7 +171,7 @@ impl BillingService {
         let form: stripe::Form<'_> = vec![
             ("customer", self.known_customer(workspace).await?),
             ("configuration", Self::portal_configuration(&client).await?),
-            ("return_url", format!("{}?paid=1", self.billing_page())),
+            ("return_url", format!("{}?paid=card", self.billing_page())),
         ];
         Self::portal_page(&client, &form).await
     }

@@ -1559,10 +1559,8 @@ mod tests {
     }
 
     #[test]
-    fn the_pricing_tiers_map_to_the_documented_day_counts() {
-        // research-pricing.md §3.1: Free 30 days, Growth 12 months, Scale 24
-        // months, Enterprise unlimited.
-        assert_eq!(plan_retention_days(&[]), Some(30));
+    fn only_a_feature_shortens_retention() {
+        assert_eq!(plan_retention_days(&[]), None);
         assert_eq!(
             plan_retention_days(&[FEATURE_RETENTION_12M.to_owned()]),
             Some(365)

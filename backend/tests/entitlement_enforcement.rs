@@ -694,7 +694,7 @@ async fn connecting_a_mailbox_past_the_plan_ceiling_is_refused() {
         .expect_err("the second mailbox must be refused");
     let rendered = format!("{refused:?}");
     assert!(
-        rendered.contains("quota_exceeded") && rendered.contains("mailboxes_connected"),
+        rendered.contains("quota_exceeded") && rendered.contains("1 mailboxes"),
         "the refusal must name the ceiling rather than say `upgrade`: {rendered}"
     );
 
@@ -775,7 +775,7 @@ async fn inviting_a_member_past_the_seat_ceiling_is_refused() {
         .expect_err("a one-seat plan holding one owner must refuse an invitation");
     let rendered = format!("{refused:?}");
     assert!(
-        rendered.contains("quota_exceeded") && rendered.contains("seats_active"),
+        rendered.contains("quota_exceeded") && rendered.contains("1 members"),
         "the refusal must name the ceiling: {rendered}"
     );
 
@@ -956,8 +956,8 @@ async fn a_send_is_deferred_rather_than_claimed_once_the_period_allowance_is_spe
 
     // The limit is already used. `BillingService::record` keeps this row from `mark_sent`.
     sqlx::query(
-        "insert into plan_usage (plan_workspace_id, period_start, emails) values ($1, $2, 1) \
-         on conflict (plan_workspace_id, period_start) do update set emails = excluded.emails",
+        "insert into plan_usage (workspace_id, period_start, emails) values ($1, $2, 1) \
+         on conflict (workspace_id, period_start) do update set emails = excluded.emails",
     )
     .bind(fixture.workspace.as_uuid())
     .bind(calendar_month(now()).0)
