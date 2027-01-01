@@ -134,12 +134,18 @@ export default function Operations() {
 
   const guard = useGoToGuard()
 
+  // The scheduler belongs to whoever runs the server, and a customer with a plan does not.
+  const views = useMemo(
+    () => VIEWS.filter((entry) => entry.id !== 'scheduler' || info?.billing_enabled === false),
+    [info],
+  )
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (isTyping(event.target)) return
       if (guard(event)) return
-      const match = VIEWS.find((entry) => entry.key === event.key)
+      const match = views.find((entry) => entry.key === event.key)
       if (match) {
         event.preventDefault()
         setView(match.id)
@@ -147,7 +153,7 @@ export default function Operations() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [guard])
+  }, [guard, views])
 
   const measured = queueStats?.measured_at ?? jobStats?.measured_at ?? null
 
@@ -155,7 +161,7 @@ export default function Operations() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="bar">
         <div className="tabs">
-          {VIEWS.map((entry) => (
+          {views.map((entry) => (
             <button
               key={entry.id}
               type="button"
@@ -925,10 +931,6 @@ function SchedulerView({
             The browser blocked the copy. Select the query and copy it.
           </p>
         )}
-        <p className="measure record mt-3 text-body-quiet">
-          Some tasks run only when a setting is on. The Stripe tasks need{' '}
-          <span className="text-body">TP_BILLING_ENABLED</span>.
-        </p>
       </section>
 
       <section className="px-5 py-4">

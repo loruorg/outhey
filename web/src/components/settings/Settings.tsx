@@ -63,6 +63,9 @@ export default function Settings() {
     return () => window.removeEventListener('keydown', onKey)
   }, [focusLink, guard])
 
+  // A customer with a plan cannot change the server, so its settings would only confuse.
+  const server = state?.system.known && state.system.value.billing_enabled ? null : state
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <section aria-labelledby="sections" className="px-5 py-4">
@@ -89,9 +92,9 @@ export default function Settings() {
 
       {state === null && <Loading what="the server state" />}
 
-      {state !== null && <InstanceStatePanel state={state} />}
+      {server && <InstanceStatePanel state={server} />}
 
-      {state !== null && (
+      {server && (
         <div className="flex flex-wrap items-baseline gap-x-4 px-5 py-2">
           <button
             type="button"

@@ -7,10 +7,9 @@ import { duration, stamp } from '../infra/opsApi'
  *
  * This is the part of a self-hosted settings page that is worth the page. An
  * operator's real question is not "where is the form" but "is the thing I think
- * is on, on" — and the four switches below are the four that silently change
- * what the product does.
+ * is on, on", and the three rows below silently change what the product does.
  *
- * **None of them is a warning.** An instance with billing off, no relay, no
+ * **None of them is a warning.** An instance with no relay, no
  * model key and no verification provider is a correctly configured instance:
  * every one of those surfaces is inert-by-design when unset, and the rest of the
  * product works completely. So "not configured" is set in quiet body ink with
@@ -87,23 +86,7 @@ function Unreadable({
   )
 }
 
-// ── the four switches ───────────────────────────────────────────────────────
-
-function Billing({ fact }: { fact: Fact<SystemInfo> }) {
-  if (!fact.known) return <Unreadable label="Billing" fact={fact} what="the instance information" />
-  const on = fact.value.billing_enabled
-  return (
-    <Row label="Billing" verdict={on ? 'on' : 'off'} state={on ? 'Switched on' : 'Not configured'}>
-      {on ? (
-        <>
-          Each workspace on this server needs a plan. See <a href="/app/billing">Billing</a>.
-        </>
-      ) : (
-        <>Billing is off, so there are no limits. This is normal on your own server.</>
-      )}
-    </Row>
-  )
-}
+// ── the three switches ──────────────────────────────────────────────────────
 
 function Relay({ fact }: { fact: Fact<SystemInfo> }) {
   if (!fact.known) {
@@ -276,7 +259,6 @@ export default function InstanceStatePanel({ state }: { state: State }) {
       </div>
 
       <dl>
-        <Billing fact={state.system} />
         <Relay fact={state.system} />
         <Model model={state.model} system={state.system} />
         <Verification fact={state.verification} />
