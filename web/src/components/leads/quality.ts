@@ -1,3 +1,5 @@
+import { localDay, localStamp } from '../../lib/time'
+
 /**
  * The shapes `/api/v1/verification`, `/api/v1/imports`, `/api/v1/import_templates`
  * and `/api/v1/providers` actually return, plus the few pure helpers the two
@@ -516,9 +518,11 @@ export function money(amount: string, currency: string | null): string {
 
 // ── time ─────────────────────────────────────────────────────────────────────
 
-/** The calendar day, in the operator's own reading. `—` when there is none. */
+/** The local day of an instant. A plain date stays as it is. */
 export function day(iso: string | null): string {
-  return iso === null || iso === '' ? 'N/A' : iso.slice(0, 10)
+  if (iso === null || iso === '') return 'N/A'
+  const at = new Date(iso)
+  return iso.length <= 10 || Number.isNaN(at.getTime()) ? iso : localDay(at)
 }
 
 /** Day and minute — enough to tell two runs of the same afternoon apart. */
@@ -526,7 +530,7 @@ export function stamp(iso: string | null): string {
   if (iso === null || iso === '') return 'N/A'
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return iso
-  return `${iso.slice(0, 10)} ${at.toTimeString().slice(0, 5)}`
+  return localStamp(at)
 }
 
 /** A byte count at the precision a file listing wants. */

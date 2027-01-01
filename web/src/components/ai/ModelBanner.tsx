@@ -9,7 +9,7 @@ export default function ModelBanner({ status }: { status: ModelStatus }): ReactN
     <div className="bg-stock-sunk px-5 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <span
-          className={`record inline-flex items-center gap-1.5 font-semibold tracking-[0.06em] uppercase ${
+          className={`record inline-flex items-center gap-1.5 font-semibold ${
             status.configured ? 'text-verified' : 'text-body-quiet'
           }`}
         >

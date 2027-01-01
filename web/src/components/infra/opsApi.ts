@@ -1,3 +1,4 @@
+import { localStamp } from '../../lib/time'
 import { apiFetch } from '../../lib/session'
 /**
  * The API surface the instance-operations screens read.
@@ -355,7 +356,7 @@ export function stamp(iso: string | null | undefined): string {
   if (!iso) return 'N/A'
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return 'N/A'
-  return at.toISOString().replace('T', ' ').slice(0, 19)
+  return localStamp(at, true)
 }
 
 /** Pretty JSON for an evidence block, or null when there is nothing to show. */

@@ -162,7 +162,7 @@ export default function ImportTemplates({ onChanged }: Props) {
                     </td>
                     <td className="record border-b border-stock-rule py-2 pr-4 whitespace-nowrap text-body-quiet">
                       {day(template.created_at)}
-                      {template.updated_at.slice(0, 10) !== template.created_at.slice(0, 10) &&
+                      {day(template.updated_at) !== day(template.created_at) &&
                         ` · edited ${day(template.updated_at)}`}
                     </td>
                     <td className="border-b border-stock-rule py-2">

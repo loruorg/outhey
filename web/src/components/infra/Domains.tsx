@@ -495,10 +495,7 @@ export default function Domains() {
               })}
             </ul>
           ) : (
-            <p className="measure record mt-3 text-body-quiet">
-              No failure has been recorded in the last seven days. Groups appear here as verification finds
-              them; this list is never populated with examples.
-            </p>
+            <p className="measure record mt-3 text-body-quiet">No problem in the last seven days.</p>
           )}
 
           <h3 className="mt-8 heading">Common mistakes</h3>

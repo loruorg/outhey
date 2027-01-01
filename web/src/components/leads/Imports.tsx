@@ -475,7 +475,7 @@ export default function Imports() {
             aria-expanded={catalogueOpen}
             className="plain"
           >
-            {catalogueOpen ? 'Hide' : 'Show'} the catalogue
+            {catalogueOpen ? 'Hide' : 'Show'} the reasons
           </button>
         }
       >

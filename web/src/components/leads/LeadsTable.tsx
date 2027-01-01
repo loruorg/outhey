@@ -1,3 +1,4 @@
+import { localDay } from '../../lib/time'
 import { getSession } from '../../lib/session'
 import { LeadEditor, ListEditor } from './LeadEditor'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -71,7 +72,7 @@ function fullName(lead: Lead): string {
 }
 
 function day(iso: string | null): string {
-  return iso ? iso.slice(0, 10) : 'None'
+  return iso ? localDay(new Date(iso)) : 'None'
 }
 
 /** Run `worker` over `items` with a bounded number in flight. */

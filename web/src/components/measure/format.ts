@@ -1,3 +1,5 @@
+import { localStamp } from '../../lib/time'
+
 /**
  * Formatting the client is allowed to do.
  *
@@ -48,11 +50,7 @@ export function stamp(iso: string | null | undefined): string {
   if (!iso) return 'N/A'
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return 'N/A'
-  const pad = (n: number): string => `${n}`.padStart(2, '0')
-  return (
-    `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ` +
-    `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
-  )
+  return localStamp(at, true)
 }
 
 /** `+1284 ms`. */

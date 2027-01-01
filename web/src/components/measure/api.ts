@@ -1,3 +1,4 @@
+import { localDay } from '../../lib/time'
 import { apiFetch } from '../../lib/session'
 /**
  * The one place this surface talks to the API.
@@ -26,9 +27,7 @@ export class ApiFailure extends Error {
 }
 
 async function problemDetail(res: Response): Promise<string> {
-  const problem = (await res.json().catch(() => null)) as
-    | { detail?: string; title?: string }
-    | null
+  const problem = (await res.json().catch(() => null)) as { detail?: string; title?: string } | null
   return problem?.detail ?? problem?.title ?? `Request failed with ${res.status}.`
 }
 
@@ -91,12 +90,6 @@ export function messageFor(cause: unknown): string {
  */
 export function defaultRange(days = 28): Range {
   const today = new Date()
-  const iso = (d: Date): string => {
-    const y = d.getFullYear()
-    const m = `${d.getMonth() + 1}`.padStart(2, '0')
-    const day = `${d.getDate()}`.padStart(2, '0')
-    return `${y}-${m}-${day}`
-  }
   const from = new Date(today)
   from.setDate(from.getDate() - days + 1)
   let timezone = 'UTC'
@@ -105,5 +98,5 @@ export function defaultRange(days = 28): Range {
   } catch {
     timezone = 'UTC'
   }
-  return { from: iso(from), to: iso(today), timezone }
+  return { from: localDay(from), to: localDay(today), timezone }
 }

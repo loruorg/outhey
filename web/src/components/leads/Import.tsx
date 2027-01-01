@@ -1,3 +1,4 @@
+import { localDay } from '../../lib/time'
 import { contactBasis } from './basis'
 import { ListEditor } from './LeadEditor'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -777,7 +778,7 @@ export default function Import({ onClose }: Props) {
               </p>
               {batch.revertible_until !== null && (
                 <p className="record mt-1 text-body-quiet">
-                  You can undo this until {batch.revertible_until.slice(0, 10)}.
+                  You can undo this until {localDay(new Date(batch.revertible_until))}.
                 </p>
               )}
               <div className="mt-4 flex flex-wrap items-center gap-4">

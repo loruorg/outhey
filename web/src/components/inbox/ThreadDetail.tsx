@@ -1,3 +1,4 @@
+import { localStamp } from '../../lib/time'
 import { WriteMessage, processing, type Outgoing as PendingReply } from './Outbox'
 import { requestKey, replyText, replyRecipient } from './message'
 import { failure } from '../crm/Forms'
@@ -244,8 +245,7 @@ function stamp(iso: string | null): string {
   if (iso === null) return 'N/A'
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return 'N/A'
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`
+  return localStamp(at)
 }
 
 /**

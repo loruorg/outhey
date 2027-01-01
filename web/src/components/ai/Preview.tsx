@@ -310,7 +310,7 @@ export default function Preview({
               {index > 0 && <ChevronRight aria-hidden="true" className="size-3.5 text-body-quiet" />}
               <span
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`record inline-flex items-center gap-1.5 tracking-[0.06em] uppercase ${
+                className={`record inline-flex items-center gap-1.5 ${
                   isCurrent ? 'text-body' : reached ? 'text-body-quiet' : 'text-body-quiet/60'
                 }`}
               >

@@ -339,7 +339,7 @@ export const FINDINGS: Readonly<Record<string, FindingMeta>> = {
   'tracking.cname_proxied': {
     title: 'Tracking CNAME appears to be proxied',
     meaning: 'The answer comes from a proxy. It blocks the certificate and can change links.',
-    fix: 'Set the record to DNS-only rather than proxied.',
+    fix: 'Set the record to DNS only.',
     severity: 'warn',
   },
   'ns.literal_quotes_stored': {
