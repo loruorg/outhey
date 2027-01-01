@@ -104,8 +104,8 @@ select kind,
        count(*) filter (where status = 'queued' and run_at > $1)::bigint  as deferred,
        count(*) filter (where status = 'failed')::bigint                  as failed,
        count(*) filter (where status in ('dead_lettered','expired'))::bigint as dead,
-       coalesce(max(extract(epoch from ($1 - run_at))
-                    filter (where status = 'queued' and run_at <= $1)), 0)::float8
+       coalesce(max(extract(epoch from ($1 - run_at)))
+                filter (where status = 'queued' and run_at <= $1), 0)::float8
            as oldest_queued_age_seconds,
        coalesce(percentile_cont(0.95) within group (
                     order by extract(epoch from (finished_at - created_at)))
