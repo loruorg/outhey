@@ -322,17 +322,14 @@ async fn list_threads(
         last_message_at: query.cursor_at,
         id,
     });
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = InboxService::new(state.ctx.clone())
-        .list(
-            scoped.tenant.workspace_id,
-            actor,
-            &filter,
-            cursor,
-            query.limit.unwrap_or(50),
-        )
+        .list(scoped.tenant.workspace_id, actor, &filter, cursor, limit)
         .await
         .map_err(map_inbox)?;
-    let last = rows.last();
+    // A short page is the last one.
+    let full = i64::try_from(rows.len()).is_ok_and(|count| count == limit);
+    let last = rows.last().filter(|_| full);
     Ok(Json(ThreadListResponse {
         object: "list",
         next_cursor_at: last.and_then(|row| row.last_message_at),
