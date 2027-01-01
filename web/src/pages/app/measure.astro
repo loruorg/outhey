@@ -12,5 +12,5 @@ import Measure from '../../components/measure/Measure'
 ---
 
 <App title="Reports" section="measure">
-  <Measure client:only="react" />
+  <Measure client:only="react"><p slot="fallback" class="record px-5 py-5 text-muted">Loading…</p></Measure>
 </App>

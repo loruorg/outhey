@@ -4,5 +4,5 @@ import Calendar from '../../components/crm/Calendar'
 ---
 
 <App title="Calendar" section="calendar">
-  <Calendar client:only="react" />
+  <Calendar client:only="react"><p slot="fallback" class="record px-5 py-5 text-muted">Loading…</p></Calendar>
 </App>
