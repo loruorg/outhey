@@ -13,6 +13,7 @@
 use axum::Json;
 use axum::extract::State;
 use tp_app::AppCtx;
+use tp_app::services::notification::NotificationService;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -78,7 +79,7 @@ pub struct ProvidersConfigured {
     pub microsoft_oauth: bool,
     /// Single sign-on.
     pub oidc: bool,
-    /// The instance's own transactional SMTP. When false, invitations show a
+    /// Whether the instance can send its own mail. When false, invitations show a
     /// copyable link and password resets are issued from the CLI — the product
     /// still works completely.
     pub transactional_smtp: bool,
@@ -137,7 +138,7 @@ async fn info(State(ctx): State<AppCtx>) -> Json<SystemInfo> {
             google_oauth: config.security.oauth.google_configured(),
             microsoft_oauth: config.security.oauth.microsoft_configured(),
             oidc: config.security.oidc.is_some(),
-            transactional_smtp: config.mail.is_configured(),
+            transactional_smtp: NotificationService::new(ctx.clone()).mail_configured(),
             llm: config.llm.is_configured(),
             object_storage: config.storage.provider != "local",
         },

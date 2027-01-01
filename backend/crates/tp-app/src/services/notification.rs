@@ -426,6 +426,12 @@ pub struct NotifyReport {
 
 // ── The service ─────────────────────────────────────────────────────────────
 
+/// Whether the server sends its own mail through Cloudflare and needs no SMTP server.
+#[must_use]
+pub fn sends_through_cloudflare() -> bool {
+    cloudflare::Mailer::configured().is_some()
+}
+
 /// Channels, policies, and the delivery path.
 #[derive(Debug, Clone)]
 pub struct NotificationService {
@@ -1102,9 +1108,7 @@ impl NotificationService {
     #[must_use]
     pub fn mail_configured(&self) -> bool {
         let config = self.ctx.config();
-        !config.egress.offline_mode
-            && (cloudflare::Mailer::configured().is_some()
-                || (config.mail.smtp_host.is_some() && config.mail.from_address.is_some()))
+        !config.egress.offline_mode && (sends_through_cloudflare() || config.mail.is_configured())
     }
 
     /// No caller may expose provider errors or addresses to a public client.

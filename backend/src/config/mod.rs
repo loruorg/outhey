@@ -1141,9 +1141,12 @@ pub(crate) fn load(
         );
     }
 
-    if require_email_verification && smtp_host.is_none() {
+    if require_email_verification
+        && smtp_host.is_none()
+        && !tp_app::services::notification::sends_through_cloudflare()
+    {
         bail!(
-            "TP_REQUIRE_EMAIL_VERIFICATION is true but no transactional SMTP is configured.\n\n  \
+            "TP_REQUIRE_EMAIL_VERIFICATION is true but this server cannot send email.\n\n  \
              Nobody could complete a verification, so nobody could log in. Configure\n  \
              TP_SMTP_URL (or TP_SMTP_HOST and TP_MAIL_FROM) first."
         );
