@@ -10,7 +10,11 @@ Use two active mailboxes on different domains. They need to belong to the same w
 
 ## Connect your mailboxes
 
-Open [Mailboxes](/app/mailboxes?connect=1). Sign in through your provider or choose **IMAP and SMTP**. For manual setup, enter the address and select **Find servers**. Check both server settings and select **Connect and check**.
+Open [Mailboxes](/app/mailboxes?connect=1) and choose where the mailbox is.
+
+- **Google**: on outhey.com you connect Gmail with an app password. Turn on 2-Step Verification in the Google account, [create an app password](https://myaccount.google.com/apppasswords) and enter it in place of the account password.
+- **Microsoft 365**: sign in at Microsoft. If Microsoft asks for approval, an admin of your organization signs in on that page once and accepts for everyone.
+- **IMAP and SMTP**: enter the address and select **Find servers**. Check both server settings and select **Connect and check**.
 
 Repeat for the second mailbox. Correct connection errors before you start warmup.
 
