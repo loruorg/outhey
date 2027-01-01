@@ -1564,6 +1564,7 @@ pub async fn run_phase(
         .map_err(|error| JobError::retryable("import_state", error.to_string()))?;
 
     let mut after: Option<i64> = None;
+    let mut updates = 0_i64;
     loop {
         let records = import_batch::rows_page(
             &mut conn,
@@ -1596,7 +1597,11 @@ pub async fn run_phase(
             ImportPhase::Reconcile => {
                 // Only the drops are written back in this pass: a `created` or
                 // `updated` verdict before the write would be a claim about
-                // something that has not happened.
+                // something that has not happened. The sheet still forecasts
+                // the updates, so the plan counts them.
+                for plan in &plans {
+                    updates += i64::from(matches!(plan, RowPlan::Update { .. }));
+                }
                 let verdicts: Vec<RowVerdict> = plans
                     .iter()
                     .filter(|plan| plan.reason_code().is_some())
@@ -1614,7 +1619,10 @@ pub async fn run_phase(
         }
     }
 
-    finish_phase(&mut conn, workspace, batch_id, phase, &catalogue, now).await
+    finish_phase(
+        &mut conn, workspace, batch_id, phase, updates, &catalogue, now,
+    )
+    .await
 }
 
 /// Translate `import_batch.source_kind` into the value `lead.source_kind`
@@ -1945,12 +1953,14 @@ async fn apply_chunk(
 ///
 /// Recomputed from `import_row` rather than accumulated in memory: the ledger
 /// is what the operator can click into, so the totals have to be the ledger's
-/// totals and not a parallel tally that could disagree with it.
+/// totals and not a parallel tally that could disagree with it. The split of the
+/// pending rows is the one exception, because the ledger has no row for a plan.
 async fn finish_phase(
     conn: &mut sqlx::PgConnection,
     workspace: WorkspaceId,
     batch_id: ImportBatchId,
     phase: ImportPhase,
+    planned_updates: i64,
     catalogue: &BTreeMap<String, DropReasonMeta>,
     now: DateTime<Utc>,
 ) -> Result<(), JobError> {
@@ -1989,7 +1999,7 @@ async fn finish_phase(
     // In the reconcile pass the rows that will be written are still `pending`;
     // they are the candidates, and the sheet says so.
     let (will_create, will_update) = match phase {
-        ImportPhase::Reconcile => (pending, 0),
+        ImportPhase::Reconcile => (pending - planned_updates, planned_updates),
         ImportPhase::Apply => (created, updated),
     };
     let parsed = will_create + will_update + dropped_total - unparseable;
