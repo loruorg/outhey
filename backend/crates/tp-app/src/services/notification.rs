@@ -1141,28 +1141,12 @@ impl NotificationService {
         body: &str,
     ) -> Result<(), serde_json::Value> {
         let config = &self.ctx.config().mail;
-        if !config.is_configured() {
+        let (Some(host), Some(from_address)) =
+            (config.smtp_host.clone(), config.from_address.clone())
+        else {
             return Err(json!({
                 "code": "no_mail_transport",
-                "message": "this instance has no transactional SMTP configured, so notification \
-                            email cannot be sent. Set TP_SMTP_HOST and TP_MAIL_FROM.",
-            }));
-        }
-        let Some(from_address) = config.from_address.clone() else {
-            return Err(json!({
-                "code": "no_mail_from",
-                "message": "TP_MAIL_FROM is not set",
-            }));
-        };
-        let Some(host) = config.smtp_host.clone() else {
-            // `TP_SMTP_URL` is accepted by the configuration loader as a
-            // one-line alternative, but nothing in this build decomposes it into
-            // a host and a port. Saying so is better than connecting to the
-            // wrong place.
-            return Err(json!({
-                "code": "smtp_url_unsupported",
-                "message": "notification email needs the discrete TP_SMTP_HOST/TP_SMTP_PORT form; \
-                            the one-line TP_SMTP_URL is not decomposed by this build.",
+                "message": "This server cannot send email. Set TP_SMTP_HOST and TP_MAIL_FROM.",
             }));
         };
 

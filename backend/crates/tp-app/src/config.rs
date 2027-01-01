@@ -498,10 +498,8 @@ pub struct ObservabilityConfig {
 /// pollute a mailbox whose reputation the product exists to protect.
 #[derive(Debug, Clone, Default)]
 pub struct MailConfig {
-    /// `TP_SMTP_URL`, the one-line form. Takes precedence over the discrete
-    /// variables.
-    pub smtp_url: Option<SecretString>,
-    /// `TP_SMTP_HOST`.
+    /// `TP_SMTP_HOST`, or the host in `TP_SMTP_URL`. The loader takes the
+    /// one-line form apart, so the fields below always hold the relay.
     pub smtp_host: Option<String>,
     /// `TP_SMTP_PORT`.
     pub smtp_port: u16,
@@ -527,7 +525,7 @@ impl MailConfig {
     /// decision, not a degraded mode (design-ops-security.md §5.7).
     #[must_use]
     pub fn is_configured(&self) -> bool {
-        (self.smtp_url.is_some() || self.smtp_host.is_some()) && self.from_address.is_some()
+        self.smtp_host.is_some() && self.from_address.is_some()
     }
 }
 

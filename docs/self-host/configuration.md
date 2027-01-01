@@ -148,7 +148,7 @@ Set values in the root `.env`. Run `docker compose exec app outhey run --help` f
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TP_SMTP_URL` |  | Full SMTP relay URL as an alternative to separate connection settings. |
+| `TP_SMTP_URL` |  | The relay in one line, such as `smtp://user:password@host:587`. Use `smtps://` for port 465. It replaces the separate settings below. |
 | `TP_SMTP_HOST` |  | Relay host. |
 | `TP_SMTP_PORT` | `587` | Relay port. |
 | `TP_SMTP_USERNAME` |  | Relay username. |

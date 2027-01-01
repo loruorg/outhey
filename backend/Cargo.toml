@@ -270,6 +270,7 @@ secrecy   = { workspace = true }
 humantime-serde = { workspace = true }
 humantime = { workspace = true }
 url       = { workspace = true }
+percent-encoding = { workspace = true }
 uuid      = { workspace = true }
 chrono    = { workspace = true }
 

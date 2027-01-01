@@ -26,6 +26,7 @@
 
 pub(crate) mod args;
 pub(crate) mod keys;
+mod relay;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -730,19 +731,28 @@ pub(crate) fn load(
 
     // ── transactional mail ──────────────────────────────────────────────────
     let smtp_url = r.secret("mail.smtp_url", "smtp_url", args.smtp_url.clone());
-    let smtp_host = r.optional::<String>("mail.smtp_host", "smtp_host", args.smtp_host.clone())?;
-    let smtp_port = r.scalar("mail.smtp_port", "smtp_port", args.smtp_port)?;
-    let smtp_username = r.optional::<String>(
+    let mut smtp_host =
+        r.optional::<String>("mail.smtp_host", "smtp_host", args.smtp_host.clone())?;
+    let mut smtp_port = r.scalar("mail.smtp_port", "smtp_port", args.smtp_port)?;
+    let mut smtp_username = r.optional::<String>(
         "mail.smtp_username",
         "smtp_username",
         args.smtp_username.clone(),
     )?;
-    let smtp_password = r.secret(
+    let mut smtp_password = r.secret(
         "mail.smtp_password",
         "smtp_password",
         args.smtp_password.clone(),
     );
-    let smtp_tls = r.scalar("mail.smtp_tls", "smtp_tls", args.smtp_tls.clone())?;
+    let mut smtp_tls = r.scalar("mail.smtp_tls", "smtp_tls", args.smtp_tls.clone())?;
+    if let Some(url) = &smtp_url {
+        let relay = relay::parse(url)?;
+        smtp_host = Some(relay.host);
+        smtp_port = relay.port;
+        smtp_username = relay.username;
+        smtp_password = relay.password;
+        relay.tls.clone_into(&mut smtp_tls);
+    }
     let mail_from = r.optional::<String>("mail.from", "mail_from", args.mail_from.clone())?;
     let mail_from_name = r.optional::<String>(
         "mail.from_name",
@@ -1136,7 +1146,7 @@ pub(crate) fn load(
         );
     }
 
-    if require_email_verification && smtp_host.is_none() && smtp_url.is_none() {
+    if require_email_verification && smtp_host.is_none() {
         bail!(
             "TP_REQUIRE_EMAIL_VERIFICATION is true but no transactional SMTP is configured.\n\n  \
              Nobody could complete a verification, so nobody could log in. Configure\n  \
@@ -1144,7 +1154,7 @@ pub(crate) fn load(
         );
     }
 
-    if (smtp_url.is_some() || smtp_host.is_some()) && mail_from.is_none() {
+    if smtp_host.is_some() && mail_from.is_none() {
         bail!(
             "SMTP is configured but TP_MAIL_FROM is not set.\n\n  \
              Every message needs a From address, and a relay will reject one without it."
@@ -1273,7 +1283,6 @@ pub(crate) fn load(
             sentry_dsn,
         },
         mail: MailConfig {
-            smtp_url,
             smtp_host,
             smtp_port,
             smtp_username,
