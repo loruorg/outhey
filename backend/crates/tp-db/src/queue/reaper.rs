@@ -40,6 +40,8 @@ pub struct ReapedJob {
 pub struct ReaperReport {
     /// Jobs put back on the queue.
     pub requeued: Vec<ReapedJob>,
+    /// Jobs ended because a queued job with the same `dedupe_key` does the work.
+    pub superseded: Vec<ReapedJob>,
     /// Jobs moved to `expired` for human review.
     pub quarantined: Vec<ReapedJob>,
     /// `queue_lock` rows deleted because no running job holds them.
@@ -53,6 +55,7 @@ impl ReaperReport {
     #[must_use]
     pub fn is_quiet(&self) -> bool {
         self.requeued.is_empty()
+            && self.superseded.is_empty()
             && self.quarantined.is_empty()
             && self.locks_released == 0
             && self.workers_forgotten == 0
@@ -60,15 +63,46 @@ impl ReaperReport {
 }
 
 /// Expired leases on requeue-safe kinds go back to `queued`.
+///
+/// `job_dedupe_idx` admits one queued row per `dedupe_key`, and the scheduler
+/// enqueues the same work again while the dead row still says `running`. The
+/// queued twin then does the work and the dead row ends as `cancelled`. Without
+/// that, one dead row fails each pass and no lease is ever reclaimed.
 const REQUEUE_SQL: &str = r"
-update job
-   set status = 'queued', locked_by = null, lease_expires_at = null,
+with dead as (
+    select id, dedupe_key,
+           row_number() over (partition by dedupe_key order by run_at, id) as place
+      from job
+     where status = 'running'
+       and lease_expires_at < $1
+       and kind = any($2::text[])
+),
+twin as (
+    update job t
+       set run_at = least(t.run_at, $1)
+      from dead d
+     where d.place = 1 and t.dedupe_key = d.dedupe_key and t.status = 'queued'
+    returning t.dedupe_key
+),
+verdict as (
+    select d.id,
+           d.dedupe_key is not null
+           and (d.place > 1 or d.dedupe_key in (select dedupe_key from twin)) as superseded
+      from dead d
+)
+update job j
+   set status = case when v.superseded then 'cancelled'::job_status
+                     else 'queued'::job_status end,
+       finished_at = case when v.superseded then $1 end,
+       outcome = case when v.superseded then 'no_op' else j.outcome end,
+       locked_by = null, lease_expires_at = null,
        last_error = jsonb_build_object('code','lease_expired','retryable',true,
                                        'message','worker did not finish or report')
- where status = 'running'
-   and lease_expires_at < $1
-   and kind = any($2::text[])
-returning id, kind, payload
+  from verdict v
+ where j.id = v.id
+   and j.status = 'running'
+   and j.lease_expires_at < $1
+returning j.id, j.kind, j.payload, v.superseded
 ";
 
 /// Expired leases on every other kind become `expired`, for human review.
@@ -119,7 +153,7 @@ pub async fn reap(
     let scope = WorkspaceScope::system();
     let mut tx = scope.begin(pool).await?;
 
-    let requeued = sqlx::query_as::<_, (uuid::Uuid, String, serde_json::Value)>(REQUEUE_SQL)
+    let reclaimed = sqlx::query_as::<_, (uuid::Uuid, String, serde_json::Value, bool)>(REQUEUE_SQL)
         .bind(now)
         .bind(requeue_kinds)
         .fetch_all(&mut *tx)
@@ -145,28 +179,28 @@ pub async fn reap(
 
     tx.commit().await?;
 
+    let (superseded, requeued): (Vec<_>, Vec<_>) = reclaimed.into_iter().partition(|row| row.3);
     let report = ReaperReport {
-        requeued: requeued.into_iter().map(into_reaped).collect(),
+        requeued: requeued.into_iter().map(without_verdict).collect(),
+        superseded: superseded.into_iter().map(without_verdict).collect(),
         quarantined: quarantined.into_iter().map(into_reaped).collect(),
         locks_released,
         workers_forgotten,
     };
 
-    for job in &report.requeued {
-        metrics::counter!(
-            "outhey_job_lease_expired_total",
-            "kind" => job.kind.clone(),
-            "policy" => "requeue",
-        )
-        .increment(1);
-    }
-    for job in &report.quarantined {
-        metrics::counter!(
-            "outhey_job_lease_expired_total",
-            "kind" => job.kind.clone(),
-            "policy" => "quarantine",
-        )
-        .increment(1);
+    for (jobs, policy) in [
+        (&report.requeued, "requeue"),
+        (&report.superseded, "superseded"),
+        (&report.quarantined, "quarantine"),
+    ] {
+        for job in jobs {
+            metrics::counter!(
+                "outhey_job_lease_expired_total",
+                "kind" => job.kind.clone(),
+                "policy" => policy,
+            )
+            .increment(1);
+        }
     }
 
     if !report.is_quiet() {
@@ -174,6 +208,7 @@ pub async fn reap(
         // are dying, and both need an operator to look.
         tracing::warn!(
             requeued = report.requeued.len(),
+            superseded = report.superseded.len(),
             quarantined = report.quarantined.len(),
             locks_released = report.locks_released,
             workers_forgotten = report.workers_forgotten,
@@ -181,6 +216,11 @@ pub async fn reap(
         );
     }
     Ok(report)
+}
+
+fn without_verdict(row: (uuid::Uuid, String, serde_json::Value, bool)) -> ReapedJob {
+    let (id, kind, payload, _) = row;
+    into_reaped((id, kind, payload))
 }
 
 fn into_reaped(row: (uuid::Uuid, String, serde_json::Value)) -> ReapedJob {
@@ -219,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_requeued_job_keeps_its_attempt_and_says_why_it_came_back() {
-        assert!(REQUEUE_SQL.contains("status = 'queued'"));
+        assert!(REQUEUE_SQL.contains("else 'queued'::job_status"));
         assert!(REQUEUE_SQL.contains("'code','lease_expired'"));
         assert!(
             !REQUEUE_SQL.contains("attempts"),

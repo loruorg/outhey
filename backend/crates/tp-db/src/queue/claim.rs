@@ -65,6 +65,11 @@ use crate::tx::WorkspaceScope;
 ///        and (j.lock_key is null or not exists (
 ///               select 1 from queue_lock ql
 ///                where ql.lock_key = j.lock_key and ql.expires_at > $4))
+///        -- A worker that died leaves its row `running` until the reaper ends it. Its
+///        -- queue_lock has expired by then, so only this clause keeps the lock_key away.
+///        and (j.lock_key is null or not exists (
+///               select 1 from job holder
+///                where holder.lock_key = j.lock_key and holder.status = 'running'))
 ///      order by j.priority, j.run_at, j.id
 ///      for update skip locked
 ///      limit $2
@@ -122,6 +127,11 @@ use crate::tx::WorkspaceScope;
 ///   fire in normal operation; if it does, [`claim`] counts
 ///   `outhey_queue_lock_invariant_violation_total` and reports a hard error
 ///   rather than retrying.
+/// - **A dead holder blocks one `lock_key`, never the batch.** Its row stays
+///   `running` until the reaper ends it. Claiming a job with the same `lock_key`
+///   before that would violate `job_running_lock_idx` and fail every job in the
+///   batch, so such a job waits. A holder that starts after the snapshot is
+///   stopped by the upsert, because its `queue_lock` row is live.
 /// - **Lease theft is bounded.** A lock is stolen only when `expires_at <= now`,
 ///   and the previous holder discovers the theft on its next heartbeat, which
 ///   affects zero rows (see [`crate::queue::lease::heartbeat`]).
@@ -136,6 +146,9 @@ with candidate as (
        and (j.lock_key is null or not exists (
               select 1 from queue_lock ql
                where ql.lock_key = j.lock_key and ql.expires_at > $4))
+       and (j.lock_key is null or not exists (
+              select 1 from job holder
+               where holder.lock_key = j.lock_key and holder.status = 'running'))
      order by j.priority, j.run_at, j.id
      for update skip locked
      limit $2
@@ -188,6 +201,9 @@ with candidate as (
      where j.id = $2
        and j.status = 'queued'
        and not j.cancel_requested
+       and (j.lock_key is null or not exists (
+              select 1 from job holder
+               where holder.lock_key = j.lock_key and holder.status = 'running'))
      for update skip locked
 ),
 acquired as (
@@ -350,16 +366,16 @@ mod tests {
             CLAIM_SQL.contains("where queue_lock.expires_at <= $4"),
             "a live lease must never be stolen"
         );
-        // The racy predicate read `job` to decide whether a lock_key was busy.
-        // Ours reads `queue_lock`, and only as an advisory pre-filter.
-        assert!(
-            !CLAIM_SQL.contains("from job r"),
-            "the snapshot-read form from research-deliverability §12.1 must not reappear"
-        );
-        assert!(
-            !CLAIM_SQL.contains("r.status = 'running'"),
-            "correctness must not depend on reading another job row's status"
-        );
+    }
+
+    #[test]
+    fn a_lock_key_whose_holder_died_waits_for_the_reaper() {
+        for sql in [CLAIM_SQL, CLAIM_ONE_SQL] {
+            assert!(
+                sql.contains("where holder.lock_key = j.lock_key and holder.status = 'running'"),
+                "one dead holder must not fail the claim of every other job"
+            );
+        }
     }
 
     #[test]

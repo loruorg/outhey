@@ -426,8 +426,7 @@ async fn get_policy(
             .into_iter()
             .map(StatusPolicyView::from)
             .collect(),
-        excluded_means: "Excluded never means deleted. The lead stays in this workspace, keeps its history, \
-             and is one re-verification away from being sendable again.",
+        excluded_means: "The lead stays in this workspace with its history. Verify the address again to use it.",
     }))
 }
 

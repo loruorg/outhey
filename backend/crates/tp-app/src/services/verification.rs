@@ -233,7 +233,7 @@ pub fn status_policies(verification_configured: bool) -> Vec<StatusPolicy> {
         .map(|(status, sub)| {
             let (policy, reason) = lead_verify::send_policy(status, sub, verification_configured);
             let rendered = if reason.is_empty() {
-                "The mailbox exists. Nothing about this address holds the send back.".to_owned()
+                "The mailbox exists.".to_owned()
             } else {
                 reason.to_owned()
             };
@@ -1371,7 +1371,7 @@ fn policy_for(
         sends: policy.allows_send(),
         drop_reason_code: policy.drop_reason_code(status),
         reason: if reason.is_empty() {
-            "The mailbox exists. Nothing about this address holds the send back.".to_owned()
+            "The mailbox exists.".to_owned()
         } else {
             reason.to_owned()
         },

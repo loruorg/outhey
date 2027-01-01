@@ -467,6 +467,7 @@ impl TickHandler for QueueReaperTick {
         let report = tp_db::queue::reap(ctx.pool(), ctx.now(), &requeue_kinds).await?;
         Ok(Some(serde_json::json!({
             "requeued": report.requeued.len(),
+            "superseded": report.superseded.len(),
             "quarantined": report.quarantined.len(),
             "locks_released": report.locks_released,
             "workers_forgotten": report.workers_forgotten,

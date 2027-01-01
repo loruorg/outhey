@@ -17,7 +17,7 @@
 //! correct.
 
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use tp_domain::ids::JobId;
 
 use crate::error::DbError;
@@ -162,28 +162,87 @@ update job
 returning id
 ";
 
-/// A failed, non-final attempt.
-const FINALIZE_RETRY_SQL: &str = r"
+/// Back to `queued`: a retry, a snooze or a job handed back unrun.
+///
+/// `$7` gives the attempt back and `$8` counts a snooze.
+///
+/// `job_dedupe_idx` admits one queued row per `dedupe_key`, and the same work
+/// can be enqueued again while this row runs. That queued twin then does the
+/// work: this row ends as `cancelled` and the twin takes the earlier `run_at`,
+/// which is also what an enqueue does when it meets a queued row.
+const BACK_TO_QUEUE_SQL: &str = r"
 with unlock as (
-    delete from queue_lock where lock_key = $3 and holder = $2 and job_id = $1)
+    delete from queue_lock where lock_key = $3 and holder = $2 and job_id = $1),
+twin as (
+    update job t
+       set run_at = least(t.run_at, $5)
+      from job own
+     where own.id = $1 and own.locked_by = $2 and own.status = 'running'
+       and t.dedupe_key = own.dedupe_key and t.status = 'queued'
+    returning t.id)
 update job
-   set status = 'queued', run_at = $5, last_error = $6,
-       lease_expires_at = null, locked_by = null
+   set status = case when exists (select 1 from twin) then 'cancelled'::job_status
+                     else 'queued'::job_status end,
+       finished_at = case when exists (select 1 from twin) then $4 end,
+       outcome = case when exists (select 1 from twin) then 'no_op'
+                      when $8::boolean then 'snoozed'
+                      else outcome end,
+       run_at = $5,
+       attempts = case when $7::boolean then greatest(attempts - 1, 0) else attempts end,
+       snoozes = snoozes + case when $8::boolean then 1 else 0 end,
+       last_error = $6, lease_expires_at = null, locked_by = null
  where id = $1 and locked_by = $2 and status = 'running'
 returning id
 ";
 
-/// A snooze. Gives the attempt back.
-const FINALIZE_SNOOZE_SQL: &str = r"
-with unlock as (
-    delete from queue_lock where lock_key = $3 and holder = $2 and job_id = $1)
-update job
-   set status = 'queued', run_at = $5, attempts = greatest(attempts - 1, 0),
-       snoozes = snoozes + 1, outcome = 'snoozed', last_error = $6,
-       lease_expires_at = null, locked_by = null
- where id = $1 and locked_by = $2 and status = 'running'
-returning id
-";
+/// How a job goes back to `queued`.
+struct BackToQueue<'a> {
+    run_at: DateTime<Utc>,
+    error: &'a JobFailure,
+    gives_attempt_back: bool,
+    is_snooze: bool,
+}
+
+/// Run [`BACK_TO_QUEUE_SQL`].
+///
+/// A twin that is enqueued between the statement's read and its write is
+/// reported by the index. The next pass sees that twin, so the statement runs
+/// again instead of leaving the row `running` with nobody to finish it.
+async fn back_to_queue(
+    conn: &mut PgConnection,
+    job: &JobRow,
+    holder: WorkerId,
+    now: DateTime<Utc>,
+    back: &BackToQueue<'_>,
+) -> Result<Option<uuid::Uuid>, DbError> {
+    let mut passes_left = DEDUPE_RACE_PASSES;
+    loop {
+        let written = sqlx::query_scalar::<_, uuid::Uuid>(BACK_TO_QUEUE_SQL)
+            .bind(job.id.as_uuid())
+            .bind(holder.as_uuid())
+            .bind(job.lock_key.as_deref())
+            .bind(now)
+            .bind(back.run_at)
+            .bind(back.error.to_json())
+            .bind(back.gives_attempt_back)
+            .bind(back.is_snooze)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from);
+        passes_left -= 1;
+        match written {
+            Err(DbError::Conflict { constraint })
+                if constraint == DEDUPE_INDEX && passes_left > 0 => {}
+            other => return other,
+        }
+    }
+}
+
+/// The unique index that admits one queued row per `dedupe_key`.
+const DEDUPE_INDEX: &str = "job_dedupe_idx";
+
+/// How often [`back_to_queue`] runs when enqueues race with it.
+const DEDUPE_RACE_PASSES: u8 = 3;
 
 /// Attempts exhausted, `Abandon`, unknown kind, or a panic. `$7` picks
 /// `failed` over `dead_lettered`.
@@ -242,26 +301,22 @@ pub async fn finalize(
                 .await?
         }
         Finalize::Retry { run_at, error } => {
-            sqlx::query_scalar::<_, uuid::Uuid>(FINALIZE_RETRY_SQL)
-                .bind(job.id.as_uuid())
-                .bind(holder.as_uuid())
-                .bind(job.lock_key.as_deref())
-                .bind(now)
-                .bind(run_at)
-                .bind(error.to_json())
-                .fetch_optional(&mut *conn)
-                .await?
+            let back = BackToQueue {
+                run_at: *run_at,
+                error,
+                gives_attempt_back: false,
+                is_snooze: false,
+            };
+            back_to_queue(&mut conn, job, holder, now, &back).await?
         }
         Finalize::Snooze { run_at, reason } => {
-            sqlx::query_scalar::<_, uuid::Uuid>(FINALIZE_SNOOZE_SQL)
-                .bind(job.id.as_uuid())
-                .bind(holder.as_uuid())
-                .bind(job.lock_key.as_deref())
-                .bind(now)
-                .bind(run_at)
-                .bind(reason.to_json())
-                .fetch_optional(&mut *conn)
-                .await?
+            let back = BackToQueue {
+                run_at: *run_at,
+                error: reason,
+                gives_attempt_back: true,
+                is_snooze: true,
+            };
+            back_to_queue(&mut conn, job, holder, now, &back).await?
         }
         Finalize::Dead { exhausted, error } => {
             sqlx::query_scalar::<_, uuid::Uuid>(FINALIZE_DEAD_SQL)
@@ -328,31 +383,17 @@ pub async fn release(
 ) -> Result<bool, DbError> {
     let scope = WorkspaceScope::system();
     let mut conn = scope.acquire(pool).await?;
-    let affected = sqlx::query_scalar::<_, uuid::Uuid>(RELEASE_SQL)
-        .bind(job.id.as_uuid())
-        .bind(holder.as_uuid())
-        .bind(job.lock_key.as_deref())
-        .bind(now)
-        .bind(
-            JobFailure::retryable("worker_shutdown", "the worker shut down before finishing")
-                .stamp(job.attempts, now)
-                .to_json(),
-        )
-        .fetch_optional(&mut *conn)
-        .await?;
+    let error = JobFailure::retryable("worker_shutdown", "the worker shut down before finishing")
+        .stamp(job.attempts, now);
+    let back = BackToQueue {
+        run_at: now,
+        error: &error,
+        gives_attempt_back: true,
+        is_snooze: false,
+    };
+    let affected = back_to_queue(&mut conn, job, holder, now, &back).await?;
     Ok(affected.is_some())
 }
-
-/// Hand a job back, unrun.
-const RELEASE_SQL: &str = r"
-with unlock as (
-    delete from queue_lock where lock_key = $3 and holder = $2 and job_id = $1)
-update job
-   set status = 'queued', run_at = $4, attempts = greatest(attempts - 1, 0),
-       last_error = $5, lease_expires_at = null, locked_by = null
- where id = $1 and locked_by = $2 and status = 'running'
-returning id
-";
 
 /// What a process announces about itself in `worker_instance`.
 #[derive(Debug, Clone)]
@@ -474,11 +515,9 @@ mod tests {
 
     const EVERY_FENCED_STATEMENT: &[(&str, &str)] = &[
         ("success", FINALIZE_SUCCESS_SQL),
-        ("retry", FINALIZE_RETRY_SQL),
-        ("snooze", FINALIZE_SNOOZE_SQL),
+        ("back to queue", BACK_TO_QUEUE_SQL),
         ("dead", FINALIZE_DEAD_SQL),
         ("cancelled", FINALIZE_CANCELLED_SQL),
-        ("release", RELEASE_SQL),
     ];
 
     #[test]
@@ -521,16 +560,12 @@ mod tests {
     }
 
     #[test]
-    fn a_snooze_gives_the_attempt_back_and_a_retry_does_not() {
+    fn a_queued_twin_takes_the_work_over() {
         assert!(
-            FINALIZE_SNOOZE_SQL.contains("attempts = greatest(attempts - 1, 0)"),
-            "Snooze does not consume an attempt (design-backend §8.8)"
+            BACK_TO_QUEUE_SQL.contains("t.dedupe_key = own.dedupe_key and t.status = 'queued'"),
+            "two queued rows with one dedupe_key violate job_dedupe_idx"
         );
-        assert!(FINALIZE_SNOOZE_SQL.contains("snoozes = snoozes + 1"));
-        assert!(
-            !FINALIZE_RETRY_SQL.contains("attempts ="),
-            "a genuine failure keeps the attempt the claim charged for it"
-        );
+        assert!(BACK_TO_QUEUE_SQL.contains("set run_at = least(t.run_at, $5)"));
     }
 
     #[test]

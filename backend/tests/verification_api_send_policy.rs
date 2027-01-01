@@ -202,7 +202,7 @@ fn excluded_never_means_deleted_and_the_surface_says_so() {
     )
     .expect("the verification module reads");
     assert!(
-        source.contains("Excluded never means deleted"),
+        source.contains("The lead stays in this workspace with its history."),
         "the policy endpoint must state that an excluded lead stays in the workspace"
     );
 }
