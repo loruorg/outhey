@@ -121,7 +121,7 @@ export function play(sound: Sound) {
 
 // Reads, previews and background traffic stay silent. The other writes tell the person how they ended.
 const silent =
-  /^(?:presence|auth|system|search|discover\/search|verification\/check|threads\/[^/]+\/read)|(?:preview|callback|authorize|refresh)$/
+  /^(?:presence|auth|billing|system|search|discover\/search|verification\/check|threads\/[^/]+\/read)|(?:preview|callback|authorize|refresh)$/
 const departures =
   /^(?:messages|threads\/[^/]+\/(?:reply|forward)|campaigns\/[^/]+\/(?:activate|resume)|integrations\/vicevox\/posts)$/
 

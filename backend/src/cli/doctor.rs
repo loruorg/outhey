@@ -160,7 +160,6 @@ const CHECK_IDS: &[&str] = &[
     "deliverability.mailbox_quarantine",
     "deliverability.incidents",
     "deliverability.disposable_list",
-    "billing.catalogue_prices",
     "billing.stripe_prices",
     "readiness.readyz",
 ];
@@ -2213,165 +2212,83 @@ fn check_readiness(report: &mut Report, config: &tp_app::config::AppConfig) {
 
 // ── billing prices ──────────────────────────────────────────────────────────
 
-/// Compare the shipped catalogue against `plan_price` and against Stripe.
+/// Compare each plan with the price that Stripe would charge.
 ///
-/// # Why this is a `doctor` check and not a boot refusal
-///
-/// A mispriced tier is a money defect and the instinct is to refuse to start.
-/// That instinct is wrong here, for three reasons that were weighed rather than
-/// assumed:
-///
-/// 1. **It would make Stripe's availability our availability.** The check is a
-///    network round trip to a third party. Wiring it into the boot gate means a
-///    Stripe outage, a rate limit or an expired key stops every replica during
-///    a rolling deploy — including sending, the inbox and every export, none of
-///    which have anything to do with billing. That trades a *possible* wrong
-///    charge for a *certain* total outage.
-/// 2. **The blast radius is wrong.** Enterprise, or a tier nobody is currently
-///    selling, would take the instance down for a price no card will ever meet.
-/// 3. **`billing.rs` is built on billing never being on a critical path** —
-///    "no request path calls Stripe", and the self-host branch is first
-///    everywhere. Boot is the most critical path there is.
-///
-/// So it is loud in two places instead: `outhey run` logs every mismatch at
-/// `error` on startup and keeps serving
-/// ([`crate::cli::run`]), and this command **fails** — exit `2` — so a
-/// deploy pipeline, a container healthcheck or a cron can gate on it. Fatal
-/// where a human or a pipeline is watching, loud where neither is.
-///
-/// # It cannot run in CI, and says so rather than passing
-///
-/// The Stripe leg needs a live secret key and outbound network. Without either
-/// it reports `skip` with the reason attached — never `ok`. The catalogue leg
-/// needs only the database and runs whenever that is up.
+/// A difference fails this command, so that a deploy can stop on it. It never stops a boot.
 async fn check_billing_prices(
     report: &mut Report,
     config: &tp_app::config::AppConfig,
     pool: Option<PgPool>,
 ) {
+    let check = "billing.stripe_prices";
     if !config.billing.enabled {
         report.push(Finding::skip(
             GROUP_BILLING,
-            "billing.stripe_prices",
-            "the plan prices were not compared against Stripe: TP_BILLING_ENABLED is false, so \
-             this instance sells nothing and no Stripe price applies to it",
+            check,
+            "the plan prices were not compared with Stripe: TP_BILLING_ENABLED is false, so this \
+             instance sells nothing",
         ));
         return;
     }
-
     let Some(pool) = pool else {
         report.push(Finding::skip(
             GROUP_BILLING,
-            "billing.stripe_prices",
-            "the plan prices were not compared: the `plan_price` rows name the Stripe prices to \
-             read, and the database was unreachable",
+            check,
+            "the plan prices were not compared: the database was unreachable",
         ));
         return;
     };
-
-    // A context is needed because the audit is a `BillingService` method, and it
-    // must be: `enabled()` is the gate that keeps a self-hosted install from
-    // ever constructing a Stripe client.
     let ctx = tp_app::AppCtx::build(tp_app::CtxParts::new(
         pool,
         config.clone(),
         tokio_util::sync::CancellationToken::new(),
     ));
-    let audit = match tp_app::services::billing::BillingService::new(ctx)
-        .audit_prices()
+    match tp_app::services::billing::BillingService::new(ctx)
+        .check_prices()
         .await
     {
-        Ok(audit) => audit,
-        Err(error) => {
-            report.push(Finding::skip(
-                GROUP_BILLING,
-                "billing.stripe_prices",
-                format!("the plan prices were not compared: the audit could not run ({error})"),
-            ));
-            return;
-        }
-    };
-
-    report_price_audit(report, &audit);
-}
-
-/// Turn a [`PriceAudit`] into findings.
-///
-/// Split out and pure so the judgement — which outcome is fatal, which is *not
-/// run*, and what an `ok` line is allowed to claim — is testable against audits
-/// this environment cannot produce, with no database and no Stripe account.
-///
-/// [`PriceAudit`]: tp_app::services::billing_prices::PriceAudit
-fn report_price_audit(report: &mut Report, audit: &tp_app::services::billing_prices::PriceAudit) {
-    use tp_app::services::billing_prices::{PriceLeg, PriceSeverity};
-
-    for (leg, check) in [
-        (PriceLeg::Catalogue, "billing.catalogue_prices"),
-        (PriceLeg::Stripe, "billing.stripe_prices"),
-    ] {
-        let (ok, not_run, failed) = audit.counts_for(leg);
-
-        // Every failure gets its own line carrying its own remedy. A summary
-        // count would tell an operator that something is mispriced without
-        // telling them which tier or by how much.
-        for finding in audit.leg(leg) {
-            if finding.severity() == PriceSeverity::Fail {
-                report.push(Finding::fail(
-                    GROUP_BILLING,
-                    check,
-                    finding.statement(),
-                    finding.fix().unwrap_or_else(|| {
-                        // Unreachable: `fix()` is `Some` for every `Fail`, and
-                        // `every_failing_finding_carries_a_fix` in
-                        // `billing_prices.rs` pins that. A default beats a
-                        // panic in a diagnostic command.
-                        "Compare the Stripe dashboard against the plan catalogue by hand."
-                            .to_owned()
-                    }),
-                ));
-            }
-        }
-
-        if failed > 0 {
-            continue;
-        }
-        if ok > 0 && not_run == 0 {
-            report.push(Finding::ok(
-                GROUP_BILLING,
-                check,
-                match leg {
-                    PriceLeg::Catalogue => format!(
-                        "{ok} `plan_price` rows match the shipped catalogue. This says nothing \
-                         about Stripe"
-                    ),
-                    PriceLeg::Stripe => format!(
-                        "{ok} Stripe prices match the catalogue on amount, currency and interval"
-                    ),
-                },
-            ));
-            continue;
-        }
-
-        // Nothing failed and something was not compared. Say what, and why,
-        // using the reasons the audit itself recorded — never a generic
-        // "skipped".
-        let mut reasons: Vec<String> = Vec::new();
-        for finding in audit.leg(leg) {
-            if finding.severity() == PriceSeverity::NotRun {
-                let reason = finding.statement();
-                if !reasons.contains(&reason) {
-                    reasons.push(reason);
-                }
-            }
-        }
-        report.push(Finding::skip(
+        Ok(checked) => report_prices(report, &checked),
+        Err(error) => report.push(Finding::skip(
             GROUP_BILLING,
             check,
-            format!(
-                "{ok} of {} prices were compared. {}",
-                ok.saturating_add(not_run),
-                reasons.join(". ")
-            ),
+            format!("the plan prices were not compared: {error}"),
+        )),
+    }
+}
+
+/// Turn the comparison into findings. An answer that Stripe did not give is never `ok`.
+fn report_prices(
+    report: &mut Report,
+    checked: &[(
+        tp_app::entitlement::Tier,
+        Result<String, tp_app::services::billing::BillingError>,
+    )],
+) {
+    use tp_app::services::billing::BillingError;
+
+    let check = "billing.stripe_prices";
+    let mut matched = 0_usize;
+    for (plan, price) in checked {
+        match price {
+            Ok(_) => matched = matched.saturating_add(1),
+            Err(error @ BillingError::PriceUnresolvable { .. }) => report.push(Finding::fail(
+                GROUP_BILLING,
+                check,
+                format!("nobody can buy {}: {error}", plan.name),
+                "Run scripts/stripe-plans.mjs with the key of this Stripe account.",
+            )),
+            Err(error) => report.push(Finding::skip(
+                GROUP_BILLING,
+                check,
+                format!("the price of {} was not compared: {error}", plan.name),
+            )),
+        }
+    }
+    if matched == checked.len() {
+        report.push(Finding::ok(
+            GROUP_BILLING,
+            check,
+            format!("Stripe charges the published price for {matched} plans"),
         ));
     }
 }
@@ -2574,7 +2491,7 @@ mod tests {
         // The Stripe ticks carry requires_flag and are postponed unread on a
         // self-hosted install. Reporting those as broken would train an
         // operator to ignore the check that matters.
-        let mut row = tick("stripe_meter_ship");
+        let mut row = tick("billing_reconcile");
         row.requires_flag = Some("TP_BILLING_ENABLED".to_owned());
         row.updated_at = at(600);
         row.next_run_at = at(900);
@@ -2936,230 +2853,40 @@ mod tests {
 
     // ── the plan-price audit ────────────────────────────────────────────────
 
-    mod prices {
-        use tp_app::services::billing_prices::{
-            ExpectedPrice, PriceFinding, PriceLeg, PriceOutcome, StripePrice, Term,
-            catalogue_expectations, judge_catalogue_row, judge_stripe,
-        };
+    #[test]
+    fn a_price_that_differs_fails_and_one_that_was_not_read_is_never_ok() {
+        use tp_app::entitlement::Tier;
+        use tp_app::services::billing::BillingError;
 
-        use super::super::{Level, Report, report_price_audit};
-
-        pub(super) type Audit = tp_app::services::billing_prices::PriceAudit;
-
-        pub(super) fn growth_monthly() -> ExpectedPrice {
-            catalogue_expectations()
-                .into_iter()
-                .find(|price| price.plan_key == "growth" && price.term == Term::Monthly)
-                .expect("growth monthly is in the shipped catalogue")
-        }
-
-        pub(super) fn stripe_price(cents: i64) -> StripePrice {
-            StripePrice {
-                id: "price_growth".to_owned(),
-                lookup_key: Some("growth_monthly_usd".to_owned()),
-                active: Some(true),
-                currency: "usd".to_owned(),
-                unit_amount: Some(cents),
-                billing_scheme: Some("per_unit".to_owned()),
-                currency_options: Vec::new(),
-                recurring_interval: Some("month".to_owned()),
-                recurring_interval_count: Some(1),
-                usage_type: Some("licensed".to_owned()),
-            }
-        }
-
-        pub(super) fn unreachable(expected: &ExpectedPrice) -> PriceFinding {
-            tp_app::services::billing_prices::finding(
-                PriceLeg::Stripe,
-                expected,
-                PriceOutcome::Unreachable {
-                    detail: "connection refused".to_owned(),
-                },
-            )
-        }
-
-        pub(super) fn run(audit: &Audit) -> Report {
+        let levels = |checked: &[(Tier, Result<String, BillingError>)]| {
             let mut report = Report::default();
-            report_price_audit(&mut report, audit);
-            report
-        }
-
-        pub(super) fn level_of(report: &Report, check: &str) -> Option<Level> {
+            report_prices(&mut report, checked);
             report
                 .findings
                 .iter()
-                .find(|finding| finding.check == check)
                 .map(|finding| finding.level)
-        }
-
-        pub(super) fn matching_audit() -> Audit {
-            let expected = growth_monthly();
-            Audit {
-                findings: vec![
-                    judge_catalogue_row(&expected, Some(expected.unit_amount_cents)),
-                    judge_stripe(&expected, "lookup_key", &[stripe_price(7_900)]),
-                ],
-            }
-        }
-
-        pub(super) fn mispriced_audit() -> Audit {
-            let expected = growth_monthly();
-            Audit {
-                findings: vec![
-                    judge_catalogue_row(&expected, Some(expected.unit_amount_cents)),
-                    judge_stripe(&expected, "lookup_key", &[stripe_price(9_900)]),
-                ],
-            }
-        }
-    }
-
-    #[test]
-    fn a_stripe_price_that_charges_more_than_the_catalogue_is_a_fatal_finding() {
-        // The whole point: shown $79, debited $99. This is what makes
-        // `outhey doctor` exit 2, which is where a deploy pipeline gates.
-        let report = prices::run(&prices::mispriced_audit());
-        assert_eq!(report.exit_code(), EXIT_FATAL);
-        assert_eq!(
-            prices::level_of(&report, "billing.stripe_prices"),
-            Some(Level::Fail)
-        );
-
-        let finding = report
-            .findings
-            .iter()
-            .find(|finding| finding.check == "billing.stripe_prices")
-            .expect("the Stripe leg reported");
-        assert!(
-            finding.statement.contains("99.00 USD") && finding.statement.contains("79.00 USD"),
-            "both amounts must be named: {}",
-            finding.statement
-        );
-        assert!(
-            finding.fix.is_some(),
-            "a fatal price finding must name its own fix"
-        );
-    }
-
-    #[test]
-    fn a_clean_audit_passes_and_the_catalogue_line_does_not_claim_anything_about_stripe() {
-        let report = prices::run(&prices::matching_audit());
-        assert_eq!(report.exit_code(), EXIT_CLEAN);
-        assert_eq!(
-            prices::level_of(&report, "billing.catalogue_prices"),
-            Some(Level::Ok)
-        );
-        assert_eq!(
-            prices::level_of(&report, "billing.stripe_prices"),
-            Some(Level::Ok)
-        );
-
-        let catalogue = report
-            .findings
-            .iter()
-            .find(|finding| finding.check == "billing.catalogue_prices")
-            .expect("the catalogue leg reported");
-        assert!(
-            catalogue.statement.contains("says nothing about Stripe"),
-            "a green `plan_price` row must not read as a green Stripe price: {}",
-            catalogue.statement
-        );
-    }
-
-    #[test]
-    fn a_stripe_leg_that_could_not_run_is_skip_and_never_ok() {
-        // The honesty rule, on the leg where it matters most. If this ever
-        // reports `ok`, a `doctor` run with no network exits 0 having compared
-        // nothing against the thing that debits the card.
-        let expected = prices::growth_monthly();
-        let audit = prices::Audit {
-            findings: vec![
-                tp_app::services::billing_prices::judge_catalogue_row(
-                    &expected,
-                    Some(expected.unit_amount_cents),
-                ),
-                prices::unreachable(&expected),
-            ],
+                .collect::<Vec<_>>()
         };
-        let report = prices::run(&audit);
-        assert_eq!(
-            prices::level_of(&report, "billing.stripe_prices"),
-            Some(Level::Skip)
-        );
-        assert_eq!(report.exit_code(), EXIT_CLEAN, "a skip is not a failure");
-
-        let finding = report
-            .findings
-            .iter()
-            .find(|finding| finding.check == "billing.stripe_prices")
-            .expect("the Stripe leg reported");
-        assert!(
-            finding.statement.contains("connection refused"),
-            "the skip must carry the reason it did not run: {}",
-            finding.statement
-        );
-        assert!(
-            finding.fix.is_none(),
-            "a check that did not run offers no remedy"
-        );
-    }
-
-    #[test]
-    fn one_price_matching_does_not_make_the_leg_green_while_another_was_never_read() {
-        // The dangerous middle case: Starter compared and clean, Growth never
-        // read at all. Counting only the pass would print a green tick over an
-        // unaudited price.
-        let expected = prices::growth_monthly();
-        let audit = prices::Audit {
-            findings: vec![
-                tp_app::services::billing_prices::judge_stripe(
-                    &expected,
-                    "lookup_key",
-                    &[prices::stripe_price(7_900)],
-                ),
-                prices::unreachable(&expected),
-            ],
+        let good = || Ok("price_1".to_owned());
+        let wrong = || {
+            Err(BillingError::PriceUnresolvable {
+                lookup_key: "growth_monthly_usd".to_owned(),
+                detail: "it charges 9901".to_owned(),
+            })
         };
-        let report = prices::run(&audit);
+        let unread = || Err(BillingError::Transport("timed out".to_owned()));
+
         assert_eq!(
-            prices::level_of(&report, "billing.stripe_prices"),
-            Some(Level::Skip),
-            "one compared and one not compared is not a pass"
+            levels(&[(Tier::STARTER, good()), (Tier::GROWTH, good())]),
+            [Level::Ok]
         );
-        let finding = report
-            .findings
-            .iter()
-            .find(|finding| finding.check == "billing.stripe_prices")
-            .expect("reported");
-        assert!(
-            finding.statement.contains("1 of 2"),
-            "the skip must say how much was compared: {}",
-            finding.statement
+        assert_eq!(
+            levels(&[(Tier::STARTER, good()), (Tier::GROWTH, wrong())]),
+            [Level::Fail]
         );
-    }
-
-    #[test]
-    fn a_failure_suppresses_the_summary_line_so_the_report_cannot_contradict_itself() {
-        // A leg that emitted a FAIL must not also emit an `ok` or a `skip` for
-        // the same check id: a report that says both is a report an operator
-        // stops reading.
-        let report = prices::run(&prices::mispriced_audit());
-        let stripe_lines = report
-            .findings
-            .iter()
-            .filter(|finding| finding.check == "billing.stripe_prices")
-            .count();
-        assert_eq!(stripe_lines, 1, "{:#?}", report.findings);
-    }
-
-    #[test]
-    fn every_price_check_id_is_declared_in_the_inventory() {
-        // `Report::push` only debug-asserts this. Asserting it here means the
-        // release build is covered too.
-        for check in ["billing.catalogue_prices", "billing.stripe_prices"] {
-            assert!(
-                CHECK_IDS.contains(&check),
-                "`{check}` is reported but not declared"
-            );
-        }
+        assert_eq!(
+            levels(&[(Tier::STARTER, good()), (Tier::GROWTH, unread())]),
+            [Level::Skip]
+        );
     }
 }

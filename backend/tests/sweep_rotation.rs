@@ -110,7 +110,7 @@ const SWEEP_NAMES: [&str; 8] = [
     "warmup_pair",
     "mailbox_sync",
     "mailbox_allowance",
-    "usage_close_hour",
+    "credit_reservation_sweep",
 ];
 
 #[test]
@@ -128,10 +128,10 @@ fn the_sweep_names_are_the_ones_the_modules_declare() {
     assert_eq!(tp_app::jobs::warmup_send::SWEEP, SWEEP_NAMES[4]);
     assert_eq!(tp_app::scheduler::mailbox_sync::SWEEP, SWEEP_NAMES[5]);
     assert_eq!(tp_app::scheduler::mailbox_allowance::SWEEP, SWEEP_NAMES[6]);
-    // The four billing ticks key their cursor on the tick's own name, so
-    // `usage_close_hour` stands for that family here.
+    // The billing ticks key their cursor on the tick's own name, so
+    // `credit_reservation_sweep` stands for that family here.
     assert_eq!(
-        tp_app::jobs::usage_rollup::UsageCloseHourTick.name(),
+        tp_app::jobs::usage_rollup::CreditReservationSweepTick.name(),
         SWEEP_NAMES[7]
     );
 
@@ -373,10 +373,10 @@ async fn run_every_sweep_once(ctx: &tp_app::AppCtx, live: i64) {
     tp_app::scheduler::mailbox_allowance::plan(ctx)
         .await
         .expect("the allowance sweep runs");
-    tp_app::jobs::usage_rollup::UsageCloseHourTick
+    tp_app::jobs::usage_rollup::CreditReservationSweepTick
         .run(ctx)
         .await
-        .expect("the hour-closing tick runs");
+        .expect("the reservation sweep runs");
     eprintln!(
         "sweep_rotation: the other five sweeps over {live} workspaces took {} ms together",
         started.elapsed().as_millis()

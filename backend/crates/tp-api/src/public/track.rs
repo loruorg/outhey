@@ -94,10 +94,8 @@ pub const CLICK_PREFIX: &str = "/c/";
 ///
 /// The two are mounted separately because their response header profiles are
 /// not the same, and the profile is attached here rather than in
-/// [`crate::public::routes`] for the reason
-/// [`crate::public::billing_crypto::routes`] attaches its body limit here: a
-/// requirement declared next to the handler it belongs to cannot be lost by an
-/// edit to a composition file.
+/// [`crate::public::routes`]: a requirement declared next to the handler it
+/// belongs to cannot be lost by an edit to a composition file.
 ///
 /// `/o/` takes [`pixel_headers`]; `/c/` takes the public floor and nothing
 /// else, because a `302` with no body needs no relaxation of it. Both sit

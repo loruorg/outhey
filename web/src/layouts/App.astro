@@ -43,6 +43,7 @@ import {
   Building2,
   Volume2,
   VolumeOff,
+  CreditCard,
 } from 'lucide-react'
 
 interface Props {
@@ -70,6 +71,7 @@ const primary = [
   ['team', 'Team', UsersRound, 't'],
   ['agency', 'Agency', Building2, 'g'],
   ['integrations', 'Integrations', Plug, 'x'],
+  ['billing', 'Billing', CreditCard, '4'],
   ['settings', 'Settings', Settings, 's'],
 ] as const
 const all = [
@@ -86,6 +88,8 @@ const all = [
   ['settings/notifications', 'Notifications', Bell, 'n'],
 ] as const
 const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
+// A server that sells no plans has no billing page to show. See the script below.
+const sold = (id: string) => (id === 'billing' ? true : undefined)
 ---
 
 <!doctype html>
@@ -119,6 +123,8 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
             primary.map(([id, label, Icon]) => (
               <a
                 href={href(id)}
+                data-sold={sold(id)}
+                hidden={sold(id)}
                 aria-current={section === id ? 'page' : undefined}
                 class:list={[{ 'new-group': ['campaigns', 'mailboxes', 'team'].includes(id) }]}
               >
@@ -167,6 +173,7 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
           >
         </header>
         <p class="shell-error" role="alert" hidden></p>
+        <a class="shell-plan" href="/app/billing" hidden></a>
         <main id="main" class:list={['page-body', { 'live-overview': section === 'overview' }]}>
           <slot />
         </main>
@@ -189,7 +196,7 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         <a href="/app/campaigns?new=1"><Plus size={17} />New campaign</a>
         {
           all.map(([id, label, Icon, key]) => (
-            <a href={href(id)} data-shortcut={key}>
+            <a href={href(id)} data-shortcut={key} data-sold={sold(id)} hidden={sold(id)}>
               <Icon size={17} />
               {label}
               <kbd>G {key.toUpperCase()}</kbd>
@@ -205,6 +212,8 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
       import { api, requireSession, signOut, switchWorkspace } from '../lib/session'
       import { wireFeel } from '../lib/feel'
       import { setSound, soundOn } from '../lib/sound'
+      import { readSubscription } from '../components/billing/api'
+      import { outlook, rememberedPlan } from '../components/billing/model'
       wireFeel()
       const sounds = document.querySelector<HTMLButtonElement>('.sound-switch')!
       const showSound = () => sounds.setAttribute('aria-checked', String(soundOn()))
@@ -224,10 +233,33 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         error.hidden = false
       }
       const workspaces = document.querySelector<HTMLSelectElement>('#workspaces')!
+      const pages = Array.from(document.querySelectorAll<HTMLAnchorElement>('.page-picker nav > a'))
+      // Only the owner and the admins can read the plan. The others see why a change was refused.
+      async function showPlan() {
+        const plan = await readSubscription().catch(() => null)
+        if (!plan) return
+        for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-sold]')) {
+          link.hidden = false
+          delete link.dataset.sold
+        }
+        if (location.pathname === '/app/billing') return
+        if (plan.status === 'none' && location.pathname === '/app') {
+          const chosen = rememberedPlan()
+          location.replace('/app/billing' + (chosen ? '?plan=' + chosen : ''))
+          return
+        }
+        const ends = Date.parse(plan.current_period_end ?? '') - Date.now()
+        const endsSoon = plan.provider === 'prepaid' && ends < 7 * 86_400_000
+        if (!plan.read_only && !plan.banner && !endsSoon) return
+        const notice = document.querySelector<HTMLAnchorElement>('.shell-plan')!
+        notice.textContent = outlook(plan)
+        notice.hidden = false
+      }
       requireSession()
         .then((session) => {
           if (!session) return
           document.querySelector('#user-name')!.textContent = session.user.name || 'Account'
+          if (session.billing_enabled) void showPlan()
           workspaces.replaceChildren(
             ...session.workspaces.map(
               (w) => new Option(w.name, w.id, false, w.id === session.active_workspace_id),
@@ -263,7 +295,6 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         button.addEventListener('click', closeMenu)
       const picker = document.querySelector<HTMLDialogElement>('.page-picker')!
       const query = picker.querySelector('input')!
-      const pages = Array.from(picker.querySelectorAll('a'))
       const matches = document.querySelector<HTMLElement>('#matches')!
       const noMatch = document.querySelector<HTMLElement>('#no-match')!
       let active: AbortController | undefined
@@ -303,7 +334,9 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
           delay = window.setTimeout(() => find(text, controller.signal), 210)
         }
         for (const link of pages)
-          link.hidden = !link.textContent?.toLowerCase().includes(query.value.trim().toLowerCase())
+          link.hidden =
+            'sold' in link.dataset ||
+            !link.textContent?.toLowerCase().includes(query.value.trim().toLowerCase())
         noMatch.hidden = text.length >= 2 || pages.some((link) => !link.hidden)
       }
       function showPicker() {
@@ -369,7 +402,7 @@ const href = (id: string) => (id === 'overview' ? '/app' : '/app/' + id)
         const key = e.key.toLowerCase()
         if (Date.now() < prefix) {
           prefix = 0
-          const link = pages.find((p) => p.dataset.shortcut === key)
+          const link = pages.find((p) => p.dataset.shortcut === key && !('sold' in p.dataset))
           if (link) {
             e.preventDefault()
             link.click()

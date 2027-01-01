@@ -264,6 +264,7 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
     // pool, which spans time zones; `plan_day` takes the same date, so the key
     // here and the row it produces agree by construction.
     let day = now.date_naive();
+    let billing = crate::services::billing::BillingService::new(ctx.clone()).enabled();
 
     // `workspace` is the one table a bare system scope can read;
     // `warmup_setting` and `mailbox` both carry the plain
@@ -303,6 +304,14 @@ pub async fn pair(ctx: &AppCtx) -> Result<PairReport, TickError> {
             .acquire(ctx.pool())
             .await
             .map_err(|error| TickError::new("database_error", error.to_string()))?;
+        // Warmup is email on the account of the customer, so it ends with the plan.
+        let plan = crate::entitlement::enforce::resolve(&mut conn, billing, workspace, now)
+            .await
+            .map_err(|error| TickError::new("database_error", error.to_string()))?;
+        if !plan.may_write() {
+            last_completed = Some(workspace);
+            continue;
+        }
         let mut found = warmup_repo::enabled_mailboxes(
             &mut conn,
             workspace,

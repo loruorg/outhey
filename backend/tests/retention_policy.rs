@@ -43,30 +43,22 @@ fn class(key: &str, table: &str, method: &str, default_days: Option<i32>) -> Ret
 // ── The pricing table, as code ──────────────────────────────────────────────
 
 #[test]
-fn the_plan_ladder_matches_the_published_pricing_table() {
-    // research-pricing.md §3.1, the "Data retention" row:
-    //   Free 30 days | Growth 12 months | Scale 24 months | Enterprise unlimited
+fn an_operator_can_shorten_retention_with_a_feature() {
     let ladder = [
-        (vec![], Some(30)),
+        (vec![], None),
         (vec![FEATURE_RETENTION_12M.to_owned()], Some(365)),
         (vec![FEATURE_RETENTION_24M.to_owned()], Some(730)),
         (vec![FEATURE_RETENTION_UNLIMITED.to_owned()], None),
     ];
     for (features, expected) in ladder {
-        assert_eq!(
-            plan_retention_days(&features),
-            expected,
-            "the ladder must match the published table exactly; {features:?} did not"
-        );
+        assert_eq!(plan_retention_days(&features), expected, "{features:?}");
     }
 }
 
+/// A customer who stops paying must not lose what they stored.
 #[test]
-fn a_workspace_with_no_entitlement_row_gets_the_free_ceiling_not_unlimited() {
-    // A missing entitlement means billing has not resolved this workspace yet.
-    // Failing open to unlimited there would quietly hand every trial account
-    // Enterprise retention.
-    assert_eq!(plan_retention_days(&[]), Some(30));
+fn a_workspace_without_a_plan_keeps_its_data() {
+    assert_eq!(plan_retention_days(&[]), None);
 }
 
 #[test]

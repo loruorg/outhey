@@ -42,6 +42,7 @@ test('the browser and agents receive the format they request', () => {
     ['/docs/self-host', 'text/markdown', '/docs/self-host.md'],
     ['/about.md', 'text/html', '/about.md'],
     ['/compare', '*/*', '/compare.html'],
+    ['/pricing', 'text/markdown', '/pricing.md'],
     ['/compare/instantly', 'text/markdown', '/compare/instantly.md'],
     ['/app', 'text/html', '/app.html'],
     ['/app/settings/privacy', '*/*', '/app/settings/privacy.html'],

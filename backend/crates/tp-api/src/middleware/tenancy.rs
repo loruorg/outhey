@@ -35,6 +35,7 @@ use std::str::FromStr as _;
 
 use axum::extract::{FromRequestParts, Path};
 use http::request::Parts;
+use tp_app::services::billing::BillingService;
 use tp_app::services::identity::Principal;
 use tp_app::services::workspace::{Tenant, WorkspaceService};
 use tp_domain::ids::WorkspaceId;
@@ -107,8 +108,63 @@ impl FromRequestParts<AppState> for ScopedGuarded {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let guarded = Guarded::from_request_parts(parts, state).await?;
-        Ok(Self(resolve(parts, state, guarded.0).await?))
+        let scoped = resolve(parts, state, guarded.0).await?;
+        if !open_without_a_plan(&parts.method, parts.uri.path()) {
+            BillingService::new(state.ctx.clone())
+                .require_plan(&scoped.tenant.scope, scoped.tenant.workspace_id)
+                .await?;
+        }
+        Ok(Self(scoped))
     }
+}
+
+/// The groups of routes that work without a plan: paying, the account, and the data of the customer
+/// with the right to export it and to have it erased. Blocking an address is one of them, because a
+/// person who wants no mail must be heard in any case.
+const OPEN_GROUPS: &[&str] = &[
+    "auth",
+    "billing",
+    "exports",
+    "gdpr",
+    "invites",
+    "jobs",
+    "members",
+    "suppressions",
+    "users",
+    "workspaces",
+];
+
+/// The last part of the routes that stop something or only read.
+const OPEN_ACTIONS: &[&str] = &[
+    "acknowledge",
+    "cancel",
+    "count",
+    "disable",
+    "kill_switch",
+    "lookup",
+    "pause",
+    "read",
+    "resolve",
+    "retire",
+    "search",
+    "stop",
+];
+
+/// Whether a change is allowed in a workspace that has no active plan.
+///
+/// An instance without billing never asks: its plan is always active.
+fn open_without_a_plan(method: &http::Method, path: &str) -> bool {
+    if matches!(
+        *method,
+        http::Method::GET | http::Method::HEAD | http::Method::DELETE
+    ) {
+        return true;
+    }
+    let path = path.strip_prefix("/api/v1").unwrap_or(path);
+    let mut parts = path.split('/').filter(|part| !part.is_empty());
+    let first = parts.next().unwrap_or_default();
+    let last = parts.next_back().unwrap_or(first);
+    OPEN_GROUPS.contains(&first) || OPEN_ACTIONS.contains(&last)
 }
 
 /// The shared body: find the requested workspace, then authorise it.
@@ -164,6 +220,35 @@ mod tests {
         }
         let (mut parts, ()) = builder.body(()).expect("valid request").into_parts();
         requested_workspace(&mut parts).await
+    }
+
+    #[test]
+    fn without_a_plan_a_customer_can_pay_stop_export_and_delete_but_not_send() {
+        use http::Method;
+        for (method, path) in [
+            (Method::GET, "/api/v1/threads"),
+            (Method::DELETE, "/api/v1/leads/1"),
+            (Method::POST, "/api/v1/billing/checkout_sessions"),
+            (Method::POST, "/billing/checkout_sessions"),
+            (Method::POST, "/api/v1/campaigns/1/pause"),
+            (Method::POST, "/api/v1/exports"),
+            (Method::POST, "/api/v1/suppressions"),
+            (Method::POST, "/api/v1/leads/search"),
+            (Method::PATCH, "/api/v1/workspaces/1"),
+        ] {
+            assert!(open_without_a_plan(&method, path), "{method} {path}");
+        }
+        for (method, path) in [
+            (Method::POST, "/api/v1/campaigns"),
+            (Method::POST, "/api/v1/campaigns/1/activate"),
+            (Method::POST, "/api/v1/mailboxes/imap"),
+            (Method::POST, "/api/v1/threads/1/reply"),
+            (Method::POST, "/api/v1/leads/import"),
+            (Method::PUT, "/api/v1/segments/1"),
+            (Method::POST, "/api/v1/mailboxes/1/warmup/enable"),
+        ] {
+            assert!(!open_without_a_plan(&method, path), "{method} {path}");
+        }
     }
 
     #[tokio::test]

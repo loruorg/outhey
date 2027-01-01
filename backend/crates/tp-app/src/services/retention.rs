@@ -80,15 +80,6 @@ pub const PROTECTED_TABLES: &[&str] = &[
     "provider_call",
 ];
 
-/// Days of retention for a workspace on the free tier.
-///
-/// research-pricing.md §3.1: Free 30 days, Growth 12 months, Scale 24 months,
-/// Enterprise unlimited. A workspace with no entitlement row resolves to Free,
-/// because a missing row means billing has never run — and on a self-hosted
-/// instance `TP_BILLING_ENABLED` is false and [`plan_retention_days`] is never
-/// consulted at all.
-pub const FREE_RETENTION_DAYS: i32 = 30;
-
 /// The entitlement feature that buys 12 months (research-pricing.md §4.2).
 pub const FEATURE_RETENTION_12M: &str = "retention_12m";
 /// The entitlement feature that buys 24 months.
@@ -248,9 +239,8 @@ pub enum RetentionSource {
 
 /// Resolve the plan ceiling for one workspace from its entitlement features.
 ///
-/// `None` is unlimited. Deliberately total: an unknown feature set, or none at
-/// all, resolves to the Free ceiling *only when billing is on*. The caller
-/// decides that; see [`RetentionService::effective`].
+/// `None` is unlimited, and so is a row without one of these features. No plan on sale shortens
+/// what a workspace keeps, and a plan that ended deletes nothing.
 #[must_use]
 pub fn plan_retention_days(features: &[String]) -> Option<i32> {
     if features.iter().any(|f| f == FEATURE_RETENTION_UNLIMITED) {
@@ -262,7 +252,7 @@ pub fn plan_retention_days(features: &[String]) -> Option<i32> {
     if features.iter().any(|f| f == FEATURE_RETENTION_12M) {
         return Some(365);
     }
-    Some(FREE_RETENTION_DAYS)
+    None
 }
 
 /// Combine a plan ceiling, a workspace override and the class rules.
@@ -487,11 +477,8 @@ pub enum EstateBasis {
 /// entitlement row at all. The read this replaced was a `LEFT JOIN` from
 /// `workspace` onto `entitlement`, and a `LEFT JOIN` does not turn invisibility
 /// into a zero: it turns it into a **default**. Every workspace came back with
-/// `features = '{}'`, [`plan_retention_days`] read that as the Free tier, and
-/// the instance floor for every class collapsed to
-/// [`FREE_RETENTION_DAYS`] — 30 days — while the tick returned `Ok`. A tenant
-/// on `retention_unlimited` would have been pruned to thirty days, silently and
-/// irreversibly. Measured on a clean database built by `tp_db::migrate::run`
+/// `features = '{}'`, so the plan of every tenant was read as one without any
+/// retention feature. Measured on a clean database built by `tp_db::migrate::run`
 /// (103 migrations, schema 207), 2026-08-11: on the same seeded row, the owner
 /// reads `{retention_12m}` and resolves 365, and `outhey_rls_probe` — a
 /// non-superuser member of `outhey_app` — reads `{}` and resolves 30. The

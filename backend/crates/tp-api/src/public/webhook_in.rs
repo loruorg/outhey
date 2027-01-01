@@ -1,4 +1,4 @@
-//! Inbound provider callbacks. Today: `POST /webhooks/stripe`.
+//! What payment services report: `POST /webhooks/stripe` and `POST /webhooks/turmite`.
 //!
 //! # The four rules this endpoint obeys, in order
 //!
@@ -8,7 +8,7 @@
 //!    account, so a POST here is either a scanner or a misconfiguration and
 //!    neither deserves a query.
 //! 2. **Verify the signature before any database access.** A forged body costs
-//!    one HMAC and returns `422`. That is what keeps this path from being a
+//!    one HMAC and returns `400`. That is what keeps this path from being a
 //!    database-load amplifier under scanner traffic — the same rule the tracking
 //!    endpoints follow, for the same reason.
 //! 3. **Deduplicate on Stripe's event id.** `insert … on conflict do nothing`.
@@ -47,7 +47,40 @@ pub const MAX_BODY_BYTES: usize = 512 * 1024;
 
 /// Routes for this public surface.
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/webhooks/stripe", post(stripe_webhook))
+    Router::new()
+        .route("/webhooks/stripe", post(stripe_webhook))
+        .route("/webhooks/turmite", post(turmite_webhook))
+}
+
+/// `POST /webhooks/turmite`.
+///
+/// The body is a hint and nothing in it is trusted but the number of a payment. The state of that
+/// payment comes from the server itself, so this needs no signature, and a repeat changes nothing.
+/// An error makes the server send the hint again.
+async fn turmite_webhook(
+    State(state): State<AppState>,
+    body: axum::body::Bytes,
+) -> Result<StatusCode, ApiError> {
+    let service = tp_app::services::billing::BillingService::new(state.ctx.clone());
+    if !service.takes_crypto() {
+        return Err(ApiError::with_detail(
+            ErrorCode::BillingDisabled,
+            "this instance takes no crypto payments",
+        ));
+    }
+    if body.len() > MAX_BODY_BYTES {
+        return Err(ApiError::new(ErrorCode::PayloadTooLarge));
+    }
+    let payment = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|event| match event.get("payment_id")? {
+            serde_json::Value::Number(id) => id.as_u64(),
+            serde_json::Value::String(id) => id.parse().ok(),
+            _ => None,
+        })
+        .ok_or_else(|| ApiError::new(ErrorCode::WebhookPayloadInvalid))?;
+    service.settle_payment(payment).await?;
+    Ok(StatusCode::OK)
 }
 
 /// `POST /webhooks/stripe`.
@@ -79,45 +112,15 @@ async fn stripe_webhook(
             // absent header and a wrong one are the same fact to a caller who is
             // not Stripe.
             ApiError::with_detail(
-                ErrorCode::ValidationFailed,
+                ErrorCode::SignatureInvalid,
                 "the Stripe-Signature header is missing",
             )
         })?;
 
-    ingest(&state, &body, signature).await
-}
-
-/// The half that exists only in a build with the `billing` feature.
-#[cfg(feature = "billing")]
-async fn ingest(state: &AppState, body: &[u8], signature: &str) -> Result<StatusCode, ApiError> {
-    use tp_app::services::billing::{BillingService, Ingest};
-
-    let outcome = BillingService::new(state.ctx.clone())
-        .ingest_webhook(body, signature)
+    tp_app::services::billing::BillingService::new(state.ctx.clone())
+        .ingest_webhook(&body, signature)
         .await?;
-
-    Ok(match outcome {
-        // Both are `200`. A duplicate is Stripe working as documented, not an
-        // error, and any other status would make it retry harder.
-        Ingest::Accepted | Ingest::Duplicate => StatusCode::OK,
-    })
-}
-
-/// Without the feature there is no Stripe code to run at all.
-///
-/// Unreachable in practice — `enabled()` is false in such a build, so the
-/// handler has already refused — but written out rather than left to a `todo!()`
-/// or an `unreachable!()`, because a branch that panics is still a panic.
-#[cfg(not(feature = "billing"))]
-#[allow(
-    clippy::unused_async,
-    reason = "the signature must match the feature-enabled arm"
-)]
-async fn ingest(_state: &AppState, _body: &[u8], _signature: &str) -> Result<StatusCode, ApiError> {
-    Err(ApiError::with_detail(
-        ErrorCode::BillingDisabled,
-        "this build was compiled without the `billing` feature",
-    ))
+    Ok(StatusCode::OK)
 }
 
 #[cfg(test)]

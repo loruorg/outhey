@@ -1,232 +1,35 @@
-//! Usage roll-up, credit sweeping, meter shipping, billing reconciliation and
-//! webhook rescue.
-//!
-//! Five scheduler ticks and one job handler, together because they are the ends
-//! of one pipeline:
+//! Credit sweeping, billing reconciliation and webhook rescue.
 //!
 //! | Tick | Interval | Flag | What it does |
 //! |---|---|---|---|
-//! | `usage_close_hour` | 5 min | — | Closes hours that are final, sums shards, samples levels, and — **only when billing is on** — queues the hour to the Stripe meter outbox. |
-//! | `credit_reservation_sweep` | 5 min | — | Releases holds a crashed worker left behind. Without it a workspace slowly loses its balance to ghosts. |
-//! | `stripe_meter_ship` | 5 min | `TP_BILLING_ENABLED` | Drains the outbox to `POST /v1/billing/meter_events`. |
-//! | `billing_reconcile` | daily | `TP_BILLING_ENABLED` | Recomputes period totals from raw buckets, refreshes level peaks, and **logs drift rather than fixing it**. |
-//! | `stripe_event_sweep` | 15 min | `TP_BILLING_ENABLED` | Re-enqueues webhooks whose processing job was lost, under a retry ceiling. |
+//! | `credit_reservation_sweep` | 5 min | | Releases holds that a crashed worker left behind. |
+//! | `billing_reconcile` | daily | `TP_BILLING_ENABLED` | Reads each plan again from the payment service, reminds owners of prepaid plans that end, refreshes level peaks, and logs usage totals that drifted. |
+//! | `stripe_event_sweep` | 15 min | `TP_BILLING_ENABLED` | Queues webhooks again whose job was lost, under a retry ceiling. |
 //!
-//! # `billing_reconcile` is not the webhook backstop
-//!
-//! Worth stating because the names invite the mistake, and the mistake is what
-//! left `stripe_event` unswept for as long as it was. `billing_reconcile`
-//! reconciles **usage-metric drift**: it pages workspaces, reads each
-//! subscription, computes the period and compares per-metric peaks. It never
-//! reads `stripe_event` and never enqueues anything. A tick with the
-//! right-sounding name doing an adjacent job is how a gap survives review.
-//!
-//! # What runs on a self-hosted install
-//!
-//! The first two. They are not billing: `usage_close_hour` is what makes the
-//! analytics surface's hourly series correct, and the reservation sweeper is
-//! crash recovery for a counter an operator can see. Neither makes an outbound
-//! request, and neither queues anything to Stripe — the outbox insert is behind
-//! the same `enabled()` check as everything else.
-//!
-//! The last two are declared in the schema with `requires_flag =
-//! 'TP_BILLING_ENABLED'`, so the scheduler postpones them without a handler ever
-//! being called. The row stays visible, which is how an operator can see that a
-//! tick exists and why it is idle rather than wondering where it went.
-//!
-//! # Why the closer runs an hour behind
-//!
-//! A batch that lands late still lands. Closing an hour the moment it ends would
-//! ship a value that a straggler then increments, and Stripe's meter takes the
-//! *first* value for an identifier — so the increment would be lost revenue with
-//! no error anywhere. One hour of lag costs nothing and removes the race.
+//! The last two have `requires_flag = 'TP_BILLING_ENABLED'` in the schema. On a self-hosted install
+//! the scheduler postpones them and no handler is called.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::Duration;
 use tp_db::queue::enqueue::{Enqueue, enqueue_many};
 use tp_db::repo::billing as repo;
 use tp_db::tx::WorkspaceScope;
 use tp_db::{DbError, scoped_transaction};
 use tp_domain::ids::WorkspaceId;
-use uuid::Uuid;
 
 use crate::AppCtx;
 use crate::entitlement::Metric;
 use crate::jobs::registry::{JobEnvelope, JobError, JobHandler};
 use crate::scheduler::tick::{TickError, TickHandler};
 use crate::services::billing::{
-    BillingService, STRIPE_EVENT_DEDUPE_PREFIX, STRIPE_EVENT_JOB, stripe_event_dedupe_key,
+    BillingService, STRIPE_EVENT_DEDUPE_PREFIX, STRIPE_EVENT_JOB, calendar_month,
+    stripe_event_dedupe_key,
 };
-
-/// Hours closed per workspace per tick.
-pub const HOURS_PER_WORKSPACE: i64 = 48;
-
-/// Outbox rows shipped per workspace per tick.
-pub const SHIP_BATCH: i64 = 24;
-
-/// How long a shipper holds its claim on a workspace's outbox rows.
-pub const CLAIM_MINUTES: i64 = 5;
 
 /// Reservations released per sweep.
 pub const SWEEP_BATCH: i64 = 500;
-
-/// The backlog at which the shipper alarms.
-///
-/// Stripe refuses a meter event whose timestamp is more than **35 calendar
-/// days** old. Past that the revenue is unrecoverable through the meter and
-/// needs a manual invoice item, so the alarm fires at thirty — five days is
-/// enough for a human to notice and act.
-pub const BACKLOG_ALARM_DAYS: i64 = 30;
-
-/// How far behind the closer stays, so late writes have landed.
-pub const CLOSE_LAG_HOURS: i64 = 1;
-
-/// The age past which Stripe refuses a meter event outright.
-///
-/// Documented as 35 calendar days. Named here so the alarm threshold is
-/// expressed as a distance from a real limit rather than as a number somebody
-/// once chose.
-pub const STRIPE_METER_MAX_AGE_DAYS: i64 = 35;
-
-// Compile-time, not a test: both are invariants of the constants above, and an
-// invariant that only a test enforces is one a refactor can break in a branch
-// where the tests were not run.
-//
-// The alarm must leave time to act, not announce the loss; and the closer must
-// lag at least an hour, because closing an hour as it ends races a straggler
-// batch — and Stripe keeps the *first* value it sees for an identifier, so the
-// straggler's increment would vanish with no error anywhere.
-const _: () = assert!(BACKLOG_ALARM_DAYS < STRIPE_METER_MAX_AGE_DAYS);
-const _: () = assert!(CLOSE_LAG_HOURS >= 1);
-
-// ═══════════════════════════════════════════════════════════════════════════
-// usage_close_hour
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// What one closing sweep did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct CloseReport {
-    /// Workspaces visited.
-    pub workspaces: u32,
-    /// Hours summed and queued.
-    pub hours_closed: u32,
-    /// Hours queued to the Stripe meter outbox. Always zero when billing is
-    /// off, which is the property the self-host promise rests on.
-    pub hours_queued: u32,
-    /// Whether the estate is larger than one page, so the next tick continues
-    /// from where this one stopped.
-    ///
-    /// "The tail is next", not the old `truncated` warning's "the tail is not
-    /// being swept".
-    pub more_to_come: bool,
-}
-
-/// Closes finished hours and queues the billable ones.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct UsageCloseHourTick;
-
-#[async_trait]
-impl TickHandler for UsageCloseHourTick {
-    fn name(&self) -> &'static str {
-        "usage_close_hour"
-    }
-
-    async fn run(&self, ctx: &AppCtx) -> Result<Option<serde_json::Value>, TickError> {
-        let billing = BillingService::new(ctx.clone());
-        let now = ctx.now();
-        let before = now - Duration::hours(CLOSE_LAG_HOURS);
-        let metered: Vec<String> = Metric::ALL
-            .iter()
-            .filter(|metric| metric.is_metered())
-            .map(|metric| metric.as_str().to_owned())
-            .collect();
-
-        let page = workspace_page(ctx, self.name()).await?;
-        let mut report = CloseReport {
-            more_to_come: page.more_to_come(),
-            ..CloseReport::default()
-        };
-        let mut last_completed = None;
-        for &workspace in page.workspaces() {
-            report.workspaces = report.workspaces.saturating_add(1);
-            let closed = close_workspace(ctx, &billing, workspace, &metered, before, now).await?;
-            report.hours_closed = report.hours_closed.saturating_add(closed.0);
-            report.hours_queued = report.hours_queued.saturating_add(closed.1);
-            last_completed = Some(workspace);
-        }
-        commit_page(ctx, page, last_completed).await?;
-
-        Ok(Some(serde_json::to_value(report).unwrap_or_default()))
-    }
-}
-
-/// Close one workspace's hours. Returns `(closed, queued)`.
-async fn close_workspace(
-    ctx: &AppCtx,
-    billing: &BillingService,
-    workspace: WorkspaceId,
-    metered: &[String],
-    before: DateTime<Utc>,
-    now: DateTime<Utc>,
-) -> Result<(u32, u32), TickError> {
-    let scope = WorkspaceScope::system_for(workspace);
-    let mut conn = scope.acquire(ctx.pool()).await?;
-    let hours =
-        repo::closed_hours(&mut conn, workspace, metered, before, HOURS_PER_WORKSPACE).await?;
-    let subscription = repo::get_subscription(&mut conn, workspace).await?;
-    drop(conn);
-
-    if hours.is_empty() {
-        return Ok((0, 0));
-    }
-
-    // The outbox is only ever written on a billing-enabled instance, and only
-    // for a workspace that actually has a Stripe customer. A self-hosted
-    // install closes its hours for the charts and queues nothing.
-    let customer = if billing.enabled() {
-        subscription
-            .as_ref()
-            .and_then(|s| s.stripe_customer_id.clone())
-    } else {
-        None
-    };
-
-    let mut closed = 0_u32;
-    let mut queued = 0_u32;
-    for hour in &hours {
-        closed = closed.saturating_add(1);
-        let Some(customer) = customer.clone() else {
-            continue;
-        };
-        let metric = hour.metric.clone();
-        let bucket_hour = hour.bucket_hour;
-        let value = hour.value;
-        let inserted = scoped_transaction(ctx.pool(), &scope, move |conn| {
-            let metric = metric.clone();
-            let customer = customer.clone();
-            Box::pin(async move {
-                repo::enqueue_meter_event(
-                    conn,
-                    workspace,
-                    &metric,
-                    bucket_hour,
-                    value,
-                    &customer,
-                    now,
-                )
-                .await
-            })
-        })
-        .await?;
-        if inserted {
-            queued = queued.saturating_add(1);
-        }
-    }
-
-    Ok((closed, queued))
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // credit_reservation_sweep
@@ -294,179 +97,6 @@ impl TickHandler for CreditReservationSweepTick {
         }
         Ok(Some(serde_json::json!({ "released": released })))
     }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// stripe_meter_ship
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// What one shipping pass did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct ShipReport {
-    /// Workspaces visited.
-    pub workspaces: u32,
-    /// Rows Stripe accepted.
-    pub shipped: u32,
-    /// Rows Stripe refused; each keeps its row and its error.
-    pub failed: u32,
-    /// The age of the oldest unshipped hour, in days.
-    pub backlog_days: i64,
-    /// Whether the estate is larger than one page, so the next tick continues
-    /// from where this one stopped.
-    ///
-    /// "The tail is next", not the old `truncated` warning's "the tail is not
-    /// being swept".
-    pub more_to_come: bool,
-}
-
-/// Drains the meter outbox to Stripe.
-///
-/// **Never registered on a self-hosted build.** The tick row carries
-/// `requires_flag = 'TP_BILLING_ENABLED'`, so even a build that registers this
-/// handler postpones it while the flag is off, and the handler additionally
-/// refuses on its own — two independent guards, because the one that matters is
-/// whichever one a future refactor does not remove.
-#[derive(Debug, Clone, Copy)]
-pub struct StripeMeterShipTick {
-    /// This process's identity, used to claim outbox rows.
-    worker_id: Uuid,
-}
-
-impl StripeMeterShipTick {
-    /// Build the tick for this process.
-    #[must_use]
-    pub const fn new(worker_id: Uuid) -> Self {
-        Self { worker_id }
-    }
-}
-
-#[async_trait]
-impl TickHandler for StripeMeterShipTick {
-    fn name(&self) -> &'static str {
-        "stripe_meter_ship"
-    }
-
-    async fn run(&self, ctx: &AppCtx) -> Result<Option<serde_json::Value>, TickError> {
-        let billing = BillingService::new(ctx.clone());
-        if !billing.enabled() {
-            // Belt and braces: the scheduler already skips a tick whose flag is
-            // off. Never ship from a self-hosted build.
-            return Ok(None);
-        }
-
-        let now = ctx.now();
-        let mut report = ShipReport::default();
-
-        let scope = WorkspaceScope::system();
-        let mut conn = scope.acquire(ctx.pool()).await?;
-        let oldest = repo::oldest_unshipped_hour(&mut conn).await?;
-        drop(conn);
-        if let Some(oldest) = oldest {
-            report.backlog_days = now.signed_duration_since(oldest).num_days();
-            if report.backlog_days >= BACKLOG_ALARM_DAYS {
-                // Past 35 days Stripe refuses the event outright and the
-                // revenue can only be recovered by a manual invoice item.
-                tracing::error!(
-                    backlog_days = report.backlog_days,
-                    "the Stripe meter outbox backlog is approaching the 35-day \
-                     limit; usage past that point cannot be billed through the meter"
-                );
-            }
-        }
-
-        let page = workspace_page(ctx, self.name()).await?;
-        report.more_to_come = page.more_to_come();
-        let mut last_completed = None;
-        for &workspace in page.workspaces() {
-            let (shipped, failed) = ship_workspace(ctx, &billing, workspace, self.worker_id, now)
-                .await
-                .unwrap_or((0, 0));
-            if shipped > 0 || failed > 0 {
-                report.workspaces = report.workspaces.saturating_add(1);
-            }
-            report.shipped = report.shipped.saturating_add(shipped);
-            report.failed = report.failed.saturating_add(failed);
-            last_completed = Some(workspace);
-        }
-        commit_page(ctx, page, last_completed).await?;
-
-        Ok(Some(serde_json::to_value(report).unwrap_or_default()))
-    }
-}
-
-/// Ship one workspace's claimed rows.
-///
-/// One workspace at a time and one call at a time inside it: Stripe permits only
-/// **one concurrent call per customer per meter**, so interleaving customers
-/// here would trip that limit under load.
-#[cfg(feature = "billing")]
-async fn ship_workspace(
-    ctx: &AppCtx,
-    billing: &BillingService,
-    workspace: WorkspaceId,
-    worker_id: Uuid,
-    now: DateTime<Utc>,
-) -> Result<(u32, u32), TickError> {
-    let scope = WorkspaceScope::system_for(workspace);
-    let until = now + Duration::minutes(CLAIM_MINUTES);
-    let claimed = scoped_transaction(ctx.pool(), &scope, move |conn| {
-        Box::pin(async move {
-            repo::claim_meter_events(conn, workspace, worker_id, until, now, SHIP_BATCH).await
-        })
-    })
-    .await?;
-
-    let mut shipped = 0_u32;
-    let mut failed = 0_u32;
-    for row in &claimed {
-        match billing.ship_meter_event(row).await {
-            Ok(()) => {
-                let metric = row.metric.clone();
-                let hour = row.bucket_hour;
-                scoped_transaction(ctx.pool(), &scope, move |conn| {
-                    let metric = metric.clone();
-                    Box::pin(async move {
-                        repo::mark_meter_shipped(conn, workspace, &metric, hour, now).await
-                    })
-                })
-                .await?;
-                shipped = shipped.saturating_add(1);
-            }
-            Err(error) => {
-                let metric = row.metric.clone();
-                let hour = row.bucket_hour;
-                let detail = serde_json::json!({ "message": error.to_string() });
-                scoped_transaction(ctx.pool(), &scope, move |conn| {
-                    let metric = metric.clone();
-                    let detail = detail.clone();
-                    Box::pin(async move {
-                        repo::mark_meter_failed(conn, workspace, &metric, hour, &detail).await
-                    })
-                })
-                .await?;
-                failed = failed.saturating_add(1);
-            }
-        }
-    }
-    Ok((shipped, failed))
-}
-
-/// Without the `billing` feature there is no Stripe client to ship with, so
-/// there is nothing to do. The outbox still exists and still fills; a build
-/// compiled without billing simply never drains it.
-#[cfg(not(feature = "billing"))]
-#[allow(
-    clippy::unused_async,
-    reason = "the signature must match the feature-enabled arm"
-)]
-async fn ship_workspace(
-    _ctx: &AppCtx,
-    _billing: &BillingService,
-    _workspace: WorkspaceId,
-    _worker_id: Uuid,
-    _now: DateTime<Utc>,
-) -> Result<(u32, u32), TickError> {
-    Ok((0, 0))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -721,11 +351,15 @@ impl TickHandler for BillingReconcileTick {
         for &workspace in page.workspaces() {
             report.workspaces = report.workspaces.saturating_add(1);
             let scope = WorkspaceScope::system_for(workspace);
-            let mut conn = scope.acquire(ctx.pool()).await?;
-            let subscription = repo::get_subscription(&mut conn, workspace).await?;
-            drop(conn);
+            // The plan can change while no webhook arrives. One that cannot be read stays as it is.
+            if let Err(error) = billing.sync(workspace).await {
+                tracing::warn!(%error, workspace = %workspace.as_uuid(), "a plan was not read again");
+            }
+            if let Err(error) = billing.remind_of_end(workspace).await {
+                tracing::warn!(%error, workspace = %workspace.as_uuid(), "a reminder was not sent");
+            }
 
-            let (period_start, period_end) = BillingService::period_for(subscription.as_ref(), now);
+            let (period_start, period_end) = calendar_month(now);
             let mut drift = serde_json::Map::new();
 
             for metric in Metric::ALL {
@@ -933,16 +567,12 @@ mod tests {
         // scheduler will never call a handler whose name has no row. A rename
         // here without a migration is a tick that silently stops running.
         let declared = [
-            "usage_close_hour",
             "credit_reservation_sweep",
-            "stripe_meter_ship",
             "billing_reconcile",
             // 0203_stripe_event_sweep_tick.sql, objid 17, every 900 s.
             "stripe_event_sweep",
         ];
-        assert!(declared.contains(&UsageCloseHourTick.name()));
         assert!(declared.contains(&CreditReservationSweepTick.name()));
-        assert!(declared.contains(&StripeMeterShipTick::new(Uuid::nil()).name()));
         assert!(declared.contains(&BillingReconcileTick.name()));
         assert!(declared.contains(&StripeEventSweepTick.name()));
     }
@@ -987,17 +617,5 @@ mod tests {
             kind.chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.')
         );
-    }
-
-    #[test]
-    fn a_close_report_serialises_for_the_tick_row() {
-        let report = CloseReport {
-            workspaces: 3,
-            hours_closed: 12,
-            hours_queued: 0,
-            more_to_come: false,
-        };
-        let json = serde_json::to_value(report).unwrap_or_default();
-        assert_eq!(json["hours_queued"], 0);
     }
 }

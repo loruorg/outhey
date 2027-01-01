@@ -5,7 +5,7 @@ description: The rules for using Outhey, connecting services, and sending messag
 ---
 # Terms of use
 
-December 31, 2026
+January 1, 2027
 
 These terms are an agreement between you and Internet Technology Services LLC ("we"). By using Outhey, you accept them. The [privacy policy](/privacy) covers personal data.
 
@@ -14,6 +14,12 @@ These terms are an agreement between you and Internet Technology Services LLC ("
 We can change, limit or end any part of it at any time. You must be 16 or older to make an account, and you are responsible for what happens in it.
 
 Do not break the law, harass people, post content that you have no right to post, or attack or overload the service. Only connect accounts you control or have permission to use. Honor requests to stop contact. Do not send fraudulent mail or use another person’s identity. We can remove any content and close any account that breaks these rules or puts Outhey at risk.
+
+## Plans and payments
+
+A plan that you pay by card renews each month until you cancel it. If you cancel, it runs until the end of the month that you paid for. Time that you pay for in advance does not renew. We do not give money back for time that you did not use, unless the law requires it. The price that you see can be without tax.
+
+We can change a price. A new price applies to your plan from the next month after we tell you, and you can cancel before that. If a payment fails or is disputed, we can stop sending from your workspace until it is settled.
 
 ## Content and code
 

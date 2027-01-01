@@ -286,6 +286,7 @@ opentelemetry-otlp    = { workspace = true, optional = true }
 tracing-opentelemetry = { workspace = true, optional = true }
 
 [dev-dependencies]
+wiremock = { workspace = true }
 # The HTTP edge tests drive the real router as a tower service, with no socket
 # and no database (SPEC.md §6 — this environment cannot reach Postgres).
 tower       = { workspace = true }

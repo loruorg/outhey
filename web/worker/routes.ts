@@ -1,6 +1,7 @@
 export const atApi = (path: string) =>
   /^\/(?:api|auth|oauth|o|c|u|s|d|webhooks|problems)(?:\/|$)|^\/(?:healthz?|readyz|version)$/.test(path)
-export const isPublic = (path: string) => /^\/(?:(?:docs|compare)(?:\/[a-z0-9-]+)?|about|terms|privacy)?$/.test(path)
+export const isPublic = (path: string) =>
+  /^\/(?:(?:docs|compare)(?:\/[a-z0-9-]+)?|pricing|about|terms|privacy)?$/.test(path)
 export function prefersMarkdown(accept: string) {
   let html = 0
   let markdown = 0

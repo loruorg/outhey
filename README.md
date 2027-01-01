@@ -1,6 +1,6 @@
 # Outhey
 
-[Outhey](https://outhey.com) helps sales teams run cold email campaigns, warm up mailboxes and follow up on replies. You can run it on your own server with Docker Compose.
+[Outhey](https://outhey.com) helps sales teams run cold email campaigns, warm up mailboxes and follow up on replies. Use it on [outhey.com](https://outhey.com/pricing) or run it on your own server with Docker Compose.
 
 ## Run Outhey locally
 

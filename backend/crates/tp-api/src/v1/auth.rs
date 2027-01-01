@@ -64,6 +64,7 @@ use axum_extra::extract::CookieJar;
 use chrono::{DateTime, Utc};
 use http::{HeaderMap, HeaderValue, header};
 use tp_app::AppCtx;
+use tp_app::services::billing::BillingService;
 use tp_app::services::bootstrap::{BootstrapService, BootstrapState, TokenSource};
 use tp_app::services::identity::{
     CSRF_COOKIE, IdentityService, IssuedSession, LoginOutcome, MFA_COOKIE, MfaProof, ReauthProof,
@@ -212,6 +213,8 @@ pub struct SessionResult {
     pub mfa_required: bool,
     /// The user must verify their current address before they can enter a workspace.
     pub verification_required: bool,
+    /// Whether this instance sells plans, so that a workspace needs one to send.
+    pub billing_enabled: bool,
     /// What may be presented, when one is.
     pub mfa_methods: Vec<String>,
     /// When the session expires — the earlier of the two deadlines, which is
@@ -420,6 +423,7 @@ async fn session_view(
             .collect(),
         active_workspace_id,
         verification_required,
+        billing_enabled: BillingService::new(ctx.clone()).enabled(),
         mfa_required: false,
         mfa_methods: Vec::new(),
         expires_at,
@@ -795,6 +799,7 @@ async fn login(
                 active_workspace_id: None,
                 mfa_required: true,
                 verification_required: false,
+                billing_enabled: false,
                 mfa_methods: methods.into_iter().map(str::to_owned).collect(),
                 expires_at: Some(expires_at),
             }),

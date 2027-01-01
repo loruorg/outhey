@@ -251,10 +251,8 @@ fn checks_that_could_not_run_are_reported_as_not_run_and_never_as_passing() {
             || check.starts_with("workers.")
             || check.starts_with("queue.")
             || check.starts_with("deliverability.")
-            // The price audit reads `plan_price` to learn which Stripe prices
-            // to fetch, so it is downstream of the database like the rest. It
-            // is in this list because "the plan prices are correct" is the most
-            // expensive green tick in the report to print without earning.
+            // "The plan prices are correct" is the most expensive green tick in
+            // the report to print without earning.
             || check.starts_with("billing.")
             || check == "encryption.database_coverage";
         assert!(
@@ -290,7 +288,6 @@ fn the_json_publishes_the_inventory_of_checks_this_build_implements() {
         "workers.scheduler_ticks",
         "queue.depth",
         "deliverability.duplicate_auth_record",
-        "billing.catalogue_prices",
         "billing.stripe_prices",
         "readiness.readyz",
     ] {
@@ -531,7 +528,7 @@ fn a_billing_enabled_instance_with_no_database_reports_the_prices_as_not_compare
     assert!(
         found["statement"]
             .as_str()
-            .is_some_and(|text| text.contains("plan_price") || text.contains("database")),
+            .is_some_and(|text| text.contains("database")),
         "the skip must say what it could not read: {found}"
     );
 }

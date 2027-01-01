@@ -8,10 +8,8 @@
 //! possible moment. The migration is embedded and compared textually, which
 //! catches that at build time.
 //!
-//! The same goes for the classification: which counters are billed, which are
-//! levels, and which are deliberately unbilled. `emails_warmup` and
-//! `seats_active` being unmetered is a product commitment, not an oversight, and
-//! a test is the only thing that keeps a commitment from quietly lapsing.
+//! The same goes for the classification: which counters are levels and which are
+//! streams of events.
 //!
 //! # What needs one
 //!
@@ -33,8 +31,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use tp_app::entitlement::Metric;
-use tp_db::repo::billing::{CREDIT_KINDS, USAGE_SHARDS, meter_identifier};
-use tp_domain::ids::WorkspaceId;
+use tp_db::repo::billing::{CREDIT_KINDS, USAGE_SHARDS};
 
 /// The metering migration, embedded so this needs no filesystem layout.
 const USAGE_SQL: &str = include_str!("../migrations/0160_usage_metering.sql");
@@ -99,43 +96,6 @@ fn the_catalogue_holds_no_metric_the_code_cannot_name() {
 }
 
 #[test]
-fn the_billed_counters_are_exactly_the_five_that_cost_money() {
-    let metered: Vec<&str> = Metric::ALL
-        .iter()
-        .filter(|metric| metric.is_metered())
-        .map(|metric| metric.as_str())
-        .collect();
-    assert_eq!(
-        metered,
-        vec![
-            "emails_sent",
-            "verification_credits",
-            "enrichment_credits",
-            "ai_credits",
-            "placement_tests",
-        ],
-        "the billed set changed; every one of these is real marginal cost and \
-         nothing else may join them without a pricing decision"
-    );
-}
-
-#[test]
-fn warmup_and_seats_and_api_requests_are_never_billed() {
-    // Three separate commitments:
-    //  - warmup: charging for it would penalise the cautious sending behaviour
-    //    the product requires;
-    //  - seats: measured separately from message volume;
-    //  - API requests: not a billing axis, rate limited only.
-    for metric in [
-        Metric::EmailsWarmup,
-        Metric::SeatsActive,
-        Metric::ApiRequests,
-    ] {
-        assert!(!metric.is_metered(), "{} became billable", metric.as_str());
-    }
-}
-
-#[test]
 fn levels_are_distinguished_from_event_streams() {
     // A level billed as a stream would charge a customer who imported and
     // deleted 100,000 contacts in one afternoon.
@@ -154,8 +114,6 @@ fn levels_are_distinguished_from_event_streams() {
 
 #[test]
 fn the_catalogue_marks_warmup_as_unbilled_in_the_schema_too() {
-    // The application's `is_metered` and the migration's `billable` column must
-    // agree, or the usage page and the invoice will not.
     assert!(
         USAGE_SQL.contains("('emails_warmup',         'event', false, 'none',          'email',"),
         "the seeded row for emails_warmup no longer says billable = false"
@@ -224,38 +182,6 @@ fn every_credit_kind_matches_the_schema_check() {
     }
 }
 
-#[test]
-fn the_meter_identifier_is_deterministic_per_workspace_metric_and_hour() {
-    // Stripe deduplicates meter events on this string. If it were not
-    // deterministic, a retried shipper would bill the same hour twice; if it
-    // were not distinct per metric, two meters would collide.
-    let workspace = WorkspaceId::new();
-    let other = WorkspaceId::new();
-    let hour = chrono::DateTime::from_timestamp(1_770_000_000, 0).expect("a valid instant");
-    let next = chrono::DateTime::from_timestamp(1_770_003_600, 0).expect("a valid instant");
-
-    assert_eq!(
-        meter_identifier(workspace, "emails_sent", hour),
-        meter_identifier(workspace, "emails_sent", hour)
-    );
-    for (a, b) in [
-        (
-            meter_identifier(workspace, "emails_sent", hour),
-            meter_identifier(other, "emails_sent", hour),
-        ),
-        (
-            meter_identifier(workspace, "emails_sent", hour),
-            meter_identifier(workspace, "ai_credits", hour),
-        ),
-        (
-            meter_identifier(workspace, "emails_sent", hour),
-            meter_identifier(workspace, "emails_sent", next),
-        ),
-    ] {
-        assert_ne!(a, b, "two distinct hours share one Stripe identifier");
-    }
-}
-
 // ── Live schema ─────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -298,59 +224,24 @@ async fn every_column_the_billing_queries_bind_exists_with_the_expected_type() {
     // compile time — that is the price of banning `query!`. This is the
     // replacement: every column those statements name, against the live schema.
     let expected: &[(&str, &[&str])] = &[
-        (
-            "plan",
-            &[
-                "key",
-                "name",
-                "rank",
-                "visible",
-                "trial_days",
-                "emails_included",
-                "contacts_included",
-                "workspaces_included",
-                "mailboxes_included",
-                "seats_included",
-                "verification_included",
-                "enrichment_included",
-                "ai_included",
-                "placement_included",
-                "overage_email_per_k_cents",
-                "features",
-                "source",
-                "stripe_product_id",
-                "updated_at",
-            ],
-        ),
-        (
-            "plan_price",
-            &[
-                "plan_key",
-                "term",
-                "currency",
-                "unit_amount_cents",
-                "lookup_key",
-                "stripe_price_id",
-                "active",
-            ],
-        ),
+        ("plan", &["key", "name", "rank", "updated_at"]),
         (
             "workspace_subscription",
             &[
                 "workspace_id",
+                "provider",
                 "plan_key",
                 "status",
                 "stripe_customer_id",
                 "stripe_subscription_id",
-                "term",
                 "currency",
                 "current_period_start",
                 "current_period_end",
-                "trial_end",
                 "cancel_at_period_end",
                 "grace_until",
-                "effective_entitlements_until",
-                "previous_plan_key",
+                "next_plan_key",
+                "suspended_at",
+                "reminded_at",
                 "synced_at",
                 "created_at",
                 "updated_at",
@@ -368,10 +259,9 @@ async fn every_column_the_billing_queries_bind_exists_with_the_expected_type() {
                 "mailboxes_limit",
                 "seats_limit",
                 "features",
-                "hard_stop",
                 "read_only",
                 "banner",
-                "effective_until",
+                "ends_at",
                 "grace_until",
                 "source",
                 "override_note",
@@ -396,19 +286,24 @@ async fn every_column_the_billing_queries_bind_exists_with_the_expected_type() {
             ],
         ),
         (
-            "stripe_meter_outbox",
+            "plan_usage",
+            &["plan_workspace_id", "period_start", "emails"],
+        ),
+        (
+            "plan_order",
             &[
+                "id",
                 "workspace_id",
-                "metric",
-                "bucket_hour",
-                "value",
-                "stripe_customer_id",
-                "identifier",
-                "shipped_at",
-                "attempts",
-                "last_error",
-                "claimed_by",
-                "claimed_until",
+                "plan_key",
+                "kind",
+                "months",
+                "amount_cents",
+                "invoice_url",
+                "payment_id",
+                "created_at",
+                "paid_at",
+                "starts_at",
+                "refunded_at",
             ],
         ),
         (
@@ -563,7 +458,8 @@ async fn forced_rls_is_on_for_every_tenant_scoped_billing_table() {
         "credit_reservation",
         "invoice_snapshot",
         "stripe_event",
-        "stripe_meter_outbox",
+        "plan_usage",
+        "plan_order",
         "stripe_object_map",
         "billing_reconciliation_run",
     ] {

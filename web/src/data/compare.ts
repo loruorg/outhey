@@ -22,9 +22,12 @@ export const topics = {
 } as const
 
 export const outhey: Record<Topic, Fact> = {
-  host: { text: 'Your own server, with Docker Compose', source: '/docs/self-host' },
+  host: { text: 'Hosted by Outhey, or on your own server', source: '/pricing' },
   code: { text: 'Public, under AGPL-3.0', source: product.source },
-  limits: { text: 'The daily limits that you set. No cap on contacts, emails or members' },
+  limits: {
+    text: 'Monthly emails and contacts depend on the plan. No limits on your own server',
+    source: '/pricing',
+  },
   warmup: { text: 'Between mailboxes that you choose', source: '/docs/warmup' },
   leads: { text: 'You bring them: CSV import or a lead form', source: '/docs/leads' },
   channels: { text: 'Email only' },
@@ -55,7 +58,7 @@ export const rivals: Rival[] = [
     name: 'Instantly',
     short: 'A hosted service with a lead database and a large warmup network.',
     answer:
-      'Choose Instantly if you want to find leads and send to them from one hosted service. Choose Outhey if you already have your leads and want the sending tool, its database and its limits under your own control.',
+      'Choose Instantly if you want to find leads and send to them from one hosted service. Choose Outhey if you already have your leads and want to know why each email did or did not go out. You can use it on outhey.com or on your own server.',
     facts: {
       host: { text: 'Hosted by Instantly', source: 'https://instantly.ai/pricing' },
       code: { text: 'Not public' },
@@ -76,13 +79,12 @@ export const rivals: Rival[] = [
     },
     theirs: [
       'You need a database to find new contacts. Outhey has none.',
-      'You want a warmup network that is ready on the first day. A new Outhey server warms up only with the mailboxes that you connect.',
-      'You do not want to run a server.',
+      'You want a large warmup network that is ready on the first day. Outhey warms up between the mailboxes that you connect.',
     ],
     ours: [
-      'Your list grows faster than a plan allows. Your own Outhey server has no cap on contacts or monthly emails.',
       explains,
-      'Your lead lists and mailbox passwords have to stay on your own server.',
+      'Your lead lists and mailbox passwords have to stay on your own server. Outhey runs there without a cap on contacts or emails.',
+      'You want to schedule social posts next to your campaigns, through a ViceVox account.',
     ],
     move: 'Export your leads from Instantly as a CSV file and import it in Outhey. The import shows a reason for each row that it skips. Connect the same mailboxes with SMTP and IMAP, and pause the old campaigns first, so that nobody gets two emails.',
     questions: [
@@ -105,7 +107,7 @@ export const rivals: Rival[] = [
     name: 'Smartlead',
     short: 'A hosted service for agencies that send from many mailboxes.',
     answer:
-      'Choose Smartlead if you want a hosted service that can also sell you mailboxes and run the campaigns for you. Choose Outhey if you want to run the software yourself and keep each client in a workspace on your own server.',
+      'Choose Smartlead if you want to buy mailboxes from the tool that sends, or a team that runs the campaigns for you. Choose Outhey if you bring your own mailboxes and want each client in a workspace of its own.',
     facts: {
       host: { text: 'Hosted by Smartlead', source: 'https://www.smartlead.ai/pricing' },
       code: { text: 'Not public' },
@@ -132,7 +134,7 @@ export const rivals: Rival[] = [
     ours: [
       'You run campaigns for clients. Each client gets a workspace, and you can send a report link that you can revoke.',
       explains,
-      'You do not want to pay more because a list or a client was added.',
+      'You want the choice to move to your own server later. Outhey is the same app there, without limits.',
     ],
     move: 'Export the leads of each client as a CSV file and make one Outhey workspace for each client. Import the people who asked you to stop first, as blocked addresses. Then connect the mailboxes and start the sequences again.',
     questions: [
@@ -185,7 +187,7 @@ export const rivals: Rival[] = [
     ours: [
       'You publish on social media next to your campaigns. Outhey schedules the posts through your ViceVox account.',
       explains,
-      'You add people to the team often. Your own Outhey server does not count users.',
+      'You add people to the team often. No Outhey plan counts users.',
     ],
     move: 'Export your leads from lemlist as a CSV file and import it in Outhey. Copy the email steps of each sequence. Steps on LinkedIn and calls have no match in Outhey, so keep them as tasks in the calendar.',
     questions: [
@@ -213,7 +215,7 @@ export const hub = {
     'How Outhey differs from Instantly, Smartlead and lemlist, and when one of them is the better choice.',
   heading: 'Compare Outhey',
   intro:
-    'Instantly, Smartlead and lemlist are hosted services with a monthly plan. Outhey is open source software for email campaigns, warmup, replies and scheduled social posts. You run it on your own server.',
+    'Instantly, Smartlead and lemlist are hosted services with a monthly plan. Outhey has monthly plans too, and it is open source, so you can also run it on your own server. It does email campaigns, warmup, replies and scheduled social posts.',
 }
 
 const link = ({ text, source }: Fact) => (source ? '[' + text + '](' + source + ')' : text)

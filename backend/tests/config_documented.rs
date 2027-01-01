@@ -254,22 +254,6 @@ fn the_reference_exists_where_the_failure_message_says_it_does() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Settings the binary reads without declaring them to clap.
-// ---------------------------------------------------------------------------
-//
-// `declared_variables` above asks clap, which is the right question for
-// `ConfigArgs` and the wrong one for anything read with a bare
-// `std::env::var`. `CryptoBillingConfig::from_env` does exactly that for the
-// eight `TP_CRYPTO_BILLING_*` settings, so before this section they were
-// invisible twice over: absent from the operator reference, and — worse —
-// reported at boot by `config::unknown_env_warnings` as "set but nothing reads
-// it", which is the opposite of the truth at the moment an operator switches
-// payments on.
-//
-// The scan is deliberately whole-token and crate-wide rather than aimed at one
-// file: a setting read from a new service is caught the same way.
-
 /// Every `.rs` file under `backend/crates/*/src`.
 fn crate_source_files() -> Vec<PathBuf> {
     let mut pending = vec![backend_root().join("crates")];
@@ -292,10 +276,6 @@ fn crate_source_files() -> Vec<PathBuf> {
 
 /// `TP_*` names appearing as a string literal anywhere under `crates/`.
 ///
-/// A literal, not a parse: the name a `std::env::var` call reads is a string,
-/// and the helper it is passed through (`parse_or("TP_…", default)`) varies.
-/// Matching the literal catches every shape — and it was matching only
-/// `env::var("…")` that hid three of these eight from an earlier sweep.
 fn names_referenced_in_crates() -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for path in crate_source_files() {
@@ -317,80 +297,14 @@ fn names_referenced_in_crates() -> BTreeSet<String> {
     found
 }
 
-/// The names that reach the binary without going through `ConfigArgs`.
-fn read_outside_config_args() -> BTreeSet<String> {
+/// The configuration reference and the warning about unknown names both come from `ConfigArgs`. A
+/// setting that is read in another way is missing from the first and wrong in the second.
+#[test]
+fn every_setting_goes_through_config_args() {
     let declared: BTreeSet<String> = declared_variables().into_iter().map(|(n, _)| n).collect();
-    names_referenced_in_crates()
+    let outside: Vec<String> = names_referenced_in_crates()
         .into_iter()
         .filter(|name| !declared.contains(name))
-        .collect()
-}
-
-#[test]
-fn settings_read_outside_config_args_are_documented() {
-    let outside = read_outside_config_args();
-
-    // The same anti-false-negative guard the clap scan carries: if the
-    // extractor silently stops finding anything, that is a broken test, not a
-    // clean surface. These eight are read by `billing_crypto`; the day they
-    // move into `ConfigArgs` this assertion is the thing that says so.
-    assert!(
-        outside.contains("TP_CRYPTO_BILLING_PROVIDER"),
-        "the crate scan no longer sees TP_CRYPTO_BILLING_PROVIDER. Either it moved \
-         into `ConfigArgs` — in which case delete this guard and \
-         `config::READ_OUTSIDE_CONFIG_ARGS` with it — or the extractor is broken"
-    );
-
-    let document = configuration_reference();
-    let mentioned = names_mentioned(&document);
-    let missing: Vec<&String> = outside
-        .iter()
-        .filter(|name| !mentioned.contains(name.as_str()))
         .collect();
-
-    assert!(
-        missing.is_empty(),
-        "{} setting(s) are read from the environment but named nowhere in \
-         docs/self-host/configuration.md. They do not go through `ConfigArgs`, so \
-         the clap scan cannot see them and `outhey config` cannot even warn about \
-         a typo in one:\n  {}",
-        missing.len(),
-        missing
-            .iter()
-            .map(|n| n.as_str())
-            .collect::<Vec<_>>()
-            .join("\n  ")
-    );
-}
-
-#[test]
-fn the_boot_warning_exemption_matches_what_the_code_reads() {
-    // `config::unknown_env_warnings` decides "nothing reads it" from clap, so
-    // it needs a written exemption for each of these. A name in the exemption
-    // that nothing reads any more would silently suppress a real typo warning;
-    // a name that is read and is *not* exempt produces a boot warning that
-    // tells an operator the opposite of the truth. Both directions are checked.
-    let source_path = backend_root().join("src/config/mod.rs");
-    let source = std::fs::read_to_string(&source_path)
-        .unwrap_or_else(|error| panic!("cannot read {}: {error}", source_path.display()));
-    let list = source
-        .split_once("const READ_OUTSIDE_CONFIG_ARGS: &[&str] = &[")
-        .expect("`READ_OUTSIDE_CONFIG_ARGS` is gone from src/config/mod.rs")
-        .1
-        .split_once("];")
-        .expect("`READ_OUTSIDE_CONFIG_ARGS` is not terminated")
-        .0;
-    let exempt: BTreeSet<String> = list
-        .split('"')
-        .filter(|token| token.starts_with("TP_"))
-        .map(str::to_owned)
-        .collect();
-
-    assert_eq!(
-        exempt,
-        read_outside_config_args(),
-        "`config::READ_OUTSIDE_CONFIG_ARGS` no longer matches the settings actually \
-         read outside `ConfigArgs`. A stale entry suppresses a real typo warning; \
-         a missing one makes `outhey config` report a live setting as ignored."
-    );
+    assert!(outside.is_empty(), "read outside `ConfigArgs`: {outside:?}");
 }

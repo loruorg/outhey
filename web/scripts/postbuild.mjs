@@ -10,6 +10,7 @@ import {
   rivals,
   title as versus,
 } from '../src/data/compare.ts'
+import { pricing, pricingMarkdown } from '../src/data/pricing.ts'
 
 const origin = new URL(process.env.PUBLIC_SITE_URL ?? 'https://outhey.com').origin
 // The hosted blog needs a stable URL across asset hash changes.
@@ -42,7 +43,7 @@ pages.set('/', {
     '# Outhey',
     fromHome('h1'),
     fromHome('main p'),
-    '[Install](/docs/self-host) · [Guides](/docs) · [Compare](/compare) · [Source](' + product.source + ')',
+    '[Pricing](/pricing) · [Install](/docs/self-host) · [Guides](/docs) · [Compare](/compare) · [Source](' + product.source + ')',
     ...querySelectorAll(home, 'article').map(
       (reason) =>
         '## ' +
@@ -53,6 +54,7 @@ pages.set('/', {
     ...questions,
   ].join('\n\n'),
 })
+pages.set('/pricing', { title: pricing.title, body: pricingMarkdown() })
 pages.set('/compare', { title: hub.title, body: hubMarkdown() })
 for (const rival of rivals) pages.set(versusPath(rival), { title: versus(rival), body: markdown(rival) })
 const md = (path) => (path === '/' ? '/index' : path) + '.md'

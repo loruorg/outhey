@@ -3,13 +3,12 @@
 //!
 //! # Why this file exists
 //!
-//! Three catalogue tables have shipped empty on every real instance of this
+//! Two catalogue tables have shipped empty on every real instance of this
 //! product, each one found by a different accident hours apart, each one
 //! breaking a headline feature:
 //!
 //! | Table | Consequence | How it read |
 //! |---|---|---|
-//! | `plan_price` | `POST /billing/checkout_sessions` answered `unknown_plan` for every tier — nobody could buy the product | LOUD, once you tried to buy |
 //! | `api_scope` | a constraint trigger raised `23514 unknown scope …` for **every** documented scope, so `POST /api_keys` could mint nothing and `GET /api_keys/scopes` returned `[]` | LOUD, `23514` |
 //! | `lead_label` | a fresh workspace has none of the nine system labels, so the reply classifier is handed an empty candidate set | SILENT |
 //!
@@ -73,12 +72,7 @@ const SEEDED: &[(&str, &str)] = &[
     ),
     (
         "plan",
-        "checkout resolves the tier through this table; empty is `unknown_plan`",
-    ),
-    (
-        "plan_price",
-        "checkout resolves the price through this table; empty is `unknown_plan` and \
-         nothing on the instance can be bought",
+        "each subscription refers to its plan here; empty means that none can be stored",
     ),
     (
         "drop_reason",
@@ -304,23 +298,6 @@ async fn migrated_and_booted(scratch: &Scratch) -> PgConnection {
         report.applied_now.len(),
         tp_db::migrate::embedded_count()
     );
-
-    // Billing is off in the test configuration and `seed_catalogue` returns
-    // `Ok(0)` when it is, which would make `plan_price` legitimately empty and
-    // this test a tautology. Turn it on: the question is what a *billed*
-    // instance boots with.
-    let ctx = common::TestCtx::on(scratch.dsn.clone())
-        .with_config(|config| config.billing.enabled = true)
-        .build();
-    let seeded = tp_app::services::billing::BillingService::new(ctx.clone())
-        .seed_catalogue()
-        .await
-        .expect("the plan catalogue seeds");
-    assert!(
-        seeded > 0,
-        "`seed_catalogue` wrote nothing; `plan` and `plan_price` cannot be non-empty below"
-    );
-    ctx.pool().close().await;
 
     PgConnection::connect(&scratch.dsn)
         .await

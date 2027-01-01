@@ -181,11 +181,9 @@ Set values in the root `.env`. Run `docker compose exec app outhey run --help` f
 | --- | --- | --- |
 | `TP_BILLING_ENABLED` | `false` | Enable the billing service. |
 | `STRIPE_SECRET_KEY` |  | Stripe server credential. |
-| `STRIPE_PUBLISHABLE_KEY` |  | Stripe key for the browser. |
 | `STRIPE_WEBHOOK_SECRET` |  | Signing secret for Stripe webhooks. |
-| `TP_BILLING_PLANS_PATH` |  | Path to the plan catalog. |
-| `TP_BILLING_PORTAL_ENABLED` | `true` | Show the customer portal link. |
-| `TP_BILLING_TRIAL_DAYS` | `0` | Trial duration in days. |
+| `TURMITE_URL` |  | Address of a Turmite server that takes crypto payments. |
+| `TURMITE_API_KEY` |  | API key of the project on that server. |
 | `TP_BILLING_GRACE_PERIOD` | `7d` | Grace period after a failed payment. |
 
 ### Model providers
@@ -268,18 +266,3 @@ Set values in the root `.env`. Run `docker compose exec app outhey run --help` f
 | `TP_MAX_WORKSPACES` | `0` | Workspace limit. Zero removes the limit. |
 | `TP_MAX_MAILBOXES` | `0` | Mailbox limit. Zero removes the limit. |
 | `TP_ALLOW_INSECURE_MAILBOX_TLS` | `false` | Allow a pinned certificate for an internal mail server. |
-
-### Crypto invoices
-
-The billing provider reads these settings separately from the command-line options.
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `TP_CRYPTO_BILLING_PROVIDER` | `none` | Select `btcpay` for a BTCPay Server store. |
-| `TP_CRYPTO_BILLING_URL` | | BTCPay Server URL. |
-| `TP_CRYPTO_BILLING_STORE_ID` | | Store that receives payments. |
-| `TP_CRYPTO_BILLING_API_KEY` | | Credential for the store. |
-| `TP_CRYPTO_BILLING_WEBHOOK_SECRET` | | Signing secret for payment callbacks. |
-| `TP_CRYPTO_BILLING_CONFIRMATIONS` | `1` | Confirmations required for settlement. |
-| `TP_CRYPTO_BILLING_UNDERPAYMENT_TOLERANCE_BPS` | `0` | Accepted shortfall in basis points. |
-| `TP_CRYPTO_BILLING_EXPIRY_MINUTES` | `60` | Invoice lifetime in minutes. |

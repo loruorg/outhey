@@ -5,8 +5,10 @@ import Tour from '../components/home/Tour'
 import Why from '../components/home/Why.astro'
 import Install from '../components/home/Install.astro'
 import Facts from '../components/compare/Facts.astro'
+import Plans from '../components/Plans.astro'
 import Questions from '../components/Questions.astro'
 import { rivals } from '../data/compare'
+import { dollars, plans } from '../data/pricing'
 
 const questions = [
   [
@@ -29,6 +31,10 @@ const questions = [
     'Does Outhey find leads for me?',
     'No. You import a CSV file, add leads by hand or collect them with a form.',
   ],
+  [
+    'What does Outhey cost?',
+    `We run it for you from ${dollars(Math.min(...plans.map((plan) => plan.monthlyCents)))} a month. On your own server it has no price.`,
+  ],
 ] as const
 ---
 
@@ -41,6 +47,10 @@ const questions = [
   <section class="versus">
     <h2>Next to the other tools</h2>
     <Facts rivals={rivals} keys={['host', 'code', 'limits', 'warmup', 'leads', 'channels', 'posts']} />
+  </section>
+  <section class="versus" id="plans">
+    <h2>We run it for you</h2>
+    <Plans />
   </section>
   <Install />
   <Questions questions={questions} heading="Before you send" />

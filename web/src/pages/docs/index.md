@@ -32,6 +32,10 @@ The Overview and the other reports count days in the time zone of the workspace.
 
 [Connect ViceVox](/docs/vicevox) to choose which accounts your team can use. Send a post now or schedule it for later.
 
+## Your plan
+
+[Plans and billing](/docs/billing) explains the limits, how to change a plan and how to pay with crypto.
+
 ## Set up your installation
 
 - [Self-host Outhey](/docs/self-host)

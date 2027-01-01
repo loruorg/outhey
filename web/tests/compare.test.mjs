@@ -10,7 +10,7 @@ test('each comparison is complete and public', () => {
     for (const facts of [rival.facts, outhey])
       for (const { text, source } of Object.values(facts)) {
         assert.ok(text)
-        if (source) assert.match(source, /^(?:https:\/\/|\/docs\/)/)
+        if (source) assert.match(source, /^(?:https:\/\/|\/docs\/|\/pricing$)/)
       }
     assert.ok(hubMarkdown().includes(path(rival)))
   }

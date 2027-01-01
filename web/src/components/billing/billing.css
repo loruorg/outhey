@@ -1,0 +1,207 @@
+.billing {
+  display: grid;
+  gap: 24px;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: clamp(14px, 1.8vw, 24px);
+  font-variant-numeric: tabular-nums;
+}
+.billing > header,
+.bill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.billing > header h2 {
+  font-size: var(--title);
+  font-weight: 600;
+}
+.billing > header p,
+.billing > p,
+.billing small,
+.bill-more {
+  color: var(--muted);
+}
+.billing small,
+.bill-more {
+  font-size: 13px;
+}
+.billing > p[role='alert'] {
+  color: var(--bad);
+}
+.bill-more {
+  margin-top: 12px;
+}
+.billing a {
+  color: var(--accent);
+  font-weight: 540;
+}
+.bill-bar {
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}
+.bill-bar:empty {
+  display: none;
+}
+.bill-bar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.bill-bar select {
+  min-height: var(--control);
+  padding-left: 12px;
+  background-color: var(--quiet);
+  color: var(--ink);
+}
+.bill-usage,
+.bill-plans {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.bill-use {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--muted);
+}
+.bill-use strong {
+  font-size: 22px;
+  font-weight: 620;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.bill-use i {
+  height: 5px;
+  margin-block: 4px;
+  border-radius: 5px;
+  background: var(--quiet);
+  overflow: hidden;
+}
+.bill-use i::before {
+  content: '';
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: translateX(calc((var(--share) - 1) * 100%));
+  transition: transform 0.3s var(--ease-out);
+}
+.bill-use.near i::before {
+  background: var(--sun);
+}
+.bill-use.full i::before {
+  background: var(--rose);
+}
+.bill-plans > li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--paper);
+}
+.bill-plans > .current,
+.bill-plans > .chosen {
+  background: var(--soft);
+}
+.bill-plans > li > div {
+  flex: 1;
+  padding: 18px;
+  border-radius: 15px;
+  background: var(--surface);
+}
+.bill-plans h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.bill-plans p {
+  margin: 6px 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.bill-plans b {
+  margin-right: 2px;
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.bill-plans ul {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.bill-plans ul li {
+  display: flex;
+  gap: 8px;
+}
+.bill-plans ul svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.bill-plans button,
+.bill-state {
+  --control: 38px;
+}
+.bill-plans button span {
+  opacity: 0.85;
+}
+.bill-plans .secondary {
+  background: var(--surface);
+}
+.bill-state {
+  display: grid;
+  place-items: center;
+  min-height: var(--control);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.bill-plans small {
+  padding: 0 12px 8px;
+  text-align: center;
+  text-wrap: balance;
+}
+.billing table {
+  width: 100%;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.billing :is(th, td) {
+  padding-block: 9px;
+  text-align: left;
+}
+.billing th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.billing td {
+  border-top: 1px solid var(--rule);
+}
+.billing :is(th, td):last-child {
+  text-align: right;
+}
+.billing td a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (max-width: 760px) {
+  .bill-usage,
+  .bill-plans {
+    grid-template-columns: 1fr;
+  }
+  .billing :is(th, td):nth-child(3) {
+    display: none;
+  }
+}

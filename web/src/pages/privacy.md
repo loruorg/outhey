@@ -5,7 +5,7 @@ description: How Outhey uses account data and mail, who can process it, and how 
 ---
 # Privacy policy
 
-December 31, 2026
+January 1, 2027
 
 Internet Technology Services LLC, a US company, runs Outhey. Contact [support@outhey.com](mailto:support@outhey.com). For a self-hosted installation, contact the server operator.
 
@@ -14,6 +14,8 @@ Internet Technology Services LLC, a US company, runs Outhey. Contact [support@ou
 Our servers receive your IP address, browser details and the page you visit. We use this information for security and visit statistics.
 
 We keep account details, sign-in IDs, profiles and content. This can include messages, contact records, form responses, delivery events and interactions with campaign emails.
+
+If you buy a plan, a payment company takes your payment details. We keep what you bought, when, and the amount, but not your card number.
 
 We process credentials and account IDs for services you connect. These services receive the data needed for your requests, such as a social post and its schedule, a contact to sync, or text for an AI draft.
 
@@ -25,7 +27,7 @@ We use this data to give you what you ask for, to keep Outhey safe, to improve i
 
 ## Who else gets it
 
-What you make public is public. Companies that host Outhey, protect it, send its mail, or run its AI features process data for us. We can also share data when the law requires it, to protect our rights, or with a new owner of Outhey.
+What you make public is public. Companies that host Outhey, protect it, send its mail, take its payments, or run its AI features process data for us. We can also share data when the law requires it, to protect our rights, or with a new owner of Outhey.
 
 We do not sell your data or share it for advertising.
 

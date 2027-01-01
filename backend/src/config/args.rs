@@ -527,30 +527,17 @@ pub(crate) struct ConfigArgs {
     #[arg(long, env = "STRIPE_SECRET_KEY", global = true)]
     pub(crate) stripe_secret_key: Option<SecretString>,
 
-    /// Stripe publishable key. The only Stripe value exposed to the browser.
-    #[arg(long, env = "STRIPE_PUBLISHABLE_KEY", global = true)]
-    pub(crate) stripe_publishable_key: Option<String>,
-
     /// Stripe webhook signing secret.
     #[arg(long, env = "STRIPE_WEBHOOK_SECRET", global = true)]
     pub(crate) stripe_webhook_secret: Option<SecretString>,
 
-    /// Plan catalogue file. A file, not env vars, because it is a table.
-    #[arg(long, env = "TP_BILLING_PLANS_PATH", global = true)]
-    pub(crate) billing_plans_path: Option<PathBuf>,
+    /// Address of a Turmite server that takes crypto payments. Empty means cards only.
+    #[arg(long, env = "TURMITE_URL", global = true)]
+    pub(crate) turmite_url: Option<String>,
 
-    /// Show the Stripe customer portal link.
-    #[arg(long, env = "TP_BILLING_PORTAL_ENABLED", global = true, default_value = "true", value_parser = parse_bool)]
-    pub(crate) billing_portal_enabled: bool,
-
-    /// Trial length in days.
-    #[arg(
-        long,
-        env = "TP_BILLING_TRIAL_DAYS",
-        global = true,
-        default_value = "0"
-    )]
-    pub(crate) billing_trial_days: u32,
+    /// API key of the project on that server.
+    #[arg(long, env = "TURMITE_API_KEY", global = true)]
+    pub(crate) turmite_api_key: Option<SecretString>,
 
     /// How long past a failed payment before entitlements are reduced.
     #[arg(long, env = "TP_BILLING_GRACE_PERIOD", global = true, default_value = "7d", value_parser = parse_duration)]

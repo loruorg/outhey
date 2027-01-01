@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { api, getSession, RequestError, type Session, type Role } from '../../lib/session'
+import { dollars, plans } from '../../data/pricing'
+import { rememberedPlan, rememberPlan } from '../billing/model'
 
 export const titles = {
   login: 'Sign in',
@@ -140,6 +142,7 @@ export default function Access({ page }: { page: Page }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState('')
+  const [plan, setPlan] = useState<string | null>(null)
 
   useEffect(() => {
     const onLink = () => {
@@ -148,6 +151,10 @@ export default function Access({ page }: { page: Page }) {
     window.addEventListener('hashchange', onLink)
     let active = true
     const token = (linkRef.current ||= readLink())
+    if (page === 'register') {
+      rememberPlan(new URLSearchParams(location.search).get('plan'))
+      setPlan(rememberedPlan())
+    }
     setLink(token)
     setError('')
     if (page === 'login' || page === 'invite') {
@@ -317,8 +324,9 @@ export default function Access({ page }: { page: Page }) {
       Sign out
     </button>
   ) : (
-    <a href="/app">Open workspace</a>
+    <a href="/app">Open Outhey</a>
   )
+  const wanted = plans.find((entry) => entry.key === plan)
   const verificationAction = pending ? 'Resend verification link' : 'Send verification link'
   if (done)
     return (
@@ -399,6 +407,11 @@ export default function Access({ page }: { page: Page }) {
         <p>
           {invite.inviter_name || 'An administrator'} invited you to join {invite.workspace_name} as{' '}
           {invite.role === 'editor' || invite.role === 'admin' ? 'an' : 'a'} {invite.role}.
+        </p>
+      )}
+      {step === 'register' && !invite && wanted && (
+        <p>
+          {wanted.name} costs {dollars(wanted.monthlyCents)} a month. You pay after you verify your email.
         </p>
       )}
       {step === 'setup' && <p>This account manages the server and owns the first workspace.</p>}

@@ -1,24 +1,10 @@
-//! Task #78 blockers 2 and 3, run as the role the deployment is supposed to use.
+//! `jobs::webhook_deliver::sweep`, run as the role that a hardened deployment uses.
 //!
-//! # The two defects this file holds down
+//! Under a bare `WorkspaceScope::system()` a tenant table shows **zero rows** to `outhey_app`, and a
+//! sweep reads zero as "nothing to do". The sweep joins `webhook`, so no stalled delivery was ever
+//! revived.
 //!
-//! Both were instance-wide statements under a bare `WorkspaceScope::system()`
-//! that read a tenant table with no `tp_is_system()` policy arm. As
-//! `outhey_app` — `rolsuper = f`, `rolbypassrls = f` — such a statement does
-//! not fail; it returns **zero rows**, and every caller in this tree reads zero
-//! as "nothing to do".
-//!
-//! 1. **`jobs::webhook_deliver::sweep`** joined `webhook`, so no stalled
-//!    delivery was ever revived. A delivery the queue gave up on therefore never
-//!    reached its retry ceiling and never dead-lettered: the operator was told
-//!    nothing at all.
-//! 2. **`services::billing`'s customer resolution** read `workspace_subscription`
-//!    with no tenant predicate. It is the fallback used when `stripe_object_map`
-//!    has no row — an older build's binding, or one repaired by hand — so on
-//!    exactly the instances an upgrade meets, every inbound Stripe webhook
-//!    resolved to no workspace and was recorded `ignored`.
-//!
-//! # The trap in the first one, which is why the test is shaped this way
+//! # The trap, which is why the test is shaped this way
 //!
 //! The same statement's second tenant-table guard is a **`not exists`** over
 //! `webhook_dead_letter`. A row nobody can see makes `not exists` **true**: the
@@ -38,15 +24,6 @@
 //! differ **only** in whether a dead-letter row exists, so a fix that repaired
 //! one half and not the other fails here rather than shipping.
 //!
-//! # Why the second test seeds five thousand workspaces
-//!
-//! The customer resolution walks the estate. A walk with a page and no
-//! continuation would answer "no such customer" for every workspace past the
-//! page — the same silent zero in a new place — and would pass on a small
-//! database. So the test puts its own workspace *past*
-//! [`WORKSPACES_PER_SWEEP`] and refuses to run if it is not there, following
-//! `tests/sweep_rotation.rs`.
-//!
 //! # What makes any of it evidence
 //!
 //! Every assertion below runs over a pool authenticated as
@@ -62,33 +39,13 @@
     clippy::indexing_slicing,
     reason = "an assertion that cannot fail loudly is not an assertion"
 )]
-// One `eprintln!`, for the estate census the second test's verdict depends on:
-// "the customer resolved" and "the estate was too small for that to mean
-// anything" are the same green, and the reader has to be able to tell them
-// apart without a debugger.
-#![allow(
-    clippy::print_stderr,
-    reason = "the estate census is the second test's context, not noise"
-)]
 
 mod common;
 
 use common::{CREATE_PROBE_ROLE_SQL, RESTRICTED_PASSWORD, RESTRICTED_ROLE};
 
 use sqlx::{PgPool, Row as _};
-use tp_db::repo::sweep::WORKSPACES_PER_SWEEP;
 use tp_domain::ids::WorkspaceId;
-
-/// The slug prefix of this file's filler workspaces, so [`cleanup`] finds them
-/// all — including any a crashed run left behind. Distinct from
-/// `tests/sweep_rotation.rs`'s `sweepfill-`: two files deleting each other's
-/// estate mid-run is a flake nobody would enjoy diagnosing.
-const FILLER_SLUG: &str = "custfill-";
-
-/// How far past the page the seeded estate reaches, matching
-/// `tests/sweep_rotation.rs`: enough margin that workspaces left behind by other
-/// binaries cannot put the marker back inside the first page.
-const OVERSHOOT: i64 = 253;
 
 #[test]
 fn the_probe_role_literals_match_the_constants() {
@@ -102,7 +59,7 @@ fn the_probe_role_literals_match_the_constants() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Blocker 2 — the stalled-delivery sweep, and the guard that used to fail open
+// The stalled-delivery sweep, and the guard that used to fail open
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// One sweep, two deliveries on the same endpoint, one difference between them.
@@ -239,116 +196,6 @@ async fn the_webhook_sweep_revives_a_stalled_delivery_and_still_refuses_a_dead_l
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Blocker 3 — resolving a Stripe customer from the subscription table
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// A Stripe webhook for a customer bound by an older build, in a workspace past
-/// the first page of the estate.
-///
-/// `stripe_object_map` is left empty on purpose: that is the whole definition of
-/// this fallback. The event is ingested and processed through the production
-/// entry points, and the assertion is on the **effect** — the `stripe_event` row
-/// names the workspace and an `invoice_snapshot` landed in it — rather than on a
-/// return value, because `Applied::Ignored` is also `Ok`.
-#[cfg(feature = "billing")]
-#[tokio::test]
-#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
-async fn a_stripe_customer_past_the_first_page_still_resolves_to_its_workspace() {
-    use secrecy::SecretString;
-
-    /// A throwaway signing secret. Never written to a file the deployment reads.
-    const SECRET: &str = "whsec_rls_descent_probe_not_a_real_secret";
-
-    let owner_dsn = common::require_database_url();
-    let owner_pool = PgPool::connect(&owner_dsn)
-        .await
-        .expect("the test database is reachable");
-    let app_dsn = require_probe_dsn(&owner_pool, &owner_dsn).await;
-
-    // ── 1. An estate larger than one page, with this test's workspace last. ─
-    let workspace = seed_estate_past_the_page(&owner_pool, &owner_dsn).await;
-
-    // ── 2. The binding an older build left: a subscription and no map row. ──
-    let customer = format!("cus_rls{}", uuid::Uuid::now_v7().simple());
-    let invoice = format!("in_rls{}", uuid::Uuid::now_v7().simple());
-    seed_subscription(&owner_pool, workspace, &customer).await;
-
-    assert_eq!(
-        count_text(
-            &owner_pool,
-            "select count(*) from workspace_subscription where stripe_customer_id = $1",
-            &customer,
-        )
-        .await,
-        1,
-        "POSITIVE CONTROL FAILED: the subscription this test just inserted is not there \
-         as the owner"
-    );
-    assert_eq!(
-        count_text(
-            &owner_pool,
-            "select count(*) from stripe_object_map where object_type = 'customer' \
-               and stripe_id = $1",
-            &customer,
-        )
-        .await,
-        0,
-        "`stripe_object_map` already binds this customer, so the fast path would answer \
-         and the fallback under test would never run"
-    );
-
-    // ── 3. The production path, as `outhey_app`. ──────────────────────────
-    let app_ctx = common::TestCtx::on(app_dsn)
-        .with_config(|config| {
-            config.billing.enabled = true;
-            config.billing.stripe_webhook_secret = Some(SecretString::from(SECRET));
-        })
-        .with_system_clock()
-        .build();
-    assert_role_cannot_bypass_rls(app_ctx.pool()).await;
-
-    let event_id = deliver_invoice_finalized(&app_ctx, SECRET, &customer, &invoice).await;
-
-    // ── 4. The effect, read back as the owner. ──────────────────────────────
-    let row = sqlx::query("select status, workspace_id, error from stripe_event where id = $1")
-        .bind(&event_id)
-        .fetch_one(&owner_pool)
-        .await
-        .expect("the ingested event row is there");
-    let status: String = row.get("status");
-    let resolved: Option<uuid::Uuid> = row.get("workspace_id");
-    let error: Option<serde_json::Value> = row.get("error");
-
-    assert_eq!(
-        resolved,
-        Some(workspace.as_uuid()),
-        "a Stripe webhook for a customer bound only by `workspace_subscription` resolved \
-         to {resolved:?} instead of workspace {workspace:?}. As `outhey_app` the \
-         fallback read zero rows, `on_invoice` returned `Applied::Ignored`, and the \
-         instance answered Stripe 200 having applied nothing — the invoice, the dunning \
-         state and the dispute suspension all silently lost. Event status `{status}`, \
-         error {error:?}."
-    );
-    assert_eq!(
-        status, "processed",
-        "the event resolved to a workspace but finished `{status}`: {error:?}"
-    );
-    assert_eq!(
-        count_text(
-            &owner_pool,
-            "select count(*) from invoice_snapshot where stripe_invoice_id = $1",
-            &invoice,
-        )
-        .await,
-        1,
-        "the event was recorded `processed` but left no `invoice_snapshot` row. A status \
-         column is a report; this is the effect."
-    );
-
-    cleanup(&owner_pool).await;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Fixtures
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -440,134 +287,6 @@ async fn seed_endpoint(pool: &PgPool, workspace: WorkspaceId, endpoint: uuid::Uu
     .expect("the endpoint seeds as the owner");
 }
 
-/// One signed `invoice.finalized` through the production entry points.
-///
-/// Both halves matter and neither is a shortcut: `ingest_webhook` is what
-/// verifies the signature and stores the event, and `process_event` is what
-/// resolves the customer — the resolution under test. Returns the event id so
-/// the caller can read the effect back as the owner.
-async fn deliver_invoice_finalized(
-    app_ctx: &tp_app::AppCtx,
-    secret: &str,
-    customer: &str,
-    invoice: &str,
-) -> String {
-    let service = tp_app::services::billing::BillingService::new(app_ctx.clone());
-    let event_id = format!("evt_rls{}", uuid::Uuid::now_v7().simple());
-    let body = serde_json::json!({
-        "id": event_id,
-        "type": "invoice.finalized",
-        "livemode": false,
-        "data": { "object": {
-            "id": invoice,
-            "customer": customer,
-            "status": "open",
-            "currency": "usd",
-        } },
-    })
-    .to_string();
-    let timestamp = chrono::Utc::now().timestamp();
-    let signature = format!(
-        "t={timestamp},v1={}",
-        tp_app::services::billing::sign_payload(secret.as_bytes(), timestamp, body.as_bytes())
-    );
-
-    service
-        .ingest_webhook(body.as_bytes(), &signature)
-        .await
-        .expect("a correctly signed event is accepted");
-    service
-        .process_event(&event_id)
-        .await
-        .expect("the stored event is applied");
-    event_id
-}
-
-/// An estate larger than one page, returning a workspace **past** the page.
-///
-/// Split out of the test only to keep it under the line limit, but the refusal
-/// at the end is the load-bearing part: on a database whose estate is already
-/// larger than this seeds, or one another binary is shrinking underneath it, the
-/// marker workspace can land inside the first page — and then the test would
-/// pass on a walk that never continues past one. That is a refusal, not a skip.
-async fn seed_estate_past_the_page(owner_pool: &PgPool, owner_dsn: &str) -> WorkspaceId {
-    cleanup(owner_pool).await;
-    let owner_ctx = common::ctx_with_database(owner_dsn.to_owned());
-    let base = common::register_owner(&owner_ctx, "custbase").await;
-    let live_before = live_workspaces(owner_pool).await;
-    let needed = (WORKSPACES_PER_SWEEP + OVERSHOOT - live_before).max(0);
-    seed_filler(owner_pool, needed, base.user.id).await;
-    // Registered after the filler, so its UUIDv7 sorts behind every one of
-    // them: the newest end of the estate, which a single page never reaches.
-    let owner = common::register_owner(&owner_ctx, "custpast").await;
-    let workspace = owner.workspace_id;
-
-    let (rank, live) = rank_of(owner_pool, workspace).await;
-    eprintln!(
-        "rls_webhook_billing_descent: estate is {live} live workspaces ({needed} seeded \
-         here); this workspace is number {rank}; the page is {WORKSPACES_PER_SWEEP}"
-    );
-    assert!(
-        rank > WORKSPACES_PER_SWEEP,
-        "this test's workspace is number {rank} of {live}, inside the first page of \
-         {WORKSPACES_PER_SWEEP}. The resolution would then be reachable by a single \
-         un-continued page and this test would pass on code that only ever looks at \
-         one — it is the estate that is too small, not the walk that is right."
-    );
-    workspace
-}
-
-/// The binding an older build left behind: a subscription naming the customer,
-/// and deliberately no `stripe_object_map` row.
-async fn seed_subscription(pool: &PgPool, workspace: WorkspaceId, customer: &str) {
-    sqlx::query(
-        "insert into workspace_subscription \
-           (workspace_id, plan_key, status, stripe_customer_id, stripe_subscription_id) \
-         values ($1, 'self_hosted', 'active', $2, $3)",
-    )
-    .bind(workspace.as_uuid())
-    .bind(customer)
-    .bind(format!("sub_{}", uuid::Uuid::now_v7().simple()))
-    .execute(pool)
-    .await
-    .expect("the subscription seeds as the owner");
-}
-
-/// Insert `count` live workspaces in one statement.
-///
-/// Time-ordered ids by construction, which is what makes them sort ahead of the
-/// workspace registered afterwards. (`uuidv7()` is PostgreSQL 18; this schema
-/// targets 17.)
-async fn seed_filler(pool: &PgPool, count: i64, owner: tp_domain::ids::UserId) {
-    if count <= 0 {
-        return;
-    }
-    let ids: Vec<uuid::Uuid> = (0..count).map(|_| uuid::Uuid::now_v7()).collect();
-    let slugs: Vec<String> = ids.iter().map(|id| format!("{FILLER_SLUG}{id}")).collect();
-    let names: Vec<String> = ids.iter().map(|id| format!("custfill {id}")).collect();
-    sqlx::query(
-        "insert into workspace (id, name, slug, owner_user_id) \
-         select t.id, t.name, t.slug, $4::uuid \
-           from unnest($1::uuid[], $2::text[], $3::text[]) as t(id, name, slug)",
-    )
-    .bind(&ids)
-    .bind(&names)
-    .bind(&slugs)
-    .bind(owner.as_uuid())
-    .execute(pool)
-    .await
-    .expect("the filler workspaces seed");
-}
-
-/// Remove this file's filler workspaces, and only this file's.
-async fn cleanup(pool: &PgPool) {
-    sqlx::query("delete from workspace where slug like $1")
-        .bind(format!("{FILLER_SLUG}%"))
-        .execute(pool)
-        .await
-        .expect("the filler workspaces are removable");
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Reads
 // ─────────────────────────────────────────────────────────────────────────────
@@ -639,14 +358,6 @@ async fn count(pool: &PgPool, sql: &'static str, bind: uuid::Uuid) -> i64 {
         .expect("the count runs")
 }
 
-async fn count_text(pool: &PgPool, sql: &'static str, bind: &str) -> i64 {
-    sqlx::query_scalar(sql)
-        .bind(bind)
-        .fetch_one(pool)
-        .await
-        .expect("the count runs")
-}
-
 /// Run `sql` under `WorkspaceScope::system_for(workspace)`, written the way
 /// `WorkspaceScope::apply` writes it.
 async fn count_under_system_for(
@@ -672,24 +383,4 @@ async fn count_under_system_for(
         .fetch_one(&mut *conn)
         .await
         .expect("the count runs")
-}
-
-async fn live_workspaces(pool: &PgPool) -> i64 {
-    sqlx::query_scalar("select count(*) from workspace where deleted_at is null")
-        .fetch_one(pool)
-        .await
-        .expect("the estate is countable")
-}
-
-/// Where this workspace sits in the order every descent enumerates in.
-async fn rank_of(pool: &PgPool, workspace: WorkspaceId) -> (i64, i64) {
-    let row = sqlx::query(
-        "select (select count(*) from workspace where deleted_at is null and id <= $1) as rank, \
-                (select count(*) from workspace where deleted_at is null) as live",
-    )
-    .bind(workspace.as_uuid())
-    .fetch_one(pool)
-    .await
-    .expect("the workspace census is readable");
-    (row.get("rank"), row.get("live"))
 }

@@ -16,7 +16,7 @@
 //!    database on a transaction where any query would error — is in
 //!    `entitlement_enforcement.rs`.
 //! 2. **No outbound HTTP client is constructed.**
-//!    `tp_app::services::billing::stripe_clients_constructed()` counts every
+//!    `tp_app::services::billing::stripe::clients_constructed()` counts every
 //!    `stripe::Client` this process has ever built. It must still be zero after
 //!    the whole billing surface has been exercised.
 //! 3. **Nothing touches the database.** The context here holds a lazy pool
@@ -38,8 +38,8 @@
     clippy::indexing_slicing
 )]
 
-use tp_app::entitlement::{Entitlements, Metric, Resolved, Status, Tier};
-use tp_app::services::billing::{BillingService, stripe_clients_constructed};
+use tp_app::entitlement::{Entitlements, Resolved, Status, Tier};
+use tp_app::services::billing::{BillingError, BillingService};
 use tp_db::WorkspaceScope;
 use tp_db::tx::Actor;
 use tp_domain::ids::WorkspaceId;
@@ -90,7 +90,6 @@ async fn every_entitlement_check_passes_when_billing_is_disabled() {
          the same thing"
     );
     assert!(!resolved.read_only);
-    assert!(!resolved.hard_stop);
     assert_eq!(resolved.banner, None);
     assert!(resolved.may_write());
 
@@ -102,10 +101,6 @@ async fn every_entitlement_check_passes_when_billing_is_disabled() {
     assert!(resolved.check_mailboxes(huge, 1).is_allowed());
     assert!(resolved.check_members(huge, 1).is_allowed());
     assert!(resolved.check_workspaces(huge, 1).is_allowed());
-    assert!(
-        !resolved.is_over_allowance(huge),
-        "there is no allowance to be over"
-    );
 }
 
 /// `entitlement.rs`, read as text. The `enforce` guards are the only ceiling
@@ -181,90 +176,43 @@ fn the_service_no_longer_carries_a_second_unreachable_copy_of_the_guards() {
     }
 }
 
+/// The reads answer without a query and without a client, and each change is refused.
 #[tokio::test]
-async fn credits_never_block_anything_when_billing_is_disabled() {
-    // A self-hosted operator pays their verification vendor directly. There is
-    // no balance to draw down, so a reservation is a no-op rather than a refusal
-    // — the alternative would be a credit system that stops a self-hoster using
-    // their own API key.
+async fn the_billing_service_reaches_nobody_when_billing_is_disabled() {
     let service = service();
     let workspace = workspace();
     let scope = scope(workspace);
 
-    service
-        .reserve_credits(&scope, workspace, "verification", 1_000_000, "ref:1")
-        .await
-        .expect("a reservation is a no-op with billing off");
-    service
-        .commit_credits(
-            &scope,
-            workspace,
-            "verification",
-            1_000_000,
-            "ref:1",
-            "test",
-            serde_json::json!({}),
-        )
-        .await
-        .expect("a commit is a no-op with billing off");
-    service
-        .release_credits(&scope, workspace, "verification", "ref:1")
-        .await
-        .expect("a release is a no-op with billing off");
-}
-
-#[tokio::test]
-async fn no_outbound_http_client_is_ever_constructed() {
-    let service = service();
-    let workspace = workspace();
-    let scope = scope(workspace);
-
-    // Exercise the whole surface a running self-hosted instance would touch.
-    let _ = service.entitlements(&scope, workspace).await;
-    let _ = service.subscription(&scope, workspace).await;
-    let _ = service.invoices(&scope, workspace, 10).await;
-    let _ = service.seed_catalogue().await;
-    let _ = service
-        .reserve_credits(&scope, workspace, "ai", 10, "ref:2")
-        .await;
-
-    assert_eq!(
-        stripe_clients_constructed(),
-        0,
-        "a self-hosted install constructed a Stripe HTTP client. Nothing here \
-         may phone home: not a licence check, not a telemetry ping, not a \
-         catalogue refresh."
-    );
-}
-
-#[tokio::test]
-async fn the_subscription_surface_answers_without_a_stripe_account() {
-    let service = service();
-    let workspace = workspace();
-    let scope = scope(workspace);
-
-    assert!(
-        service
-            .subscription(&scope, workspace)
-            .await
-            .expect("must not query")
-            .is_none(),
-        "there is no subscription, and asking for one is not an error"
-    );
+    let state = service.state(&scope, workspace).await.expect("no query");
+    assert!(state.subscription.is_none() && !state.covered);
     assert!(
         service
             .invoices(&scope, workspace, 50)
             .await
-            .expect("must not query")
-            .is_empty(),
-        "an empty history, not a failure"
+            .expect("no query")
+            .is_empty()
     );
-    assert_eq!(
-        service.seed_catalogue().await.expect("must not query"),
-        0,
-        "a self-hosted install keeps the single `self_hosted` plan row the \
-         migration created and seeds no price list"
-    );
+    service
+        .require_plan(&scope, workspace)
+        .await
+        .expect("nothing is refused");
+    assert!(!service.takes_crypto());
+
+    let buyer = tp_app::services::billing::Buyer::default();
+    assert!(matches!(
+        service.checkout(workspace, &buyer, "growth").await,
+        Err(BillingError::Disabled)
+    ));
+    assert!(matches!(
+        service.buy_months(workspace, "growth", 1).await,
+        Err(BillingError::Disabled)
+    ));
+    assert!(matches!(
+        service.sync(workspace).await,
+        Err(BillingError::Disabled)
+    ));
+    #[cfg(feature = "billing")]
+    assert_eq!(tp_app::services::billing::stripe::clients_constructed(), 0);
 }
 
 #[test]
@@ -293,16 +241,10 @@ fn the_self_hosted_plan_row_has_no_limits_at_all() {
     let tier = Tier::SELF_HOSTED;
     assert_eq!(tier.emails, None);
     assert_eq!(tier.contacts, None);
-    assert_eq!(tier.mailboxes, None);
-    assert_eq!(tier.seats, None);
     assert_eq!(tier.workspaces, None);
     assert!(
         tier.entitlements().is_unlimited(),
         "the self-hosted tier is the one row that must never acquire a number"
-    );
-    assert!(
-        !tier.hard_stops(),
-        "a self-hosted instance has nothing to stop at"
     );
 }
 
@@ -316,15 +258,4 @@ fn a_forgotten_lookup_fails_open_rather_than_locking_an_operator_out() {
     assert!(Resolved::default().limits.is_unlimited());
     assert!(Resolved::default().may_write());
     assert!(!Resolved::default().billing_enabled);
-}
-
-#[test]
-fn warmup_traffic_is_never_billed_on_any_instance() {
-    // Charging for warmup would penalise exactly the cautious sending behaviour
-    // the product requires, so the metric exists and is explicitly unmetered.
-    assert!(!Metric::EmailsWarmup.is_metered());
-    assert!(
-        Metric::parse("emails_warmup").is_some(),
-        "it is still tracked — that is how the exclusion is provable"
-    );
 }

@@ -5,9 +5,9 @@
 //! Five things that are related only because Stripe is the reason all five
 //! exist, and that are kept apart everywhere else:
 //!
-//! 1. **The plan catalogue** — `plan` and `plan_price`. Instance-wide, RLS
-//!    exempt, editable by the operator. A self-hosted install ships exactly one
-//!    row (`self_hosted`) whose every limit column is `NULL`.
+//! 1. **Who pays** — `workspace.plan_workspace_id`. One plan covers the workspace
+//!    that pays and the workspaces that its owner added, and `plan_usage` counts
+//!    the emails of all of them.
 //! 2. **Subscription state** — `workspace_subscription` and the resolved
 //!    `entitlement` row. The second is a *cache* of the first crossed with the
 //!    plan: the request path reads `entitlement` and nothing else, which is what
@@ -49,387 +49,39 @@ use uuid::Uuid;
 use crate::error::DbError;
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Plan catalogue
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// One tier of the published plan catalogue.
-///
-/// Every `*_included` column is nullable and **`NULL` means unlimited,
-/// everywhere, without exception**. That is the column-level expression of
-/// "a self-hosted install is unlimited", and it is why the `self_hosted` row
-/// leaves all of them unset rather than setting them very high.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct PlanRow {
-    /// Stable key: `self_hosted`, `free`, `starter`, `growth`, `scale`,
-    /// `enterprise`.
-    pub key: String,
-    /// Display name.
-    pub name: String,
-    /// Upgrade/downgrade direction. Higher outranks lower.
-    pub rank: i16,
-    /// Whether the plan appears in `GET /billing/plans`.
-    pub visible: bool,
-    /// Trial length, in days. Zero means no trial.
-    pub trial_days: i32,
-    /// Emails per period. `None` is unlimited.
-    pub emails_included: Option<i64>,
-    /// Stored contacts. `None` is unlimited.
-    pub contacts_included: Option<i64>,
-    /// Sub-workspaces. `None` is unlimited.
-    pub workspaces_included: Option<i32>,
-    /// Connected mailboxes. `None` is unlimited.
-    pub mailboxes_included: Option<i32>,
-    /// Seats. `None` is unlimited, which is what every paid tier sets.
-    pub seats_included: Option<i32>,
-    /// Verification credits per period.
-    pub verification_included: Option<i64>,
-    /// Enrichment credits per period.
-    pub enrichment_included: Option<i64>,
-    /// AI credits per period.
-    pub ai_included: Option<i64>,
-    /// Inbox-placement tests per period.
-    pub placement_included: Option<i32>,
-    /// Email overage, in cents per thousand. `None` means no overage is sold on
-    /// this tier, which for Free means a hard stop.
-    pub overage_email_per_k_cents: Option<i32>,
-    /// Service features only. **No software capability is ever gated.**
-    pub features: Vec<String>,
-    /// `file`, `stripe` or `manual`.
-    pub source: String,
-    /// The Stripe Product, when one has been mapped.
-    pub stripe_product_id: Option<String>,
-    /// Last change.
-    pub updated_at: DateTime<Utc>,
-}
-
-macro_rules! plan_columns {
-    () => {
-        "key, name, rank, visible, trial_days, emails_included, contacts_included, \
-         workspaces_included, mailboxes_included, seats_included, verification_included, \
-         enrichment_included, ai_included, placement_included, overage_email_per_k_cents, \
-         features, source, stripe_product_id, updated_at"
-    };
-}
-
-/// One price for one plan, in one currency, on one term.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct PlanPriceRow {
-    /// The plan this price buys.
-    pub plan_key: String,
-    /// `monthly` or `annual`.
-    pub term: String,
-    /// ISO 4217, lowercase.
-    pub currency: String,
-    /// The amount, in the currency's minor unit.
-    pub unit_amount_cents: i32,
-    /// The Stripe `lookup_key`. **The application resolves prices by this and
-    /// never by `price_…`**, so a price can be replaced without a deploy.
-    pub lookup_key: String,
-    /// The resolved Stripe Price, once mapped.
-    pub stripe_price_id: Option<String>,
-    /// Whether it may still be bought.
-    pub active: bool,
-}
-
-/// Every plan in the catalogue, ordered by rank.
-///
-/// `plan` is registered RLS-exempt: it is the published catalogue and it is
-/// identical for every tenant.
-pub async fn list_plans(conn: &mut PgConnection) -> Result<Vec<PlanRow>, DbError> {
-    sqlx::query_as::<_, PlanRow>(concat!(
-        "select ",
-        plan_columns!(),
-        " from plan order by rank, key"
-    ))
-    .fetch_all(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// One plan by key.
-pub async fn get_plan(conn: &mut PgConnection, key: &str) -> Result<Option<PlanRow>, DbError> {
-    sqlx::query_as::<_, PlanRow>(concat!(
-        "select ",
-        plan_columns!(),
-        " from plan where key = $1"
-    ))
-    .bind(key)
-    .fetch_optional(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// What an operator's plan catalogue file, or a Stripe Product sync, supplies.
-#[derive(Debug, Clone)]
-pub struct PlanUpsert {
-    /// Stable key.
-    pub key: String,
-    /// Display name.
-    pub name: String,
-    /// Upgrade/downgrade direction.
-    pub rank: i16,
-    /// Whether it appears in the catalogue endpoint.
-    pub visible: bool,
-    /// Trial length in days.
-    pub trial_days: i32,
-    /// Emails per period. `None` is unlimited, on this and every field below.
-    pub emails_included: Option<i64>,
-    /// Stored contacts.
-    pub contacts_included: Option<i64>,
-    /// Sub-workspaces.
-    pub workspaces_included: Option<i32>,
-    /// Mailboxes.
-    pub mailboxes_included: Option<i32>,
-    /// Seats.
-    pub seats_included: Option<i32>,
-    /// Verification credits.
-    pub verification_included: Option<i64>,
-    /// Enrichment credits.
-    pub enrichment_included: Option<i64>,
-    /// AI credits.
-    pub ai_included: Option<i64>,
-    /// Placement tests.
-    pub placement_included: Option<i32>,
-    /// Email overage in cents per thousand.
-    pub overage_email_per_k_cents: Option<i32>,
-    /// Service features.
-    pub features: Vec<String>,
-    /// `file`, `stripe` or `manual`.
-    pub source: String,
-    /// The Stripe Product, when known.
-    pub stripe_product_id: Option<String>,
-}
-
-/// Insert or replace one catalogue row.
-///
-/// Used by the plan-catalogue loader at boot and by the Product sync. The row's
-/// `source` records which, so an operator can tell a hand-edited plan from one
-/// Stripe owns.
-pub async fn upsert_plan(
-    conn: &mut PgConnection,
-    plan: &PlanUpsert,
-    now: DateTime<Utc>,
-) -> Result<PlanRow, DbError> {
-    sqlx::query_as::<_, PlanRow>(concat!(
-        "insert into plan (key, name, rank, visible, trial_days, emails_included, \
-             contacts_included, workspaces_included, mailboxes_included, seats_included, \
-             verification_included, enrichment_included, ai_included, placement_included, \
-             overage_email_per_k_cents, features, source, stripe_product_id, updated_at) \
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) \
-         on conflict (key) do update set \
-             name = excluded.name, rank = excluded.rank, visible = excluded.visible, \
-             trial_days = excluded.trial_days, \
-             emails_included = excluded.emails_included, \
-             contacts_included = excluded.contacts_included, \
-             workspaces_included = excluded.workspaces_included, \
-             mailboxes_included = excluded.mailboxes_included, \
-             seats_included = excluded.seats_included, \
-             verification_included = excluded.verification_included, \
-             enrichment_included = excluded.enrichment_included, \
-             ai_included = excluded.ai_included, \
-             placement_included = excluded.placement_included, \
-             overage_email_per_k_cents = excluded.overage_email_per_k_cents, \
-             features = excluded.features, source = excluded.source, \
-             stripe_product_id = coalesce(excluded.stripe_product_id, plan.stripe_product_id), \
-             updated_at = excluded.updated_at \
-         returning ",
-        plan_columns!()
-    ))
-    .bind(&plan.key)
-    .bind(&plan.name)
-    .bind(plan.rank)
-    .bind(plan.visible)
-    .bind(plan.trial_days)
-    .bind(plan.emails_included)
-    .bind(plan.contacts_included)
-    .bind(plan.workspaces_included)
-    .bind(plan.mailboxes_included)
-    .bind(plan.seats_included)
-    .bind(plan.verification_included)
-    .bind(plan.enrichment_included)
-    .bind(plan.ai_included)
-    .bind(plan.placement_included)
-    .bind(plan.overage_email_per_k_cents)
-    .bind(&plan.features)
-    .bind(&plan.source)
-    .bind(plan.stripe_product_id.as_deref())
-    .bind(now)
-    .fetch_one(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// Every active price for a plan.
-pub async fn prices_for_plan(
-    conn: &mut PgConnection,
-    plan_key: &str,
-) -> Result<Vec<PlanPriceRow>, DbError> {
-    sqlx::query_as::<_, PlanPriceRow>(
-        "select plan_key, term, currency, unit_amount_cents, lookup_key, stripe_price_id, active \
-           from plan_price where plan_key = $1 and active order by term, currency",
-    )
-    .bind(plan_key)
-    .fetch_all(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// The price a checkout session should use.
-///
-/// Resolved by `(plan, term, currency)` because that is what a client asks for;
-/// the row it returns carries the `lookup_key`, which is what the Stripe call
-/// actually sends.
-pub async fn find_price(
-    conn: &mut PgConnection,
-    plan_key: &str,
-    term: &str,
-    currency: &str,
-) -> Result<Option<PlanPriceRow>, DbError> {
-    sqlx::query_as::<_, PlanPriceRow>(
-        "select plan_key, term, currency, unit_amount_cents, lookup_key, stripe_price_id, active \
-           from plan_price \
-          where plan_key = $1 and term = $2 and currency = $3 and active",
-    )
-    .bind(plan_key)
-    .bind(term)
-    .bind(currency)
-    .fetch_optional(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// The plan a Stripe price belongs to.
-///
-/// Resolved by `lookup_key` first and by `stripe_price_id` second, which is the
-/// order the application must always use: a `price_…` can be replaced in the
-/// dashboard, a `lookup_key` is the stable name we chose.
-pub async fn plan_key_for_price(
-    conn: &mut PgConnection,
-    lookup_key: Option<&str>,
-    stripe_price_id: Option<&str>,
-) -> Result<Option<String>, DbError> {
-    let row: Option<(String,)> = sqlx::query_as(
-        "select plan_key from plan_price \
-          where ($1::text is not null and lookup_key = $1) \
-             or ($2::text is not null and stripe_price_id = $2) \
-          order by (lookup_key = $1) desc \
-          limit 1",
-    )
-    .bind(lookup_key)
-    .bind(stripe_price_id)
-    .fetch_optional(conn)
-    .await?;
-    Ok(row.map(|(key,)| key))
-}
-
-/// The advisory-lock key that serialises the catalogue seed across processes.
-///
-/// `0x7EA1_C47A` — the same `TEA1` prefix as the migration runner's
-/// `0x7EA1_9111` (`migrate::MIGRATION_LOCK_KEY`), with `C47A` for *catalogue*,
-/// and deliberately a different value: the seed must be able to run while
-/// nothing is migrating, and must not queue behind a long index build.
-///
-/// A single 64-bit key, not the `(classid, objid)` pair the runtime singletons
-/// use, because those two lock spaces are separate in PostgreSQL and this must
-/// not collide with a running scheduler's lock.
-pub const CATALOGUE_SEED_LOCK: i64 = 0x7EA1_C47A;
-
-/// Hold [`CATALOGUE_SEED_LOCK`] for the remainder of the caller's transaction.
-///
-/// # Why the seed needs a lock at all when every write is an upsert
-///
-/// [`upsert_plan`] and [`upsert_price`] are both `on conflict … do update`, so
-/// no individual write can fail or lose a row however many processes run it.
-/// That makes each *statement* safe and says nothing about the *set*: several
-/// nodes of a rolling deploy seed at once, and without a lock their statements
-/// interleave, so a reader between them — the boot price audit, or `doctor` —
-/// can observe a catalogue that is half written and report prices as
-/// unconfigured that are about to exist.
-///
-/// `pg_advisory_xact_lock` makes the whole seed one critical section and is
-/// released by commit or rollback, with no path that leaks it. The wait is
-/// bounded by the pool's `statement_timeout`, and the section it guards is a
-/// dozen single-row upserts, so a node that queues behind another waits
-/// milliseconds.
-///
-/// It also removes the last way this could deadlock: two nodes taking row locks
-/// on the same catalogue rows in different orders. They cannot, because only
-/// one of them is inside at a time.
-pub async fn lock_catalogue_seed(conn: &mut PgConnection) -> Result<(), DbError> {
-    sqlx::query("select pg_advisory_xact_lock($1)")
-        .bind(CATALOGUE_SEED_LOCK)
-        .execute(conn)
-        .await?;
-    Ok(())
-}
-
-/// Insert or replace one price.
-pub async fn upsert_price(
-    conn: &mut PgConnection,
-    price: &PlanPriceRow,
-) -> Result<PlanPriceRow, DbError> {
-    sqlx::query_as::<_, PlanPriceRow>(
-        "insert into plan_price \
-             (plan_key, term, currency, unit_amount_cents, lookup_key, stripe_price_id, active) \
-         values ($1,$2,$3,$4,$5,$6,$7) \
-         on conflict (plan_key, term, currency) do update set \
-             unit_amount_cents = excluded.unit_amount_cents, \
-             lookup_key = excluded.lookup_key, \
-             stripe_price_id = coalesce(excluded.stripe_price_id, plan_price.stripe_price_id), \
-             active = excluded.active \
-         returning plan_key, term, currency, unit_amount_cents, lookup_key, stripe_price_id, \
-                   active",
-    )
-    .bind(&price.plan_key)
-    .bind(&price.term)
-    .bind(&price.currency)
-    .bind(price.unit_amount_cents)
-    .bind(&price.lookup_key)
-    .bind(price.stripe_price_id.as_deref())
-    .bind(price.active)
-    .fetch_one(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
 // Subscription and entitlement
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// One workspace's subscription, as Stripe last told us it was.
+/// One workspace's subscription, as the payment service last reported it.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct SubscriptionRow {
-    /// Tenant.
+    /// The workspace that pays.
     pub workspace_id: WorkspaceId,
-    /// The plan currently billed.
+    /// `stripe`, or `prepaid` for time that was bought in advance.
+    pub provider: String,
+    /// The plan.
     pub plan_key: String,
-    /// `trialing` | `active` | `past_due` | `unpaid` | `canceled` | `paused` |
-    /// `self_hosted`.
+    /// `trialing` | `active` | `past_due` | `unpaid` | `canceled` | `paused` | `self_hosted`.
     pub status: String,
     /// The Stripe Customer.
     pub stripe_customer_id: Option<String>,
     /// The Stripe Subscription.
     pub stripe_subscription_id: Option<String>,
-    /// `monthly` or `annual`.
-    pub term: Option<String>,
     /// ISO 4217, lowercase.
     pub currency: Option<String>,
-    /// Start of the current billing period — also the `usage_period` key.
+    /// Start of the current billing period, which is also the `plan_usage` key.
     pub current_period_start: Option<DateTime<Utc>>,
     /// End of the current billing period.
     pub current_period_end: Option<DateTime<Utc>>,
-    /// When the trial ends.
-    pub trial_end: Option<DateTime<Utc>>,
-    /// Whether it stops at period end.
+    /// Whether it stops at the end of the period.
     pub cancel_at_period_end: bool,
-    /// Dunning grace. Inside it, `past_due` applies **full** limits.
+    /// While this is in the future, a failed payment changes no limit.
     pub grace_until: Option<DateTime<Utc>>,
-    /// The mid-cycle-downgrade rule: honour the *old* capacity until this
-    /// instant even though `plan_key` already reads lower.
-    pub effective_entitlements_until: Option<DateTime<Utc>>,
-    /// What it was before the downgrade.
-    pub previous_plan_key: Option<String>,
-    /// Last successful reconcile with Stripe.
+    /// The plan that follows at the end of the period.
+    pub next_plan_key: Option<String>,
+    /// Set while a card dispute is open.
+    pub suspended_at: Option<DateTime<Utc>>,
+    /// The moment at which the payment service was asked for this state.
     pub synced_at: Option<DateTime<Utc>>,
     /// Created.
     pub created_at: DateTime<Utc>,
@@ -439,18 +91,57 @@ pub struct SubscriptionRow {
 
 macro_rules! subscription_columns {
     () => {
-        "workspace_id, plan_key, status, stripe_customer_id, stripe_subscription_id, term, \
-         currency, current_period_start, current_period_end, trial_end, cancel_at_period_end, \
-         grace_until, effective_entitlements_until, previous_plan_key, synced_at, created_at, \
-         updated_at"
+        "workspace_id, provider, plan_key, status, stripe_customer_id, stripe_subscription_id, \
+         currency, current_period_start, current_period_end, cancel_at_period_end, grace_until, \
+         next_plan_key, suspended_at, synced_at, created_at, updated_at"
     };
 }
 
-/// The workspace's subscription, or `None` when it has never had one.
+/// The workspace whose plan covers this one. It is the workspace itself when no other pays.
+pub async fn plan_workspace(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<WorkspaceId, DbError> {
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("select coalesce(plan_workspace_id, id) from workspace where id = $1")
+            .bind(workspace.as_uuid())
+            .fetch_optional(conn)
+            .await?;
+    Ok(row.map_or(workspace, |(id,)| WorkspaceId::from_uuid(id)))
+}
+
+/// Let another workspace pay for this one.
+pub async fn cover_workspace(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    payer: WorkspaceId,
+) -> Result<(), DbError> {
+    sqlx::query("update workspace set plan_workspace_id = $2 where id = $1 and id <> $2")
+        .bind(workspace.as_uuid())
+        .bind(payer.as_uuid())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// How many live workspaces one plan covers, the payer included.
 ///
-/// `None` is not an error and never becomes one: a workspace with no
-/// subscription row on a billing-enabled instance is on Free, and on a
-/// self-hosted instance this function is never called at all.
+// outhey:cross-tenant-ok a count over `workspace`, which the system scope may read.
+pub async fn covered_workspaces(
+    conn: &mut PgConnection,
+    payer: WorkspaceId,
+) -> Result<i64, DbError> {
+    let (count,): (i64,) = sqlx::query_as(
+        "select count(*) from workspace \
+          where (id = $1 or plan_workspace_id = $1) and deleted_at is null",
+    )
+    .bind(payer.as_uuid())
+    .fetch_one(conn)
+    .await?;
+    Ok(count)
+}
+
+/// The subscription of this workspace itself, or `None` when it never had one.
 pub async fn get_subscription(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -466,101 +157,357 @@ pub async fn get_subscription(
     .map_err(DbError::from)
 }
 
-/// Everything a webhook knows about a subscription after it has been resolved.
+/// The subscription that covers this workspace, whichever workspace pays.
+pub async fn covering_subscription(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<Option<SubscriptionRow>, DbError> {
+    let payer = plan_workspace(&mut *conn, workspace).await?;
+    get_subscription(conn, payer).await
+}
+
+/// What the payment service reports about a subscription.
 #[derive(Debug, Clone)]
 pub struct SubscriptionUpsert {
-    /// Tenant.
+    /// The workspace that pays.
     pub workspace_id: WorkspaceId,
-    /// The plan now billed.
+    /// `stripe` or `prepaid`.
+    pub provider: &'static str,
+    /// The plan.
     pub plan_key: String,
-    /// The Stripe status, mapped one-to-one.
+    /// The state, mapped one to one.
     pub status: String,
     /// The Stripe Customer.
     pub stripe_customer_id: Option<String>,
     /// The Stripe Subscription.
     pub stripe_subscription_id: Option<String>,
-    /// `monthly` or `annual`.
-    pub term: Option<String>,
     /// ISO 4217, lowercase.
     pub currency: Option<String>,
-    /// Period start.
+    /// Start of the period.
     pub current_period_start: Option<DateTime<Utc>>,
-    /// Period end.
+    /// End of the period.
     pub current_period_end: Option<DateTime<Utc>>,
-    /// Trial end.
-    pub trial_end: Option<DateTime<Utc>>,
-    /// Stops at period end.
+    /// Stops at the end of the period.
     pub cancel_at_period_end: bool,
-    /// Dunning grace.
+    /// End of the grace period, when a payment failed.
     pub grace_until: Option<DateTime<Utc>>,
-    /// Old capacity honoured until.
-    pub effective_entitlements_until: Option<DateTime<Utc>>,
-    /// The plan before a downgrade.
-    pub previous_plan_key: Option<String>,
+    /// The plan that follows at the end of the period.
+    pub next_plan_key: Option<String>,
 }
 
-/// Write the subscription row, creating it if this is the first webhook.
+/// Write the subscription row, unless a later question already got its answer.
 ///
-/// `synced_at` is set unconditionally: reaching this function means Stripe just
-/// told us something, and the 24-hour reconcile trigger keys off it.
+/// `asked_at` is the moment before the question went out. Two answers can arrive in the wrong
+/// order, and the one to the later question is the newer state. Returns `None` when this answer is
+/// the older one. `suspended_at` belongs to disputes and does not change here.
 pub async fn upsert_subscription(
     conn: &mut PgConnection,
     sub: &SubscriptionUpsert,
-    now: DateTime<Utc>,
-) -> Result<SubscriptionRow, DbError> {
+    asked_at: DateTime<Utc>,
+) -> Result<Option<SubscriptionRow>, DbError> {
     sqlx::query_as::<_, SubscriptionRow>(concat!(
         "insert into workspace_subscription \
-             (workspace_id, plan_key, status, stripe_customer_id, stripe_subscription_id, \
-              term, currency, current_period_start, current_period_end, trial_end, \
-              cancel_at_period_end, grace_until, effective_entitlements_until, \
-              previous_plan_key, synced_at, created_at, updated_at) \
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$15) \
+             (workspace_id, provider, plan_key, status, stripe_customer_id, \
+              stripe_subscription_id, currency, current_period_start, current_period_end, \
+              cancel_at_period_end, grace_until, next_plan_key, synced_at, created_at, \
+              updated_at) \
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$13) \
          on conflict (workspace_id) do update set \
-             plan_key = excluded.plan_key, status = excluded.status, \
+             provider = excluded.provider, plan_key = excluded.plan_key, status = excluded.status, \
              stripe_customer_id = coalesce(excluded.stripe_customer_id, \
                                            workspace_subscription.stripe_customer_id), \
-             stripe_subscription_id = coalesce(excluded.stripe_subscription_id, \
-                                               workspace_subscription.stripe_subscription_id), \
-             term = coalesce(excluded.term, workspace_subscription.term), \
+             stripe_subscription_id = excluded.stripe_subscription_id, \
              currency = coalesce(excluded.currency, workspace_subscription.currency), \
-             current_period_start = coalesce(excluded.current_period_start, \
-                                             workspace_subscription.current_period_start), \
-             current_period_end = coalesce(excluded.current_period_end, \
-                                           workspace_subscription.current_period_end), \
-             trial_end = excluded.trial_end, \
+             current_period_start = excluded.current_period_start, \
+             current_period_end = excluded.current_period_end, \
              cancel_at_period_end = excluded.cancel_at_period_end, \
-             grace_until = excluded.grace_until, \
-             effective_entitlements_until = excluded.effective_entitlements_until, \
-             previous_plan_key = excluded.previous_plan_key, \
+             grace_until = excluded.grace_until, next_plan_key = excluded.next_plan_key, \
              synced_at = excluded.synced_at, updated_at = excluded.updated_at \
+           where workspace_subscription.synced_at is null \
+              or workspace_subscription.synced_at <= excluded.synced_at \
          returning ",
         subscription_columns!()
     ))
     .bind(sub.workspace_id.as_uuid())
+    .bind(sub.provider)
     .bind(&sub.plan_key)
     .bind(&sub.status)
     .bind(sub.stripe_customer_id.as_deref())
     .bind(sub.stripe_subscription_id.as_deref())
-    .bind(sub.term.as_deref())
     .bind(sub.currency.as_deref())
     .bind(sub.current_period_start)
     .bind(sub.current_period_end)
-    .bind(sub.trial_end)
     .bind(sub.cancel_at_period_end)
     .bind(sub.grace_until)
-    .bind(sub.effective_entitlements_until)
-    .bind(sub.previous_plan_key.as_deref())
-    .bind(now)
-    .fetch_one(conn)
+    .bind(sub.next_plan_key.as_deref())
+    .bind(asked_at)
+    .fetch_optional(conn)
     .await
     .map_err(DbError::from)
 }
 
+/// Stop a workspace for a card dispute, or let it continue.
+pub async fn set_suspended(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<Option<SubscriptionRow>, DbError> {
+    sqlx::query_as::<_, SubscriptionRow>(concat!(
+        "update workspace_subscription set suspended_at = $2, updated_at = $3 \
+          where workspace_id = $1 returning ",
+        subscription_columns!()
+    ))
+    .bind(workspace.as_uuid())
+    .bind(at)
+    .bind(now)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Claim the reminder that a prepaid plan ends soon. `true` for the one caller that sends it.
+pub async fn claim_end_reminder(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    due_since: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let done = sqlx::query(
+        "update workspace_subscription set reminded_at = $3 \
+          where workspace_id = $1 and (reminded_at is null or reminded_at < $2)",
+    )
+    .bind(workspace.as_uuid())
+    .bind(due_since)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// The name of a workspace and the address of its owner.
+pub async fn owner_contact(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<Option<(String, String)>, DbError> {
+    sqlx::query_as(
+        "select w.name, u.email from workspace w join app_user u on u.id = w.owner_user_id \
+          where w.id = $1 and w.deleted_at is null",
+    )
+    .bind(workspace.as_uuid())
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Months of a plan, bought in advance.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PlanOrderRow {
+    /// The order number that the payment server gets.
+    pub id: Uuid,
+    /// The workspace that pays.
+    pub workspace_id: WorkspaceId,
+    /// The plan.
+    pub plan_key: String,
+    /// `time`, or `upgrade` for a move of the running time to a larger plan.
+    pub kind: String,
+    /// How many months it pays for.
+    pub months: i16,
+    /// The price, in US cents.
+    pub amount_cents: i32,
+    /// The payment page.
+    pub invoice_url: Option<String>,
+    /// The payment that paid it.
+    pub payment_id: Option<String>,
+    /// Opened.
+    pub created_at: DateTime<Utc>,
+    /// Paid.
+    pub paid_at: Option<DateTime<Utc>>,
+    /// Began to count.
+    pub starts_at: Option<DateTime<Utc>>,
+    /// Sent back.
+    pub refunded_at: Option<DateTime<Utc>>,
+}
+
+macro_rules! plan_order_columns {
+    () => {
+        "id, workspace_id, plan_key, kind, months, amount_cents, invoice_url, payment_id, \
+         created_at, paid_at, starts_at, refunded_at"
+    };
+}
+
+/// Open an order.
+pub async fn insert_plan_order(
+    conn: &mut PgConnection,
+    order: &PlanOrderRow,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "insert into plan_order \
+             (id, workspace_id, plan_key, kind, months, amount_cents, created_at) \
+         values ($1,$2,$3,$4,$5,$6,$7)",
+    )
+    .bind(order.id)
+    .bind(order.workspace_id.as_uuid())
+    .bind(&order.plan_key)
+    .bind(&order.kind)
+    .bind(order.months)
+    .bind(order.amount_cents)
+    .bind(order.created_at)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Keep the address of the payment page.
+pub async fn set_plan_order_page(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    order: Uuid,
+    page: &str,
+) -> Result<(), DbError> {
+    sqlx::query("update plan_order set invoice_url = $3 where workspace_id = $1 and id = $2")
+        .bind(workspace.as_uuid())
+        .bind(order)
+        .bind(page)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// One order by its number.
+///
+// outhey:cross-tenant-ok a payment names its order and no workspace. Each write that follows runs
+// inside `WorkspaceScope::system_for(..)` for the workspace of this row.
+pub async fn find_plan_order(
+    conn: &mut PgConnection,
+    order: Uuid,
+) -> Result<Option<PlanOrderRow>, DbError> {
+    sqlx::query_as::<_, PlanOrderRow>(concat!(
+        "select ",
+        plan_order_columns!(),
+        " from plan_order where id = $1"
+    ))
+    .bind(order)
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// The orders of a workspace, oldest first.
+pub async fn plan_orders(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<Vec<PlanOrderRow>, DbError> {
+    sqlx::query_as::<_, PlanOrderRow>(concat!(
+        "select ",
+        plan_order_columns!(),
+        " from plan_order where workspace_id = $1 and paid_at is not null \
+           order by starts_at nulls last, paid_at, id limit 500"
+    ))
+    .bind(workspace.as_uuid())
+    .fetch_all(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Mark an order as paid. `false` when another payment already paid it.
+pub async fn pay_plan_order(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    order: Uuid,
+    payment: &str,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let done = sqlx::query(
+        "update plan_order set paid_at = coalesce(paid_at, $4), payment_id = $3 \
+          where workspace_id = $1 and id = $2 and (payment_id is null or payment_id = $3)",
+    )
+    .bind(workspace.as_uuid())
+    .bind(order)
+    .bind(payment)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Take an order back. Only a refund of the payment that paid it counts.
+pub async fn refund_plan_order(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    order: Uuid,
+    payment: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "update plan_order set refunded_at = coalesce(refunded_at, $4) \
+          where workspace_id = $1 and id = $2 and payment_id = $3",
+    )
+    .bind(workspace.as_uuid())
+    .bind(order)
+    .bind(payment)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Let the paid orders that wait begin.
+pub async fn start_plan_orders(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "update plan_order set starts_at = $2 \
+          where workspace_id = $1 and paid_at is not null and starts_at is null",
+    )
+    .bind(workspace.as_uuid())
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Count emails against the plan that covers this workspace.
+pub async fn add_plan_emails(
+    conn: &mut PgConnection,
+    payer: WorkspaceId,
+    period_start: DateTime<Utc>,
+    emails: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "insert into plan_usage (plan_workspace_id, period_start, emails) values ($1,$2,$3) \
+         on conflict (plan_workspace_id, period_start) \
+             do update set emails = plan_usage.emails + excluded.emails",
+    )
+    .bind(payer.as_uuid())
+    .bind(period_start)
+    .bind(emails.max(0))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The emails that one plan sent in one period, over all its workspaces.
+pub async fn plan_emails(
+    conn: &mut PgConnection,
+    payer: WorkspaceId,
+    period_start: DateTime<Utc>,
+) -> Result<i64, DbError> {
+    let row: Option<(i64,)> = sqlx::query_as(
+        "select emails from plan_usage where plan_workspace_id = $1 and period_start = $2",
+    )
+    .bind(payer.as_uuid())
+    .bind(period_start)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map_or(0, |(emails,)| emails))
+}
+
 /// The resolved entitlement row — **the only table the request path reads.**
 ///
-/// Every limit is nullable and `None` is unlimited. `hard_stop` is true only for
-/// `trialing` and Free; `read_only` only after grace has expired or on
-/// `unpaid`/`canceled`.
+/// Every limit is nullable and `None` is unlimited.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct EntitlementRow {
     /// Tenant.
@@ -581,14 +528,12 @@ pub struct EntitlementRow {
     pub seats_limit: Option<i32>,
     /// Service features, by entitlement `lookup_key`.
     pub features: Vec<String>,
-    /// Whether exceeding the email allowance stops sending outright.
-    pub hard_stop: bool,
     /// Whether every write that affects sending is refused.
     pub read_only: bool,
     /// The in-app banner to show, if any.
     pub banner: Option<String>,
-    /// Old capacity honoured until this instant.
-    pub effective_until: Option<DateTime<Utc>>,
+    /// The end of a plan that was paid in advance.
+    pub ends_at: Option<DateTime<Utc>>,
     /// Dunning grace.
     pub grace_until: Option<DateTime<Utc>>,
     /// `file`, `stripe` or `override`.
@@ -602,15 +547,12 @@ pub struct EntitlementRow {
 macro_rules! entitlement_columns {
     () => {
         "workspace_id, plan_key, status, emails_limit, contacts_limit, workspaces_limit, \
-         mailboxes_limit, seats_limit, features, hard_stop, read_only, banner, effective_until, \
-         grace_until, source, override_note, resolved_at"
+         mailboxes_limit, seats_limit, features, read_only, banner, ends_at, grace_until, \
+         source, override_note, resolved_at"
     };
 }
 
-/// The workspace's resolved entitlements.
-///
-/// One indexed single-row read on a `fillfactor = 70` table. This is the whole
-/// cost of enforcement on the request path.
+/// The limits that cover this workspace, whichever workspace pays.
 pub async fn get_entitlement(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -618,7 +560,8 @@ pub async fn get_entitlement(
     sqlx::query_as::<_, EntitlementRow>(concat!(
         "select ",
         entitlement_columns!(),
-        " from entitlement where workspace_id = $1"
+        " from entitlement where workspace_id = \
+          (select coalesce(plan_workspace_id, id) from workspace where id = $1)"
     ))
     .bind(workspace.as_uuid())
     .fetch_optional(conn)
@@ -626,32 +569,27 @@ pub async fn get_entitlement(
     .map_err(DbError::from)
 }
 
-/// Write the resolved entitlements.
+/// Write the limits that a subscription gives.
 ///
-/// Called from the webhook path and the nightly reconcile, never from a request.
-/// `override_note` is preserved across a Stripe-sourced refresh so an operator's
-/// manual grant is not silently erased by the next webhook.
+/// A row that an operator wrote (`source = 'override'`) stays as it is.
 pub async fn upsert_entitlement(
     conn: &mut PgConnection,
     row: &EntitlementRow,
-) -> Result<EntitlementRow, DbError> {
-    sqlx::query_as::<_, EntitlementRow>(concat!(
+) -> Result<(), DbError> {
+    sqlx::query(concat!(
         "insert into entitlement (",
         entitlement_columns!(),
-        ") values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) \
+        ") values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) \
          on conflict (workspace_id) do update set \
              plan_key = excluded.plan_key, status = excluded.status, \
              emails_limit = excluded.emails_limit, contacts_limit = excluded.contacts_limit, \
              workspaces_limit = excluded.workspaces_limit, \
              mailboxes_limit = excluded.mailboxes_limit, seats_limit = excluded.seats_limit, \
-             features = excluded.features, hard_stop = excluded.hard_stop, \
-             read_only = excluded.read_only, banner = excluded.banner, \
-             effective_until = excluded.effective_until, grace_until = excluded.grace_until, \
-             source = excluded.source, \
-             override_note = coalesce(excluded.override_note, entitlement.override_note), \
+             features = excluded.features, read_only = excluded.read_only, \
+             banner = excluded.banner, ends_at = excluded.ends_at, \
+             grace_until = excluded.grace_until, source = excluded.source, \
              resolved_at = excluded.resolved_at \
-         returning ",
-        entitlement_columns!()
+           where entitlement.source <> 'override'"
     ))
     .bind(row.workspace_id.as_uuid())
     .bind(&row.plan_key)
@@ -662,17 +600,16 @@ pub async fn upsert_entitlement(
     .bind(row.mailboxes_limit)
     .bind(row.seats_limit)
     .bind(&row.features)
-    .bind(row.hard_stop)
     .bind(row.read_only)
     .bind(row.banner.as_deref())
-    .bind(row.effective_until)
+    .bind(row.ends_at)
     .bind(row.grace_until)
     .bind(&row.source)
     .bind(row.override_note.as_deref())
     .bind(row.resolved_at)
-    .fetch_one(conn)
-    .await
-    .map_err(DbError::from)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -743,50 +680,20 @@ pub async fn workspace_for_stripe_object(
     Ok(row.and_then(|(id,)| id).map(WorkspaceId::from_uuid))
 }
 
-/// Whether **this** workspace's subscription names this Stripe customer.
-///
-/// The fallback for [`workspace_for_stripe_object`] when the map has no row —
-/// which happens when the binding was created by an older build or repaired by
-/// hand.
-///
-/// # Why it takes a workspace (task #78)
-///
-/// It used to be `select workspace_id from workspace_subscription where
-/// stripe_customer_id = $1` with no tenant predicate, run under a bare
-/// `WorkspaceScope::system()`. `workspace_subscription`'s only policy is
-/// `workspace_id = tp_current_workspace()`, which is `null` under that scope, so
-/// as `outhey_app` the statement returned **zero rows** and every Stripe
-/// webhook for an unmapped customer resolved to no workspace at all. Measured on
-/// a 5,301-workspace database with one subscription seeded: owner 1 row,
-/// `outhey_app` under the bare scope 0, `outhey_app` under
-/// `system_for(workspace)` 1.
-///
-/// The repair is the per-workspace descent of task #71 rather than a
-/// `tp_is_system()` arm on `workspace_subscription`: an arm would let any
-/// system-scoped connection read every tenant's billing. `services::billing`
-/// walks the estate and asks this question once per workspace, inside that
-/// workspace's own scope, where the ordinary tenant policy admits the row.
-///
-/// `workspace_id = $1` is therefore both the descent's key and the predicate a
-/// deployment whose role bypasses row-level security still obeys.
-///
-/// # Errors
-///
-/// Any database failure.
-pub async fn workspace_owns_stripe_customer(
+/// The Stripe Customer of a workspace, when it has one.
+pub async fn customer_of_workspace(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    customer_id: &str,
-) -> Result<bool, DbError> {
-    let row: Option<(Uuid,)> = sqlx::query_as(
-        "select workspace_id from workspace_subscription \
-          where workspace_id = $1 and stripe_customer_id = $2",
+) -> Result<Option<String>, DbError> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "select stripe_id from stripe_object_map \
+          where workspace_id = $1 and object_type = 'customer' \
+          order by created_at desc limit 1",
     )
     .bind(workspace.as_uuid())
-    .bind(customer_id)
     .fetch_optional(conn)
     .await?;
-    Ok(row.is_some())
+    Ok(row.map(|(id,)| id))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1491,240 +1398,9 @@ pub async fn recompute_period_total(
     })
 }
 
-/// One closed hour, summed across shards, ready for the meter outbox.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct ClosedHour {
-    /// The metric key.
-    pub metric: String,
-    /// The hour.
-    pub bucket_hour: DateTime<Utc>,
-    /// The sum across all sixteen shards.
-    pub value: i64,
-}
-
-/// Hours old enough to be final, for one workspace, that are not yet queued.
-///
-/// "Old enough" is at least one hour past, so a batch that landed late has
-/// already been written. Runs inside the workspace's own scope, so RLS applies
-/// exactly as it does on the request path.
-pub async fn closed_hours(
-    conn: &mut PgConnection,
-    workspace: WorkspaceId,
-    metrics: &[String],
-    before: DateTime<Utc>,
-    limit: i64,
-) -> Result<Vec<ClosedHour>, DbError> {
-    sqlx::query_as::<_, ClosedHour>(
-        "select b.metric, b.bucket_hour, sum(b.count)::bigint as value \
-           from usage_bucket b \
-          where b.workspace_id = $1 and b.metric = any($2) and b.bucket_hour < $3 \
-            and not exists ( \
-                select 1 from stripe_meter_outbox o \
-                 where o.workspace_id = b.workspace_id and o.metric = b.metric \
-                   and o.bucket_hour = b.bucket_hour) \
-          group by b.metric, b.bucket_hour \
-          having sum(b.count) > 0 \
-          order by b.bucket_hour \
-          limit $4",
-    )
-    .bind(workspace.as_uuid())
-    .bind(metrics)
-    .bind(before)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-    .map_err(DbError::from)
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // The Stripe meter outbox
 // ═══════════════════════════════════════════════════════════════════════════
-
-/// One hour of one metric, waiting to be shipped to a Stripe meter.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct MeterOutboxRow {
-    /// Tenant.
-    pub workspace_id: WorkspaceId,
-    /// The metric key, which is also the Stripe meter's `event_name`.
-    pub metric: String,
-    /// The hour this value covers. Becomes the meter event's `timestamp`.
-    pub bucket_hour: DateTime<Utc>,
-    /// The value.
-    pub value: i64,
-    /// The customer to bill.
-    pub stripe_customer_id: String,
-    /// `{workspace}:{metric}:{unix_hour}`. **Stripe deduplicates on this**, so a
-    /// retried or double-run shipper cannot double-bill.
-    pub identifier: String,
-    /// When it was accepted by Stripe.
-    pub shipped_at: Option<DateTime<Utc>>,
-    /// How many times shipping has been tried.
-    pub attempts: i16,
-    /// Why the last attempt failed.
-    pub last_error: Option<Json<serde_json::Value>>,
-}
-
-/// Queue one hour for shipping.
-///
-/// Idempotent on the primary key: the closer can run twice over the same hour
-/// and the second run changes nothing.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the row's composite key plus the customer it bills; every argument \
-              is a distinct column of one insert"
-)]
-pub async fn enqueue_meter_event(
-    conn: &mut PgConnection,
-    workspace: WorkspaceId,
-    metric: &str,
-    bucket_hour: DateTime<Utc>,
-    value: i64,
-    customer_id: &str,
-    now: DateTime<Utc>,
-) -> Result<bool, DbError> {
-    let identifier = meter_identifier(workspace, metric, bucket_hour);
-    let inserted: Option<(String,)> = sqlx::query_as(
-        "insert into stripe_meter_outbox \
-             (workspace_id, metric, bucket_hour, value, stripe_customer_id, identifier, \
-              created_at) \
-         values ($1,$2,$3,$4,$5,$6,$7) \
-         on conflict (workspace_id, metric, bucket_hour) do nothing \
-         returning identifier",
-    )
-    .bind(workspace.as_uuid())
-    .bind(metric)
-    .bind(bucket_hour)
-    .bind(value)
-    .bind(customer_id)
-    .bind(&identifier)
-    .bind(now)
-    .fetch_optional(conn)
-    .await?;
-    Ok(inserted.is_some())
-}
-
-/// The deduplication identifier Stripe keys meter events on.
-///
-/// `{workspace}:{metric}:{unix_hour}`. Deterministic from the row's own primary
-/// key, which is what makes it safe to recompute rather than remember — and it
-/// is stored anyway, because the column carries the unique constraint that stops
-/// a second row for the same hour ever existing.
-#[must_use]
-pub fn meter_identifier(
-    workspace: WorkspaceId,
-    metric: &str,
-    bucket_hour: DateTime<Utc>,
-) -> String {
-    format!(
-        "{}:{}:{}",
-        workspace.as_uuid(),
-        metric,
-        bucket_hour.timestamp()
-    )
-}
-
-/// Claim unshipped rows for one workspace.
-///
-/// **Claimed by workspace, not round-robin.** Stripe permits only one concurrent
-/// meter call per customer per meter, so the shipper holds one worker per
-/// workspace; interleaving customers would trip that limit under load
-/// (research-pricing.md §5.5).
-pub async fn claim_meter_events(
-    conn: &mut PgConnection,
-    workspace: WorkspaceId,
-    claimed_by: Uuid,
-    until: DateTime<Utc>,
-    now: DateTime<Utc>,
-    limit: i64,
-) -> Result<Vec<MeterOutboxRow>, DbError> {
-    sqlx::query_as::<_, MeterOutboxRow>(
-        "update stripe_meter_outbox o \
-            set claimed_by = $2, claimed_until = $3 \
-          from ( \
-              select workspace_id, metric, bucket_hour from stripe_meter_outbox \
-               where workspace_id = $1 and shipped_at is null \
-                 and (claimed_until is null or claimed_until < $4) \
-               order by bucket_hour \
-               limit $5 \
-               for update skip locked \
-          ) picked \
-          where o.workspace_id = picked.workspace_id and o.metric = picked.metric \
-            and o.bucket_hour = picked.bucket_hour \
-         returning o.workspace_id, o.metric, o.bucket_hour, o.value, o.stripe_customer_id, \
-                   o.identifier, o.shipped_at, o.attempts, o.last_error",
-    )
-    .bind(workspace.as_uuid())
-    .bind(claimed_by)
-    .bind(until)
-    .bind(now)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-    .map_err(DbError::from)
-}
-
-/// Mark one outbox row shipped.
-pub async fn mark_meter_shipped(
-    conn: &mut PgConnection,
-    workspace: WorkspaceId,
-    metric: &str,
-    bucket_hour: DateTime<Utc>,
-    now: DateTime<Utc>,
-) -> Result<(), DbError> {
-    sqlx::query(
-        "update stripe_meter_outbox \
-            set shipped_at = $4, claimed_by = null, claimed_until = null, last_error = null \
-          where workspace_id = $1 and metric = $2 and bucket_hour = $3",
-    )
-    .bind(workspace.as_uuid())
-    .bind(metric)
-    .bind(bucket_hour)
-    .bind(now)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
-/// Record a shipping failure and release the claim.
-pub async fn mark_meter_failed(
-    conn: &mut PgConnection,
-    workspace: WorkspaceId,
-    metric: &str,
-    bucket_hour: DateTime<Utc>,
-    error: &serde_json::Value,
-) -> Result<(), DbError> {
-    sqlx::query(
-        "update stripe_meter_outbox \
-            set attempts = attempts + 1, last_error = $4, \
-                claimed_by = null, claimed_until = null \
-          where workspace_id = $1 and metric = $2 and bucket_hour = $3",
-    )
-    .bind(workspace.as_uuid())
-    .bind(metric)
-    .bind(bucket_hour)
-    .bind(error)
-    .execute(conn)
-    .await?;
-    Ok(())
-}
-
-/// The oldest unshipped hour on the instance.
-///
-/// The alarm input. Stripe refuses meter events whose timestamp is more than
-/// **35 calendar days** old, so a backlog approaching thirty days means revenue
-/// is about to become unrecoverable through the meter and needs a human.
-///
-// outhey:cross-tenant-ok instance-wide backlog gauge under the system scope;
-// returns one timestamp and no tenant data.
-pub async fn oldest_unshipped_hour(
-    conn: &mut PgConnection,
-) -> Result<Option<DateTime<Utc>>, DbError> {
-    let row: Option<(Option<DateTime<Utc>>,)> =
-        sqlx::query_as("select min(bucket_hour) from stripe_meter_outbox where shipped_at is null")
-            .fetch_optional(conn)
-            .await?;
-    Ok(row.and_then(|(hour,)| hour))
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Credits
@@ -2220,35 +1896,6 @@ mod tests {
 
     fn at(unix: i64) -> DateTime<Utc> {
         DateTime::from_timestamp(unix, 0).unwrap_or_default()
-    }
-
-    #[test]
-    fn the_meter_identifier_is_stable_for_one_hour() {
-        let workspace = WorkspaceId::from_uuid(Uuid::nil());
-        let hour = at(1_770_000_000);
-        let first = meter_identifier(workspace, "emails_sent", hour);
-        let second = meter_identifier(workspace, "emails_sent", hour);
-        assert_eq!(
-            first, second,
-            "Stripe deduplicates on this string; were it not deterministic a \
-             retried shipper would bill the same hour twice"
-        );
-        assert!(first.ends_with(":1770000000"));
-    }
-
-    #[test]
-    fn the_meter_identifier_separates_metrics_and_hours() {
-        let workspace = WorkspaceId::from_uuid(Uuid::nil());
-        let hour = at(1_770_000_000);
-        let later = at(1_770_003_600);
-        assert_ne!(
-            meter_identifier(workspace, "emails_sent", hour),
-            meter_identifier(workspace, "ai_credits", hour)
-        );
-        assert_ne!(
-            meter_identifier(workspace, "emails_sent", hour),
-            meter_identifier(workspace, "emails_sent", later)
-        );
     }
 
     #[test]

@@ -24,6 +24,8 @@ export interface Session {
   }
   workspaces: Workspace[]
   active_workspace_id: string | null
+  /** This server sells plans, so a workspace needs one to send. */
+  billing_enabled: boolean
 }
 
 interface Problem {

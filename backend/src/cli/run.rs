@@ -132,14 +132,6 @@ async fn run(effective: Effective, roles: Roles) -> Result<i32> {
     check_encryption_keyring(&ctx, &keyring, key_versions).await?;
     ctx.readiness().set_encryption(true);
 
-    // 3b. The plan catalogue.
-    //
-    // Before the listener binds, so no checkout request is ever served against
-    // an empty `plan_price`, and before the price audit is spawned, so the
-    // audit judges a seeded catalogue rather than logging PRICE MISMATCH for
-    // eight rows that are about to exist.
-    seed_plan_catalogue(&ctx).await;
-
     metrics::gauge!(
         "outhey_build_info",
         "version" => ctx.build_info().version,
@@ -197,7 +189,7 @@ async fn run(effective: Effective, roles: Roles) -> Result<i32> {
     }
 
     // 4b. The price audit — loud, and deliberately not a boot gate.
-    spawn_price_audit(&ctx, &tracker, shutdown.clone());
+    spawn_price_check(&ctx, &tracker, shutdown.clone());
 
     tracker.close();
 
@@ -256,175 +248,43 @@ async fn run(effective: Effective, roles: Roles) -> Result<i32> {
     }
 }
 
-/// Bring `plan` and `plan_price` into step with the shipped tier table.
+/// Compare each plan with the price that Stripe would charge, in the background, at boot.
 ///
-/// # Why this exists, and why here
-///
-/// `BillingService::seed_catalogue` is the only thing in the product that
-/// writes `plan_price`, and nothing called it. The consequence was total and
-/// silent: `create_checkout_session` resolves the price through that table, so
-/// every tier answered `unknown_plan` on every real instance and the product
-/// could not be bought. The seeder's own doc comment argues out the three places
-/// this could live; this is the call it argues for.
-///
-/// It is **awaited, and before the listener binds**. Both matter:
-///
-/// * Awaited, because [`spawn_price_audit`] a few lines below reads
-///   `plan_price`. A seed racing the audit would make a correct instance log
-///   `PRICE MISMATCH` for eight prices at every boot, which is how a real alarm
-///   gets muted.
-/// * Before the listener, because after it a checkout request can arrive, and
-///   answering `unknown_plan` for the first few hundred milliseconds of every
-///   deploy is a lost sale nobody would ever reproduce.
-///
-/// # It warns and does not refuse, and that is a different call from the keyring
-///
-/// The keyring check above refuses to boot, because a keyring that cannot
-/// decrypt what is stored orphans every mailbox credential irrecoverably. This
-/// writes the price list. If it fails — the role cannot write the catalogue, the
-/// database went away between the schema gate and here — nothing is lost and
-/// nothing is corrupted; the instance simply cannot sell until it is fixed.
-/// Refusing to start would take sending, the inbox, the API and every export
-/// down with it, which is the same trade `billing.rs` refuses everywhere else:
-/// billing is never on a critical path. So it is loud instead — one `error`
-/// line naming the consequence — the price audit that follows reports every
-/// unconfigured price, and `outhey doctor` exits 2 while it is true.
-///
-/// Costs a self-hosted install nothing: `enabled()` is checked first, so there
-/// is no query and no write on an instance with billing off.
-async fn seed_plan_catalogue(ctx: &AppCtx) {
-    use tp_app::services::billing::BillingService;
-
-    let service = BillingService::new(ctx.clone());
+/// Checkout makes the same comparison and refuses a price that differs, so this only tells the
+/// operator early. It never stops the boot: an outage at Stripe must not stop sending, the inbox or
+/// an export. An instance with billing off makes no task and no client.
+fn spawn_price_check(ctx: &AppCtx, tracker: &TaskTracker, shutdown: CancellationToken) {
+    let service = tp_app::services::billing::BillingService::new(ctx.clone());
     if !service.enabled() {
         return;
     }
-    match service.seed_catalogue().await {
-        Ok(plans) => tracing::info!(plans, "plan catalogue seeded"),
-        Err(error) => tracing::error!(
-            %error,
-            "the plan catalogue could not be seeded. While `plan_price` is empty, \
-             `POST /billing/checkout_sessions` answers `unknown_plan` for every tier and nothing \
-             on this instance can be bought. Run `outhey doctor` — it exits 2 while this is \
-             true — and check that the database role may write `plan` and `plan_price`"
-        ),
-    }
-}
-
-/// Compare the plan catalogue against Stripe, in the background, at boot.
-///
-/// # Why this warns and does not refuse
-///
-/// A Stripe Price that disagrees with the catalogue is a wrong charge, and the
-/// first instinct is to make it a boot gate beside the keyring check above.
-/// That instinct was followed for the keyring and rejected here, and the
-/// difference is worth stating because they look alike:
-///
-/// * The keyring check reads **this instance's own database**. It cannot fail
-///   for a reason outside the operator's control, and what it prevents —
-///   silently orphaning every encrypted mailbox credential — is unrecoverable.
-/// * This check reads **api.stripe.com**. Making it a boot gate hands a third
-///   party a veto over whether this process starts. A Stripe incident, a rate
-///   limit, a key rotated an hour early or an egress rule would then stop
-///   sending, the inbox, the API and every export — none of which bill anyone.
-///   A rolling deploy would take the whole fleet down at once.
-///
-/// And a mispriced tier is recoverable: it is caught before a card is charged
-/// if anyone is watching, and refunded if not. Trading a certain total outage
-/// for a possible wrong charge is the wrong trade, so this logs at `error` on
-/// every mismatch — one line per price, each naming both amounts — publishes
-/// `outhey_billing_price_mismatches` for an alert to fire on, and keeps
-/// serving. `outhey doctor` runs the same audit and **exits 2**, which is
-/// where a deploy pipeline should gate.
-///
-/// # Considered and not done: checking inside `create_checkout_session`
-///
-/// That is the only place that could *prevent* a wrong charge rather than
-/// detect one — refuse the session when the price Stripe holds is not the price
-/// the catalogue names. It was rejected for now, and the reason is worth
-/// recording because it is a close call:
-///
-/// * It puts a second, synchronous Stripe round trip in front of a
-///   user-facing action, doubling the latency of the one request in the product
-///   where abandonment is measured in seconds.
-/// * It fails closed on a Stripe blip. Refusing a sale that would have been
-///   correct is a real cost, paid every time Stripe is slow, against a fault
-///   that is rare and bounded.
-/// * It cannot be exercised here either, so it would ship untested on the
-///   hottest path in billing.
-///
-/// The cheap version — have checkout consult the *result* of this audit from
-/// memory rather than re-asking Stripe — is the right shape and needs a cached,
-/// periodically refreshed verdict rather than a boot-time one-shot. Deliberately
-/// left for when the audit has run against a real account at least once.
-///
-/// Costs a self-hosted install nothing: [`BillingService::enabled`] is checked
-/// before the task is spawned, so no task, no query and no HTTP client exist on
-/// an instance with billing off.
-fn spawn_price_audit(ctx: &AppCtx, tracker: &TaskTracker, shutdown: CancellationToken) {
-    use tp_app::services::billing::BillingService;
-    use tp_app::services::billing_prices::PriceSeverity;
-
-    let service = BillingService::new(ctx.clone());
-    if !service.enabled() {
-        return;
-    }
-
     tracker.spawn(async move {
-        let audit = tokio::select! {
+        let checked = tokio::select! {
             biased;
             () = shutdown.cancelled() => return,
-            result = service.audit_prices() => match result {
-                Ok(audit) => audit,
-                Err(error) => {
-                    // Never silent. "The audit did not run" is a thing an
-                    // operator must be able to find in the log.
-                    tracing::warn!(
-                        %error,
-                        "the plan prices were not compared against Stripe; run `outhey doctor` \
-                         to see why"
-                    );
-                    return;
-                }
-            },
+            checked = service.check_prices() => checked,
         };
-
-        let mut mismatches = 0_u64;
-        for finding in &audit.findings {
-            if finding.severity() == PriceSeverity::Fail {
-                mismatches = mismatches.saturating_add(1);
+        let checked = match checked {
+            Ok(checked) => checked,
+            Err(error) => {
+                tracing::warn!(%error, "the plan prices were not compared with Stripe");
+                return;
+            }
+        };
+        let mut wrong = 0_u32;
+        for (plan, price) in &checked {
+            if let Err(error) = price {
+                wrong = wrong.saturating_add(1);
                 tracing::error!(
-                    leg = finding.leg.as_str(),
-                    plan = %finding.plan_key,
-                    term = %finding.term,
-                    lookup_key = %finding.lookup_key,
-                    fix = finding.fix().unwrap_or_default(),
-                    "PRICE MISMATCH: {}",
-                    finding.statement()
+                    plan = plan.key,
+                    %error,
+                    "nobody can buy this plan. Run scripts/stripe-plans.mjs"
                 );
             }
         }
-
-        // Published unconditionally, including the zero: a gauge that only
-        // appears when something is wrong cannot be alerted on with
-        // `> 0`, because `absent()` and `0` are indistinguishable to the
-        // dashboard until the first failure.
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a mismatch count is at most a few dozen; the gauge takes f64"
-        )]
-        let value = mismatches as f64;
-        metrics::gauge!("outhey_billing_price_mismatches").set(value);
-
-        if mismatches > 0 {
-            tracing::error!(
-                mismatches,
-                summary = audit.summary(),
-                "the plan catalogue and Stripe disagree about what a customer is charged. This \
-                 instance is still serving; `outhey doctor` exits 2 while it is true"
-            );
-        } else {
-            tracing::info!(summary = audit.summary(), "plan prices audited");
+        metrics::gauge!("outhey_billing_price_mismatches").set(f64::from(wrong));
+        if wrong == 0 {
+            tracing::info!(plans = checked.len(), "the plan prices match Stripe");
         }
     });
 }

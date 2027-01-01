@@ -530,25 +530,43 @@ impl MailConfig {
 }
 
 /// Stripe. Compile-linked, runtime-inert (design-backend.md §5.6).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct BillingConfig {
     /// `TP_BILLING_ENABLED`. Off means no Stripe client is constructed, no
     /// billing route is mounted, and every entitlement is unlimited.
     pub enabled: bool,
     /// `STRIPE_SECRET_KEY`.
     pub stripe_secret_key: Option<SecretString>,
-    /// `STRIPE_PUBLISHABLE_KEY`. The only Stripe value exposed to the browser.
-    pub stripe_publishable_key: Option<String>,
     /// `STRIPE_WEBHOOK_SECRET`.
     pub stripe_webhook_secret: Option<SecretString>,
-    /// `TP_BILLING_PLANS_PATH`. A file, not env vars, because it is a table.
-    pub plans_path: Option<PathBuf>,
-    /// `TP_BILLING_PORTAL_ENABLED`.
-    pub portal_enabled: bool,
-    /// `TP_BILLING_TRIAL_DAYS`.
-    pub trial_days: u32,
+    /// Where Stripe answers. Only a test changes it.
+    pub stripe_api_base: String,
+    /// The server that takes crypto payments, when there is one.
+    pub turmite: Option<TurmiteConfig>,
     /// `TP_BILLING_GRACE_PERIOD` after a failed payment.
     pub grace_period: Duration,
+}
+
+impl Default for BillingConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            stripe_secret_key: None,
+            stripe_webhook_secret: None,
+            stripe_api_base: "https://api.stripe.com".to_owned(),
+            turmite: None,
+            grace_period: Duration::from_hours(168),
+        }
+    }
+}
+
+/// A Turmite server, which takes crypto payments.
+#[derive(Debug, Clone)]
+pub struct TurmiteConfig {
+    /// `TURMITE_URL`.
+    pub url: Url,
+    /// `TURMITE_API_KEY`.
+    pub api_key: SecretString,
 }
 
 /// Bring-your-own model provider. Nothing is sent to a vendor the operator did
@@ -809,11 +827,7 @@ impl AppConfig {
                 smtp_tls: "starttls".to_owned(),
                 ..MailConfig::default()
             },
-            billing: BillingConfig {
-                portal_enabled: true,
-                grace_period: Duration::from_hours(168),
-                ..BillingConfig::default()
-            },
+            billing: BillingConfig::default(),
             llm: LlmConfig {
                 provider: "none".to_owned(),
                 timeout: Duration::from_mins(1),

@@ -10,20 +10,7 @@ pub mod agent;
 pub mod ai;
 pub mod analytics;
 pub mod audit;
-// WP-11. Declared plainly, like `retention` above: a module attached with
-// `#[path]` from elsewhere is a subsystem the binary cannot see, and this repo
-// has already lost three that way.
 pub mod billing;
-// Crypto invoicing. Declared here, plainly, for the reason the two comments
-// above give: a module the compiler cannot see is a feature that does not
-// exist, and this one has an HTTP endpoint hanging off it.
-pub mod billing_crypto;
-// The price audit: the comparison between the shipped catalogue, the
-// `plan_price` rows checkout resolves through, and what Stripe would actually
-// debit. Pure, and deliberately *not* behind the `billing` feature, so its unit
-// tests run in every build — the fetch it judges is the only part that needs a
-// live key.
-pub mod billing_prices;
 pub mod bootstrap;
 pub mod campaign;
 pub mod capacity;

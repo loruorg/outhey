@@ -40,7 +40,8 @@ use tp_db::repo::workspace::invite::{InviteFilter, InviteRefusal, InviteRow};
 use tp_db::repo::workspace::member::MemberRow;
 use tp_db::repo::workspace::{SecurityPreferences, WorkspaceRow};
 use tp_db::repo::{
-    api_key, session as session_repo, user as user_repo, workspace as workspace_repo,
+    api_key, billing as billing_repo, session as session_repo, user as user_repo,
+    workspace as workspace_repo,
 };
 use tp_db::{Actor, DbError, WorkspaceScope};
 use tp_domain::auth::session::RevocationReason;
@@ -452,65 +453,63 @@ impl WorkspaceService {
         Ok(workspace_repo::member::count(&mut conn, tenant.workspace_id).await?)
     }
 
-    /// Refuse a new workspace when the payer's plan has no room for one.
+    /// The workspace whose plan covers a new one, or a refusal when no plan has room for it.
     ///
-    /// The payer is the user's most recently active workspace: that is where
-    /// the subscription lives. A user with no workspaces at all is creating
-    /// their first, which is never refused — a plan cannot bill somebody who
-    /// has nowhere to be billed for.
-    ///
-    /// Returns `Ok(())` immediately with billing disabled, before any read.
-    async fn guard_new_workspace(&self, user_id: UserId) -> Result<(), AuthError> {
-        let billing = BillingService::new(self.ctx.clone());
-        if !billing.enabled() {
-            return Ok(());
+    /// Only a workspace that the user owns can pay, and the one they used last comes first. Returns
+    /// `None` with billing off, and for a first workspace, which gets a plan of its own.
+    async fn payer_for_new_workspace(
+        &self,
+        user_id: UserId,
+    ) -> Result<Option<WorkspaceId>, AuthError> {
+        if !BillingService::new(self.ctx.clone()).enabled() {
+            return Ok(None);
         }
         let now = self.now();
-
         let mut conn = WorkspaceScope::user(user_id)
             .acquire(self.ctx.pool())
             .await?;
-        let memberships = workspace_repo::member::workspaces_of(&mut conn, user_id).await?;
-        drop(conn);
-
-        let owned = memberships
-            .iter()
+        let mut owned: Vec<_> = workspace_repo::member::workspaces_of(&mut conn, user_id)
+            .await?
+            .into_iter()
             .filter(|(_, role, _)| *role == Role::Owner)
-            .count();
-        // Most recently active first; that is the workspace whose subscription
-        // is paying for this user.
-        let Some((payer, _, _)) = memberships
-            .iter()
-            .max_by_key(|(_, _, last_active)| *last_active)
-        else {
-            return Ok(());
-        };
+            .collect();
+        drop(conn);
+        owned.sort_by_key(|(_, _, last_active)| std::cmp::Reverse(*last_active));
 
-        let payer = *payer;
-        let mut conn = WorkspaceScope::system_for(payer)
-            .acquire(self.ctx.pool())
-            .await?;
-        let existing = u64::try_from(owned).unwrap_or(u64::MAX);
-        enforce::workspaces(&mut conn, true, payer, now, existing, 1)
-            .await
-            .map_err(quota_refusal)?;
-        Ok(())
+        let mut refusal = None;
+        for (workspace, _, _) in &owned {
+            let mut conn = WorkspaceScope::system_for(*workspace)
+                .acquire(self.ctx.pool())
+                .await?;
+            let payer = billing_repo::plan_workspace(&mut conn, *workspace).await?;
+            // The owner of a client workspace cannot spend the plan of the agency that made it.
+            if payer != *workspace {
+                continue;
+            }
+            WorkspaceScope::system().apply(&mut conn, false).await?;
+            let covered = billing_repo::covered_workspaces(&mut conn, payer).await?;
+            WorkspaceScope::system_for(payer)
+                .apply(&mut conn, false)
+                .await?;
+            let covered = u64::try_from(covered).unwrap_or(u64::MAX);
+            match enforce::workspaces(&mut conn, true, payer, now, covered, 1).await {
+                Ok(_) => return Ok(Some(payer)),
+                Err(BillingError::Db(error)) => return Err(AuthError::Db(error)),
+                // A plan that is full says more than a workspace without one.
+                Err(error) => {
+                    if refusal.is_none() || matches!(error, BillingError::QuotaExceeded { .. }) {
+                        refusal = Some(error);
+                    }
+                }
+            }
+        }
+        refusal.map_or(Ok(None), |error| Err(quota_refusal(error)))
     }
 
     /// Create a workspace, with the caller as its owner.
     ///
-    /// # The sub-workspace ceiling
-    ///
-    /// Checked before the transaction, and that is forced rather than chosen:
-    /// the transaction below runs under the **new** workspace's scope, and
-    /// forced RLS means that scope cannot read the paying workspace's
-    /// entitlement row. The number being guarded — how many workspaces this
-    /// user already owns — likewise lives outside the new tenant.
-    ///
-    /// The race this leaves is one user creating two workspaces in the same
-    /// instant and landing one over the ceiling. That is a level, not a spend,
-    /// and a level is corrected by the next daily sample rather than by
-    /// deleting somebody's workspace.
+    /// The plan of another workspace of the same owner covers it when that plan has room. Two
+    /// workspaces that are made in the same instant can land one above the limit.
     pub async fn create(
         &self,
         user_id: UserId,
@@ -527,7 +526,7 @@ impl WorkspaceService {
                 "a workspace needs a name",
             )));
         }
-        self.guard_new_workspace(user_id).await?;
+        let payer = self.payer_for_new_workspace(user_id).await?;
         let workspace_id = WorkspaceId::new();
         let zone = timezone
             .unwrap_or(&self.ctx.config().features.default_timezone)
@@ -550,6 +549,9 @@ impl WorkspaceService {
         )
         .await?;
         workspace_repo::ensure_preferences(&mut tx, workspace_id).await?;
+        if let Some(payer) = payer {
+            billing_repo::cover_workspace(&mut tx, workspace_id, payer).await?;
+        }
         audit::append(
             &mut tx,
             &audit::user_action(
@@ -635,6 +637,18 @@ impl WorkspaceService {
                 "mismatch",
                 "the confirmation must match the workspace name exactly",
             )));
+        }
+        // Deleting the workspace would leave a subscription that charges a card for nothing.
+        if billing_repo::get_subscription(&mut tx, tenant.workspace_id)
+            .await?
+            .is_some_and(|plan| {
+                plan.provider == "stripe" && plan.status != "canceled" && !plan.cancel_at_period_end
+            })
+        {
+            tx.rollback().await.ok();
+            return Err(AuthError::Conflict(
+                "Cancel the plan under Billing before you delete this workspace.",
+            ));
         }
         let days = delete_after_days
             .unwrap_or(DEFAULT_DELETE_AFTER_DAYS)

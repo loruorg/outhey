@@ -36,8 +36,7 @@ use tp_app::AppCtx;
 use tp_app::jobs::alert_evaluate::ProtectionEvaluateTick;
 use tp_app::jobs::analytics_rollup::AnalyticsRollupTick;
 use tp_app::jobs::usage_rollup::{
-    BillingReconcileTick, CreditReservationSweepTick, StripeEventSweepTick, StripeMeterShipTick,
-    UsageCloseHourTick,
+    BillingReconcileTick, CreditReservationSweepTick, StripeEventSweepTick,
 };
 use tp_app::jobs::worker::WorkerPool;
 use tp_app::scheduler::tick::{Scheduler, TickRegistry};
@@ -50,8 +49,7 @@ use tp_app::scheduler::tick::{Scheduler, TickRegistry};
 /// its own drain.
 pub(crate) async fn supervise(ctx: AppCtx, shutdown: CancellationToken) {
     let pool = WorkerPool::new(ctx.clone(), shutdown.clone());
-    let worker_id = uuid::Uuid::new_v4();
-    let scheduler = Scheduler::new(ctx.clone(), tick_registry(worker_id), shutdown.clone());
+    let scheduler = Scheduler::new(ctx.clone(), tick_registry(), shutdown.clone());
 
     tracing::info!(
         concurrency = ctx.config().worker.concurrency,
@@ -74,7 +72,7 @@ pub(crate) async fn supervise(ctx: AppCtx, shutdown: CancellationToken) {
 /// — without reaping, a worker that dies mid-job holds that job until a human
 /// notices; without partition maintenance, next month's partitions never exist
 /// and inserts start failing.
-fn tick_registry(worker_id: uuid::Uuid) -> TickRegistry {
+fn tick_registry() -> TickRegistry {
     let mut registry = TickRegistry::with_queue_maintenance();
 
     // `register` only fails on a duplicate name, and these two are distinct from
@@ -93,25 +91,13 @@ fn tick_registry(worker_id: uuid::Uuid) -> TickRegistry {
         tracing::error!(%error, "retention prune tick was not registered");
     }
 
-    // ── Metering and billing (WP-11) ────────────────────────────────────────
+    // ── Billing ─────────────────────────────────────────────────────────────
     //
-    // The first two run on **every** instance. `usage_close_hour` is what makes
-    // the analytics surface's hourly series correct, and the reservation sweeper
-    // is crash recovery for a counter an operator can see; neither makes an
-    // outbound request, and neither queues anything to Stripe.
-    //
-    // The last two carry `requires_flag = 'TP_BILLING_ENABLED'` in
-    // `scheduler_tick`, so on a self-hosted install the scheduler postpones them
-    // without ever calling the handler — and each also refuses on its own, so
-    // the guard survives whichever half a future refactor removes first.
-    if let Err(error) = registry.register(Arc::new(UsageCloseHourTick)) {
-        tracing::error!(%error, "usage roll-up tick was not registered");
-    }
+    // The reservation sweeper runs on every instance. The other two carry
+    // `requires_flag = 'TP_BILLING_ENABLED'` in `scheduler_tick`, and each also
+    // refuses on its own.
     if let Err(error) = registry.register(Arc::new(CreditReservationSweepTick)) {
         tracing::error!(%error, "credit reservation sweep was not registered");
-    }
-    if let Err(error) = registry.register(Arc::new(StripeMeterShipTick::new(worker_id))) {
-        tracing::error!(%error, "Stripe meter shipper was not registered");
     }
     if let Err(error) = registry.register(Arc::new(BillingReconcileTick)) {
         tracing::error!(%error, "billing reconciliation tick was not registered");
@@ -119,8 +105,7 @@ fn tick_registry(worker_id: uuid::Uuid) -> TickRegistry {
     // The backstop for a webhook whose processing job was lost. Without it an
     // event that arrived and was persisted — then lost its job to a killed
     // worker or a deploy — sits unfinished forever, and the payment or
-    // cancellation it carries never takes effect. `billing_reconcile` above is
-    // not this: it compares usage-metric peaks and never reads `stripe_event`.
+    // cancellation it carries takes effect a day late, with `billing_reconcile`.
     if let Err(error) = registry.register(Arc::new(StripeEventSweepTick)) {
         tracing::error!(%error, "Stripe event sweep tick was not registered");
     }
@@ -252,12 +237,10 @@ mod tests {
         // Notifications: routes new incidents to a person and flushes what
         // quiet hours held. Without it an auto-pause is silent.
         "notification_digest",
-        // Metering and billing. The last two carry `requires_flag =
+        // Billing. The last two carry `requires_flag =
         // 'TP_BILLING_ENABLED'` in the table and are postponed unread on a
         // self-hosted instance; they are still registered on every build.
-        "usage_close_hour",
         "credit_reservation_sweep",
-        "stripe_meter_ship",
         "billing_reconcile",
         // The webhook backstop. Without it a `stripe_event` row whose job was
         // lost is never retried by anything: `billing_reconcile` above only
@@ -285,8 +268,6 @@ mod tests {
         "queue_archive",
         "partition_maintenance",
         "analytics_rollup",
-        "usage_close_hour",
-        "stripe_meter_ship",
         "retention_prune",
         "webhook_sweep",
         "report_schedule",
@@ -304,7 +285,7 @@ mod tests {
     ];
 
     fn names() -> Vec<&'static str> {
-        tick_registry(uuid::Uuid::nil()).names()
+        tick_registry().names()
     }
 
     #[test]

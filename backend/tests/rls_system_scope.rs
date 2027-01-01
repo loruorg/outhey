@@ -212,21 +212,14 @@ const REACHABLE: &[SystemScopeRead] = &[
         consequence: "quiet-hours digests are never flushed",
     },
     SystemScopeRead {
-        table: "stripe_meter_outbox",
-        site: "jobs/usage_rollup.rs — oldest_unshipped_hour",
-        consequence: "metered usage is never shipped to Stripe",
-    },
-    SystemScopeRead {
         table: "stripe_event",
         site: "services/billing.rs — claim_event, release_orphaned_events",
         consequence: "a webhook that arrived is never processed",
     },
     SystemScopeRead {
         table: "stripe_object_map",
-        site: "services/billing.rs — workspace_for_customer, the fast path",
-        consequence: "an inbound webhook falls back to walking the estate for every event; \
-                      when the map is also missing the binding, see `workspace_subscription` \
-                      in FIXED_BY_DESCENT",
+        site: "services/billing/cards.rs — workspace_of",
+        consequence: "a webhook belongs to no workspace, and a paid plan does not start",
     },
     // `webhook_delivery` was registered here, sited at "jobs/webhook_deliver.rs
     // — the stalled-delivery sweep". **That was wrong in both halves and is
@@ -457,21 +450,9 @@ const FIXED_BY_DESCENT: &[DescendedSweep] = &[
                       join webhook w on w.id = d.webhook_id \
                      where w.workspace_id = $1",
     },
-    // Task #78, blocker 3. Not a sweep: a *resolution*, which is why the walk in
-    // `services/billing.rs` pages through the whole estate instead of taking one
-    // page from `repo::sweep::next_page`. The obligations this registry checks
-    // are the same either way — the row is invisible to a bare system scope and
-    // visible under `system_for(workspace)`.
-    //
-    // The exact `stripe_customer_id = $2` of the shipping statement is dropped
-    // here because this runner binds only the workspace, which makes the
-    // predicate broader and never narrower — the same allowance the `file` entry
-    // above documents. `tests/rls_webhook_billing_descent.rs` runs the real
-    // resolution, with the customer id and through `process_event`.
     DescendedSweep {
         table: "workspace_subscription",
-        site: "repo/billing.rs — workspace_owns_stripe_customer, walked by \
-               services/billing.rs's workspace_for_customer",
+        site: "services/billing/cards.rs — sync, for each workspace of the daily tick",
         count_sql: "select count(*) from workspace_subscription \
                      where workspace_id = $1 and stripe_customer_id is not null",
     },
@@ -2904,7 +2885,7 @@ async fn insert_under_scope(
 // A LEFT JOIN does not turn that invisibility into a missing row — it turns it
 // into a row full of NULLs, and the `coalesce` turned the NULL into `'{}'`.
 //
-// `plan_retention_days('{}')` is `Some(FREE_RETENTION_DAYS)` = 30. So every
+// `plan_retention_days('{}')` was 30 days then. So every
 // workspace on the instance resolved to the Free tier, `from_effective`'s
 // maximum over the estate collapsed from (say) 365 to 30, and the partition
 // pass wrote a 30-day retention into `partition_registry` and dropped every
@@ -3101,7 +3082,8 @@ async fn the_instance_retention_floor_is_the_same_number_for_the_owner_and_the_a
     /// every workspace instead. Asserted against the catalogue below rather
     /// than trusted.
     const ENTITLED_DAYS: i32 = 365;
-    const FREE_DAYS: i32 = 30;
+    /// The default of the class, which a workspace without a feature gets.
+    const DEFAULT_DAYS: i32 = 400;
 
     let base = common::require_database_url();
     let scratch = RetentionScratch::create(&base).await;
@@ -3173,13 +3155,6 @@ async fn the_instance_retention_floor_is_the_same_number_for_the_owner_and_the_a
         ]),
         Some(ENTITLED_DAYS)
     );
-    assert_eq!(
-        tp_app::services::retention::FREE_RETENTION_DAYS,
-        FREE_DAYS,
-        "30 is the number the broken LEFT JOIN produced for every workspace; if the Free \
-         tier moves, the negative half of this test has to move with it"
-    );
-
     let owner_estate = owner_service
         .estate()
         .await
@@ -3229,28 +3204,23 @@ async fn the_instance_retention_floor_is_the_same_number_for_the_owner_and_the_a
     assert_eq!(
         app_entitled.days,
         Some(ENTITLED_DAYS),
-        "`{RESTRICTED_ROLE}`, a non-superuser member of `outhey_app`, resolved the \
-         entitled workspace to {:?} rather than {ENTITLED_DAYS} days. {FREE_DAYS} here is \
-         the original defect exactly: `entitlement` is invisible to a bare system scope, \
-         a LEFT JOIN turns that into a row of NULLs rather than into no row, and \
-         `coalesce(e.features, '{{}}')` reads it as the Free tier. The instance floor \
-         then prunes every tenant at {FREE_DAYS} days.",
+        "`{RESTRICTED_ROLE}` resolved the entitled workspace to {:?} days and not to \
+         {ENTITLED_DAYS}: it did not see the row",
         app_entitled.days
     );
     assert_eq!(
         app_estate.resolved_for(free_id, &class).map(|e| e.days),
-        Some(Some(FREE_DAYS)),
-        "a workspace with no `entitlement` row is genuinely on the Free tier; if this is \
-         not {FREE_DAYS} the descent is reading the wrong workspace's row"
+        Some(Some(DEFAULT_DAYS)),
+        "a workspace without an `entitlement` row keeps its data for the default time"
     );
 
     let owner_floor = owner_estate.floor_for(&class);
     let app_floor = app_estate.floor_for(&class);
     assert_eq!(
         owner_floor.days,
-        Some(ENTITLED_DAYS),
-        "POSITIVE CONTROL FAILED: the owner's instance floor over one 365-day tenant and \
-         one 30-day tenant should be 365 — the maximum, because a partition is shared"
+        Some(DEFAULT_DAYS),
+        "POSITIVE CONTROL FAILED: the floor is the longest time of any tenant, because a \
+         partition is shared"
     );
     assert_eq!(
         app_floor.days, owner_floor.days,
@@ -3258,12 +3228,6 @@ async fn the_instance_retention_floor_is_the_same_number_for_the_owner_and_the_a
          is shorter is what `cutoff_for` prunes at, and the partition it drops takes every \
          tenant's rows in that range with it.",
         app_floor.days, owner_floor.days
-    );
-    assert_eq!(
-        app_floor.days,
-        Some(ENTITLED_DAYS),
-        "exact value, not `!= {FREE_DAYS}`: a floor of 31 would satisfy 'not the Free \
-         tier' and still delete eleven months of a paying tenant's history"
     );
     assert_eq!(
         (app_floor.basis, app_floor.workspaces),

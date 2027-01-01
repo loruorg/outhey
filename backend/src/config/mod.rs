@@ -40,7 +40,7 @@ use sha2::{Digest as _, Sha256};
 use tp_app::config::{
     AppConfig, BillingConfig, EgressConfig, FeatureConfig, HttpConfig, LlmConfig, LogFormat,
     MailConfig, OAuthConfig, ObservabilityConfig, OidcConfig, RateLimitConfig, RunMode,
-    SecurityConfig, StorageConfig, TrustedProxy, WorkerConfig,
+    SecurityConfig, StorageConfig, TrustedProxy, TurmiteConfig, WorkerConfig,
 };
 
 pub(crate) use args::ConfigArgs;
@@ -832,33 +832,21 @@ pub(crate) fn load(
         "stripe_secret_key",
         args.stripe_secret_key.clone(),
     );
-    let stripe_publishable_key = r.optional::<String>(
-        "billing.stripe_publishable_key",
-        "stripe_publishable_key",
-        args.stripe_publishable_key.clone(),
-    )?;
     let stripe_webhook_secret = r.secret(
         "billing.stripe_webhook_secret",
         "stripe_webhook_secret",
         args.stripe_webhook_secret.clone(),
     );
-    let billing_plans_path = r.optional::<String>(
-        "billing.plans_path",
-        "billing_plans_path",
-        args.billing_plans_path
-            .as_ref()
-            .map(|p| p.display().to_string()),
+    let turmite_url = r.optional::<String>(
+        "billing.turmite_url",
+        "turmite_url",
+        args.turmite_url.clone(),
     )?;
-    let billing_portal_enabled = r.scalar(
-        "billing.portal_enabled",
-        "billing_portal_enabled",
-        args.billing_portal_enabled,
-    )?;
-    let billing_trial_days = r.scalar(
-        "billing.trial_days",
-        "billing_trial_days",
-        args.billing_trial_days,
-    )?;
+    let turmite_api_key = r.secret(
+        "billing.turmite_api_key",
+        "turmite_api_key",
+        args.turmite_api_key.clone(),
+    );
     let billing_grace_period = r.scalar(
         "billing.grace_period",
         "billing_grace_period",
@@ -1192,6 +1180,16 @@ pub(crate) fn load(
         );
     }
 
+    let turmite = match (
+        parse_optional_url("TURMITE_URL", turmite_url.as_deref())?,
+        turmite_api_key,
+    ) {
+        (Some(url), Some(api_key)) => Some(TurmiteConfig { url, api_key }),
+        (None, None) => None,
+        (Some(_), None) => anyhow::bail!("TURMITE_URL needs TURMITE_API_KEY"),
+        (None, Some(_)) => anyhow::bail!("TURMITE_API_KEY needs TURMITE_URL"),
+    };
+
     let storage_path = storage_path.map_or_else(|| data_dir.join("storage"), PathBuf::from);
 
     let config = AppConfig {
@@ -1302,12 +1300,10 @@ pub(crate) fn load(
         billing: BillingConfig {
             enabled: billing_enabled,
             stripe_secret_key,
-            stripe_publishable_key,
             stripe_webhook_secret,
-            plans_path: billing_plans_path.map(PathBuf::from),
-            portal_enabled: billing_portal_enabled,
-            trial_days: billing_trial_days,
+            turmite,
             grace_period: billing_grace_period.0,
+            ..BillingConfig::default()
         },
         llm: LlmConfig {
             provider: llm_provider,
@@ -1658,34 +1654,6 @@ fn parse_optional_url(name: &str, value: Option<&str>) -> Result<Option<url::Url
         .transpose()
 }
 
-/// Variables this binary really does read, but not through [`ConfigArgs`].
-///
-/// [`unknown_env_warnings`] decides "nothing reads it" by asking clap, so a
-/// setting read with a bare `std::env::var` somewhere else looks unread and
-/// earns a warning that is the exact opposite of the truth. These eight are
-/// read by `tp_app::services::billing_crypto::CryptoBillingConfig::from_env`.
-///
-/// Observed before this list existed: with `TP_CRYPTO_BILLING_PROVIDER=btcpay`
-/// set, `outhey config` printed "`TP_CRYPTO_BILLING_PROVIDER` is set but
-/// nothing reads it" — telling an operator their payment settings were being
-/// ignored at the moment they switched payments on, when in fact they were
-/// live. `tests/config_documented.rs` pins this list against the source that
-/// reads them, so deleting a setting there cannot leave a stale exemption here.
-///
-/// The honest fix is to move these into `ConfigArgs` like every other setting,
-/// which would delete this list. That is a change to the crypto service's
-/// configuration seam rather than to the warning, so it is left as its own job.
-const READ_OUTSIDE_CONFIG_ARGS: &[&str] = &[
-    "TP_CRYPTO_BILLING_API_KEY",
-    "TP_CRYPTO_BILLING_CONFIRMATIONS",
-    "TP_CRYPTO_BILLING_EXPIRY_MINUTES",
-    "TP_CRYPTO_BILLING_PROVIDER",
-    "TP_CRYPTO_BILLING_STORE_ID",
-    "TP_CRYPTO_BILLING_UNDERPAYMENT_TOLERANCE_BPS",
-    "TP_CRYPTO_BILLING_URL",
-    "TP_CRYPTO_BILLING_WEBHOOK_SECRET",
-];
-
 /// Warn about `TP_*` variables nothing reads.
 ///
 /// A typo in `TP_DISABLE_REGISTRATON` silently leaves registration open. That is
@@ -1693,14 +1661,6 @@ const READ_OUTSIDE_CONFIG_ARGS: &[&str] = &[
 /// variable rather than only saying "unknown".
 fn unknown_env_warnings(known: &BTreeMap<String, String>) -> Vec<String> {
     let known_names: Vec<&str> = known.values().map(String::as_str).collect();
-    // Suggestions are drawn from the settings that are read, which is a wider
-    // set than the ones clap declares. `TP_CRYPTO_BILLING_PROVDER` is a typo
-    // worth correcting even though its target never reaches `ConfigArgs`.
-    let suggestable: Vec<&str> = known_names
-        .iter()
-        .copied()
-        .chain(READ_OUTSIDE_CONFIG_ARGS.iter().copied())
-        .collect();
     let mut warnings = Vec::new();
     for (name, _) in std::env::vars() {
         if !name.starts_with("TP_") || known_names.contains(&name.as_str()) {
@@ -1713,11 +1673,7 @@ fn unknown_env_warnings(known: &BTreeMap<String, String>) -> Vec<String> {
         ) {
             continue;
         }
-        // Read, but not through `ConfigArgs`, so `known` cannot see them.
-        if READ_OUTSIDE_CONFIG_ARGS.contains(&name.as_str()) {
-            continue;
-        }
-        match closest(&name, &suggestable) {
+        match closest(&name, &known_names) {
             Some(suggestion) => warnings.push(format!(
                 "{name} is set but nothing reads it. Did you mean {suggestion}?"
             )),

@@ -223,6 +223,18 @@ body:not(.expanded) .topbar {
   padding: 8px 14px;
   color: var(--bad);
 }
+.shell-plan {
+  display: block;
+  margin: 0 10px 8px 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 540;
+}
+.shell-plan[hidden] {
+  display: none;
+}
 @media (hover: hover) {
   .rail nav a:hover,
   .icon-action:hover,

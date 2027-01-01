@@ -58,11 +58,9 @@ fn emails_sent_is_an_event_and_contacts_stored_is_a_level() {
 }
 
 #[test]
-fn warmup_traffic_is_counted_but_never_billed() {
-    // A product commitment, not an oversight: charging for warmup would
-    // penalise exactly the cautious sending behaviour the product requires.
-    assert!(!Metric::EmailsWarmup.is_metered());
-    assert!(Metric::EmailsSent.is_metered());
+fn warmup_traffic_has_a_counter_of_its_own() {
+    // Warmup must not use up the emails of a plan: that would punish careful
+    // sending.
     assert_ne!(
         Metric::EmailsWarmup.as_str(),
         Metric::EmailsSent.as_str(),

@@ -125,8 +125,8 @@ pub(crate) fn describe_metrics() {
     // "no mismatches" from "the series does not exist yet".
     metrics::describe_gauge!(
         "outhey_billing_price_mismatches",
-        "Plan prices where the shipped catalogue, `plan_price` and Stripe disagree about what a \
-         customer is charged. Non-zero means a wrong amount can be debited"
+        "Plans whose price in Stripe is missing or differs from the published one. Nobody can buy \
+         them"
     );
 }
 

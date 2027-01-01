@@ -96,8 +96,7 @@ function Billing({ fact }: { fact: Fact<SystemInfo> }) {
     <Row label="Billing" verdict={on ? 'on' : 'off'} state={on ? 'Switched on' : 'Not configured'}>
       {on ? (
         <>
-          Stripe is switched on, so the billing routes are mounted and plan entitlements apply to this
-          workspace.
+          Each workspace on this server needs a plan. See <a href="/app/billing">Billing</a>.
         </>
       ) : (
         <>Billing is off, so there are no limits. This is normal on your own server.</>

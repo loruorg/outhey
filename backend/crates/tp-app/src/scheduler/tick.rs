@@ -576,8 +576,6 @@ mod tests {
             "queue_archive",
             "partition_maintenance",
             "analytics_rollup",
-            "usage_close_hour",
-            "stripe_meter_ship",
             "retention_prune",
             "webhook_sweep",
             "report_schedule",

@@ -53,7 +53,6 @@ use crate::AppState;
 use crate::middleware::rate_limit::Class;
 
 pub mod acme;
-pub mod billing_crypto;
 pub mod download;
 pub mod share;
 pub mod track;
@@ -84,11 +83,6 @@ pub fn routes() -> Router<AppState> {
         // because a provider callback we refuse is an event we cannot ask for
         // a second time.
         .merge(webhook_in::routes().layer(Extension(Class(RateClass::WebhookIngest))))
-        // The crypto processor's callback. Same class and the same reasoning:
-        // signature-verified before any work, and a delivery we refuse is a
-        // payment we only hear about again if the processor chooses to retry.
-        // The route carries its own, tighter body limit — see the module.
-        .merge(billing_crypto::routes().layer(Extension(Class(RateClass::WebhookIngest))))
         // ACME is reached by the CA during issuance. Refusing it is a failed
         // certificate renewal, so it takes the same loose public ceiling.
         .merge(acme::routes().layer(Extension(Class(RateClass::Public))))

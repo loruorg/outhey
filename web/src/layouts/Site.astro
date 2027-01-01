@@ -4,6 +4,7 @@ import Brand from '../components/Brand.astro'
 import { product } from '../data/product'
 import { Menu, X } from 'lucide-react'
 import { path, rivals, title as versus } from '../data/compare'
+import { plans } from '../data/pricing'
 interface Props {
   title: string
   description?: string
@@ -11,6 +12,8 @@ interface Props {
   noindex?: boolean
   /** For tables and cards. Text pages keep a reading width. */
   wide?: boolean
+  /** The page shows the plans, so its data names their prices. */
+  offers?: boolean
 }
 const {
   title,
@@ -18,11 +21,13 @@ const {
   home = false,
   noindex = false,
   wide = false,
+  offers = home,
 } = Astro.props
 const canonical = new URL(Astro.url.pathname, Astro.site)
 const origin = new URL('/', Astro.site).href
 const navigation = [
   ['Features', '/#features'],
+  ['Pricing', '/pricing'],
   ['Compare', '/compare'],
   ['Docs', '/docs'],
   ['Blog', product.blog],
@@ -32,6 +37,7 @@ const footer = [
     'Product',
     [
       ['Features', '/#features'],
+      ['Pricing', '/pricing'],
       ['Install', '/docs/self-host'],
       ['Docs', '/docs'],
       ['API', '/docs/api'],
@@ -69,7 +75,7 @@ const schema = {
       name: product.name,
       publisher: { '@id': origin + '#company' },
     },
-    ...(home
+    ...(offers
       ? [
           {
             '@type': 'SoftwareApplication',
@@ -80,6 +86,19 @@ const schema = {
             operatingSystem: 'Web',
             description,
             publisher: { '@id': origin + '#company' },
+            offers: plans.map((plan) => ({
+              '@type': 'Offer',
+              name: plan.name,
+              price: (plan.monthlyCents / 100).toFixed(2),
+              priceCurrency: 'USD',
+              url: origin + 'pricing',
+              priceSpecification: {
+                '@type': 'UnitPriceSpecification',
+                price: (plan.monthlyCents / 100).toFixed(2),
+                priceCurrency: 'USD',
+                unitCode: 'MON',
+              },
+            })),
           },
         ]
       : []),

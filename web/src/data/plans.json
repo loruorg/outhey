@@ -1,0 +1,26 @@
+[
+  {
+    "key": "starter",
+    "name": "Starter",
+    "monthlyCents": 4500,
+    "emails": 10000,
+    "contacts": 3000,
+    "workspaces": 1
+  },
+  {
+    "key": "growth",
+    "name": "Growth",
+    "monthlyCents": 9900,
+    "emails": 100000,
+    "contacts": 30000,
+    "workspaces": 5
+  },
+  {
+    "key": "scale",
+    "name": "Scale",
+    "monthlyCents": 32900,
+    "emails": 500000,
+    "contacts": 100000,
+    "workspaces": 50
+  }
+]

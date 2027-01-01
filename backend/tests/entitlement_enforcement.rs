@@ -177,16 +177,6 @@ impl Fixture {
         let user = UserId::new();
         let suffix = workspace.as_uuid().simple().to_string();
 
-        // `entitlement.plan_key` is an FK onto `plan`, whose catalogue is
-        // seeded at boot from deploy/plans.toml rather than by a migration.
-        sqlx::query(
-            "insert into plan (key, name, rank) values ('free', 'Free', 1) \
-             on conflict (key) do nothing",
-        )
-        .execute(pool)
-        .await
-        .expect("the plan catalogue accepts a free tier");
-
         sqlx::query("insert into app_user (id, email, name) values ($1, $2, 'Fixture')")
             .bind(user.as_uuid())
             .bind(format!("owner-{suffix}@example.test"))
@@ -278,9 +268,9 @@ impl Fixture {
 async fn seed_entitlement(pool: &PgPool, workspace: WorkspaceId, limits: Limits) {
     sqlx::query(
         "insert into entitlement (workspace_id, plan_key, status, emails_limit, contacts_limit, \
-                                  workspaces_limit, mailboxes_limit, seats_limit, hard_stop, \
-                                  source, resolved_at) \
-         values ($1, 'free', 'active', $2, $3, $4, $5, $6, true, 'stripe', now()) \
+                                  workspaces_limit, mailboxes_limit, seats_limit, source, \
+                                  resolved_at) \
+         values ($1, 'starter', 'active', $2, $3, $4, $5, $6, 'stripe', now()) \
          on conflict (workspace_id) do update set \
              emails_limit = excluded.emails_limit, \
              contacts_limit = excluded.contacts_limit, \
@@ -874,10 +864,10 @@ async fn an_invitation_with_a_seat_free_is_actually_created() {
 async fn creating_a_workspace_past_the_ceiling_is_refused() {
     // Production caller: `POST /v1/workspaces` —
     // crates/tp-api/src/v1/workspaces.rs:184 calls `WorkspaceService::create`,
-    // which calls `guard_new_workspace` at
+    // which calls `payer_for_new_workspace` in
     // crates/tp-app/src/services/workspace.rs:497; the ceiling check is at :461.
     //
-    // Catches: deleting the `guard_new_workspace` call or the `enforce` line
+    // Catches: deleting the `payer_for_new_workspace` call or the `enforce` line
     // inside it. Without either, a one-workspace plan mints a second workspace
     // and the subscription pays for one of them.
     let pool = pool().await;
@@ -903,7 +893,7 @@ async fn creating_a_workspace_past_the_ceiling_is_refused() {
         .expect_err("a one-workspace plan must refuse the second");
     let rendered = format!("{refused:?}");
     assert!(
-        rendered.contains("quota_exceeded") && rendered.contains("workspaces_active"),
+        rendered.contains("quota_exceeded") && rendered.contains("1 workspaces"),
         "the refusal must name the ceiling: {rendered}"
     );
 
@@ -964,18 +954,13 @@ async fn a_send_is_deferred_rather_than_claimed_once_the_period_allowance_is_spe
     .await
     .expect("a mailbox");
 
-    // The period allowance is already spent. `usage_period` is the single
-    // indexed row enforcement reads — it is what `BillingService::record`
-    // maintains from `mark_sent`.
-    let (period_start, period_end) = calendar_month(now());
+    // The limit is already used. `BillingService::record` keeps this row from `mark_sent`.
     sqlx::query(
-        "insert into usage_period (workspace_id, metric, period_start, period_end, total) \
-         values ($1, 'emails_sent', $2, $3, 1) \
-         on conflict (workspace_id, metric, period_start) do update set total = excluded.total",
+        "insert into plan_usage (plan_workspace_id, period_start, emails) values ($1, $2, 1) \
+         on conflict (plan_workspace_id, period_start) do update set emails = excluded.emails",
     )
     .bind(fixture.workspace.as_uuid())
-    .bind(period_start)
-    .bind(period_end)
+    .bind(calendar_month(now()).0)
     .execute(&pool)
     .await
     .expect("a spent period");
