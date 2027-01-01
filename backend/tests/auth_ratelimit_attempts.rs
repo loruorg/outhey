@@ -476,7 +476,10 @@ async fn sign_ups_from_one_address_are_limited_and_others_go_on() {
 #[tokio::test]
 #[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
 async fn one_account_cannot_ask_for_verification_mail_without_end() {
-    let ctx = common::ctx_with_database(common::require_database_url());
+    // The database compares the end of a link with its own clock.
+    let ctx = common::TestCtx::on(common::require_database_url())
+        .with_system_clock()
+        .build();
     let account = post_from(
         &ctx,
         unique_ip(),

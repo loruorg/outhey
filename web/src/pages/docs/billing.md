@@ -41,4 +41,4 @@ Your campaigns continue for 7 days. Update your card in that time. After that, s
 
 ## Without a plan
 
-You can read everything, [export your data](/app/settings/privacy), block addresses and delete what you do not need. Campaigns and warmup wait. Nothing is deleted because a plan ended.
+You can read everything, [export your data](/app/settings/privacy), block addresses and delete what you do not need. Campaigns, warmup and invitations wait. Nothing is deleted because a plan ended.
