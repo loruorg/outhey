@@ -33,8 +33,10 @@ use crate::error::DbError;
 use crate::repo::domain::SealedSecret;
 use crate::sub_id;
 
-sub_id!(/// One pending, or settled, mailbox OAuth consent.
-    MailboxOAuthAuthorizationId);
+sub_id!(
+    /// One pending, or settled, mailbox OAuth consent.
+    MailboxOAuthAuthorizationId
+);
 
 /// Who started a consent flow.
 ///

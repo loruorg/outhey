@@ -46,7 +46,7 @@ fn now() -> DateTime<Utc> {
 }
 
 fn window() -> Window {
-    Window::new(day(2026, 7, 1), day(2026, 7, 28), "UTC").expect("a valid window")
+    Window::new(day(2026, 7, 1), day(2026, 7, 28), chrono_tz::UTC).expect("a valid window")
 }
 
 /// Build a tile the way the overview endpoint does.

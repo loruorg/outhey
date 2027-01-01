@@ -241,6 +241,7 @@ export default function Access({ page }: { page: Page }) {
             name: field('name').trim(),
             password,
             workspace_name: field('workspace').trim() || undefined,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }
           result =
             step === 'setup'

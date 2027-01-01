@@ -6,8 +6,8 @@
 //!    `fact_daily_mailbox`, `fact_daily_mailbox_campaign`,
 //!    `fact_daily_workspace`) that every dashboard panel is served from.
 //! 2. **The rollup itself** — the additive upsert under a per-workspace
-//!    advisory lock, its composite `(occurred_at, id)` watermark, and the
-//!    dirty-day queue that catches late events.
+//!    advisory lock, the queue of events it has not counted yet, and the days
+//!    whose lead measures need a new count.
 //! 3. **The evidence reads** — per-message timeline, verbatim SMTP transcript,
 //!    mailbox health signals and the rotation-weight ladder — because a number
 //!    you cannot click into is a number you cannot argue with, and arguing with
@@ -20,7 +20,8 @@
 //! Every aggregate read in this module reads a `fact_daily*` table whose primary
 //! key *is* the grain being asked for, so the planner does an index range scan
 //! over one or two yearly partitions. The only readers of `message_event` are
-//! [`rollup_batch`] (watermarked, bounded, ordered), [`message_timeline`] (one
+//! [`rollup_batch`] (the queued events, by primary key), [`rebuild_days`] (once
+//! for each time zone), [`message_timeline`] (one
 //! send, on `message_event_send_idx`) and [`measure_rule_window`] (one scope,
 //! bounded by `limit`).
 //!
@@ -36,9 +37,14 @@
 //! buys nothing and costs planning time on every dashboard load. All five carry
 //! `fillfactor = 70` because the rollup's upserts are HOT updates.
 //!
-//! Nothing in this module deletes a fact row. [`recompute_day_lead_measures`]
-//! restates one `(workspace, day)` in place, and that is the only non-additive
-//! write.
+//! Two writes are not additive. [`recompute_lead_measures`] restates days in
+//! place, and [`rebuild_days`] deletes the days that it then counts again.
+//!
+//! # A day is a day in the time zone of the workspace
+//!
+//! Every writer and every reader takes the zone from `workspace.timezone`.
+//! `analytics_rollup_state.timezone` is the zone that the stored days have, so a
+//! changed setting shows itself and [`rebuild_days`] runs.
 //!
 //! # The event → measure contract
 //!
@@ -60,21 +66,18 @@
 //!
 //! # The `AssertSqlSafe` audit, written once
 //!
-//! Six reads in this module build their SQL with [`format!`]. The audit
+//! Six reads and one delete in this module build their SQL with [`format!`]. The audit
 //! `sqlx::AssertSqlSafe` asks for: **every** interpolated fragment is a
 //! compile-time constant of this module — [`summed_columns`] and
 //! [`widened_columns`] map over the `MEASURE_COLUMNS` literal, and the scope
 //! predicates in [`measure_rule_window`] and [`segment_totals`] are `match` arms
-//! over a Rust enum. No caller-supplied value ever reaches the string; every
+//! over a Rust enum. [`rebuild_days`] names tables from a literal list. No caller-supplied value ever reaches the string; every
 //! caller-supplied value is a `.bind()`. The reason the columns are generated at
 //! all is that twenty-three measure names repeated across six projections is
 //! twenty-three chances to drop one silently.
 //!
-//! `warmup_attempted` and `warmup_accepted` are **not** written by this rollup.
-//! `0088_warmup.sql` states that warmup traffic never enters `message_event`;
-//! it is its own tree of tables, and the warmup package owns those two columns.
-//! Writing them from here would mean inventing warmup volume out of campaign
-//! events.
+//! Warmup traffic never enters `message_event`. [`recompute_lead_measures`]
+//! counts `warmup_attempted` and `warmup_accepted` from `warmup_delivery`.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgConnection;
@@ -484,21 +487,34 @@ pub async fn segment_totals(
 
 // ── the rollup ──────────────────────────────────────────────────────────────
 
-/// Where the fine rollup has read up to, for one workspace.
-#[derive(Debug, Clone, Copy, sqlx::FromRow)]
-pub struct Watermark {
-    /// The `occurred_at` half of the composite position.
-    pub last_source_occurred_at: DateTime<Utc>,
-    /// The `id` half. `None` before the first batch.
-    pub last_source_id: Option<Uuid>,
-    /// Rows consumed since the watermark row was created.
+/// The health of the rollup for one workspace.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct RollupState {
+    /// Events counted since the row was created.
     pub rows_processed: i64,
     /// Batches run.
     pub batches: i64,
     /// The last successful batch.
     pub last_success_at: Option<DateTime<Utc>>,
-    /// Seconds between the newest consumed event and the batch's own clock.
+    /// How long the oldest event of the last batch waited, in seconds.
     pub last_lag_seconds: Option<i32>,
+}
+
+/// The time zone of a workspace, and the zone that its stored days have.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct ReportingZone {
+    /// The setting of the workspace.
+    pub wanted: String,
+    /// The zone of the stored days. `None` before the first count.
+    pub built: Option<String>,
+}
+
+impl ReportingZone {
+    /// Do the stored days need a new count?
+    #[must_use]
+    pub fn is_stale(&self) -> bool {
+        self.built.as_ref() != Some(&self.wanted)
+    }
 }
 
 /// What one rollup batch did.
@@ -508,9 +524,7 @@ pub struct BatchReport {
     pub rows: i64,
     /// Distinct local days touched.
     pub days: i64,
-    /// The newest event's timestamp, when the batch was non-empty.
-    pub high_water: Option<DateTime<Utc>>,
-    /// Seconds between `high_water` and the batch clock.
+    /// How long the oldest event of the batch waited, in seconds.
     pub lag_seconds: Option<i64>,
 }
 
@@ -541,9 +555,9 @@ pub async fn try_rollup_lock(
     Ok(got.0)
 }
 
-/// Read the watermark **without creating one**.
+/// Read the rollup state **without creating it**.
 ///
-/// [`watermark`] below is an upsert, which is right for the rollup and for an
+/// [`rollup_state`] below is an upsert, which is right for the rollup and for an
 /// authenticated dashboard read but wrong for `public::share`: that path is a
 /// read-only report served to an anonymous caller, and an `INSERT … ON CONFLICT`
 /// per request turns a scanner into a stream of row locks on a table the caller
@@ -553,14 +567,13 @@ pub async fn try_rollup_lock(
 /// say so rather than substituting a lag of zero — "we have not measured the
 /// freshness" and "the data is fresh" are different claims and only one of them
 /// is true.
-pub async fn watermark_if_present(
+pub async fn rollup_state_if_present(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-) -> Result<Option<Watermark>, DbError> {
-    sqlx::query_as::<_, Watermark>(
-        "select last_source_occurred_at, last_source_id, rows_processed, batches, \
-                last_success_at, last_lag_seconds \
-           from analytics_watermark \
+) -> Result<Option<RollupState>, DbError> {
+    sqlx::query_as::<_, RollupState>(
+        "select rows_processed, batches, last_success_at, last_lag_seconds \
+           from analytics_rollup_state \
           where workspace_id = $1 and source = 'message_event'",
     )
     .bind(workspace.as_uuid())
@@ -569,41 +582,43 @@ pub async fn watermark_if_present(
     .map_err(DbError::from)
 }
 
-/// Read the watermark, creating it before every real event if there is none.
+/// Read the rollup state, creating it if there is none.
 ///
-/// Writes. See [`watermark_if_present`] for the read-only variant and why the
+/// Writes. See [`rollup_state_if_present`] for the read-only variant and why the
 /// public share reader needs it.
-///
-/// # The default used to be `-infinity`, and reading it back panicked
-///
-/// `0142_analytics_state.sql` created the column with `default '-infinity'`, and
-/// this function's `returning` clause reads that value into a
-/// `chrono::DateTime<Utc>`. PostgreSQL sends `-infinity` as `i64::MIN`
-/// microseconds; sqlx decodes a timestamptz as `epoch + Duration::microseconds`,
-/// and chrono's `NaiveDateTime + TimeDelta` **panics** on overflow. So the first
-/// rollup tick to reach a workspace that had never been rolled up died with
-/// "`NaiveDateTime + TimeDelta` overflowed" — inside a tick, so
-/// `scheduler_tick.last_error` never recorded it either.
-///
-/// `0206_analytics_watermark_representable_epoch.sql` moves the default to
-/// `0001-01-01T00:00:00Z` and adds a `CHECK` refusing `-infinity`, so the column
-/// cannot hold a value this struct cannot decode. Nothing reads the value
-/// semantically — it is bound straight back into `e.occurred_at >= $2` — so any
-/// instant older than every real event is the same instant to this module.
-pub async fn watermark(
+pub async fn rollup_state(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-) -> Result<Watermark, DbError> {
-    let row = sqlx::query_as::<_, Watermark>(
-        "insert into analytics_watermark (workspace_id, source) values ($1, 'message_event') \
+) -> Result<RollupState, DbError> {
+    let row = sqlx::query_as::<_, RollupState>(
+        "insert into analytics_rollup_state (workspace_id, source) values ($1, 'message_event') \
          on conflict (workspace_id, source) do update set workspace_id = excluded.workspace_id \
-         returning last_source_occurred_at, last_source_id, rows_processed, batches, \
-                   last_success_at, last_lag_seconds",
+         returning rows_processed, batches, last_success_at, last_lag_seconds",
     )
     .bind(workspace.as_uuid())
     .fetch_one(conn)
     .await?;
     Ok(row)
+}
+
+/// The zone that the days of this workspace must have, and the zone they have.
+///
+/// `None` when the workspace does not exist.
+pub async fn reporting_zone(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<Option<ReportingZone>, DbError> {
+    sqlx::query_as::<_, ReportingZone>(
+        "select w.timezone as wanted, s.timezone as built \
+           from workspace w \
+           left join analytics_rollup_state s \
+             on s.workspace_id = w.id and s.source = 'message_event' \
+          where w.id = $1",
+    )
+    .bind(workspace.as_uuid())
+    .fetch_optional(conn)
+    .await
+    .map_err(DbError::from)
 }
 
 /// The next page of workspace ids for an instance-wide sweep, keyset-ordered.
@@ -614,8 +629,8 @@ pub async fn watermark(
 /// `tp_is_system()` escape — so such a query is either empty or a hole. This
 /// returns identifiers only; the caller re-enters each one under
 /// `WorkspaceScope::system_for(workspace)` and decides there, with the
-/// workspace's own watermark in view, whether there is anything to do. A
-/// workspace with nothing pending costs one indexed watermark read.
+/// workspace's own queue in view, whether there is anything to do. A
+/// workspace with nothing pending costs one index probe.
 ///
 /// # This is the door every sweep has to come through
 ///
@@ -685,26 +700,15 @@ pub async fn workspace_ids_after(
         .collect())
 }
 
-/// Whether this workspace has any `message_event` newer than its watermark.
-///
-/// Runs inside the workspace's own scope, so RLS is satisfied and the read is a
-/// single index probe on `message_event_occurred_brin` plus the watermark row.
+/// Whether this workspace has events that the rollup has not counted.
 pub async fn has_pending_events(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    watermark: &Watermark,
 ) -> Result<bool, DbError> {
     let row: (bool,) = sqlx::query_as(
-        "select exists ( \
-             select 1 from message_event e \
-              where e.workspace_id = $1 \
-                and e.occurred_at >= $2 \
-                and (e.occurred_at, e.id) > \
-                    ($2, coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))",
+        "select exists (select 1 from rollup_pending_event where workspace_id = $1)",
     )
     .bind(workspace.as_uuid())
-    .bind(watermark.last_source_occurred_at)
-    .bind(watermark.last_source_id)
     .fetch_one(conn)
     .await?;
     Ok(row.0)
@@ -712,32 +716,32 @@ pub async fn has_pending_events(
 
 /// One additive batch of the fine rollup.
 ///
-/// Consumes at most `batch_size` `message_event` rows strictly after the
-/// watermark, in `(occurred_at, id)` order, aggregates them at four grains and
-/// applies them with additive `ON CONFLICT DO UPDATE`. The days it touched are
-/// enqueued in `rollup_dirty_day` so the per-day pass can restate the once-only
-/// lead measures.
+/// Takes at most `batch_size` events from `rollup_pending_event`, aggregates
+/// them at four grains and applies them with additive `ON CONFLICT DO UPDATE`.
+/// The days it touched are enqueued in `rollup_dirty_day` so the per-day pass can
+/// restate the once-only lead measures.
+///
+/// The trigger on `message_event` queues each event in the transaction that
+/// writes it. An event that commits late is therefore late here and never lost,
+/// and its `occurred_at` may lie in the past.
 ///
 /// **Must be called inside a transaction that already holds
-/// [`try_rollup_lock`]**, or two workers can double-count a batch. `timezone` is
-/// the IANA zone the local day is computed in.
+/// [`try_rollup_lock`]**, or two workers wait for each other. `timezone` is the
+/// IANA zone the local day is computed in.
 ///
 /// It is one statement on purpose. Five separate upserts would be five chances
 /// for a partial batch to commit, and a fact table that is half a batch ahead of
-/// its watermark cannot be repaired without recomputing from zero.
+/// its queue cannot be repaired without recomputing from zero.
 pub async fn rollup_batch(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    watermark: &Watermark,
     timezone: &str,
     batch_size: i64,
     now: DateTime<Utc>,
 ) -> Result<BatchReport, DbError> {
-    let row: (i64, i64, Option<DateTime<Utc>>, Option<i64>) = sqlx::query_as(ROLLUP_BATCH_SQL)
+    let row: (i64, i64, Option<i64>) = sqlx::query_as(ROLLUP_BATCH_SQL)
         .bind(workspace.as_uuid())
         .bind(timezone)
-        .bind(watermark.last_source_occurred_at)
-        .bind(watermark.last_source_id)
         .bind(batch_size)
         .bind(now)
         .fetch_one(conn)
@@ -746,24 +750,31 @@ pub async fn rollup_batch(
     Ok(BatchReport {
         rows: row.0,
         days: row.1,
-        high_water: row.2,
-        lag_seconds: row.3,
+        lag_seconds: row.2,
     })
 }
 
 /// The one statement the fine pass runs.
 ///
-/// `$1` workspace · `$2` IANA zone · `$3` watermark instant · `$4` watermark id
-/// · `$5` batch size · `$6` the batch clock.
+/// `$1` workspace · `$2` IANA zone · `$3` batch size · `$4` the batch clock.
 ///
-/// `last_source_id` is coalesced to the nil uuid rather than left NULL, because
-/// a row comparison against NULL is NULL and would silently consume nothing on
-/// the very first batch — an empty dashboard that looks exactly like "no sends
-/// yet".
+/// The queue is empty most of the time, so its statistics say nothing about a
+/// burst. Rows are deleted by `ctid`, because a join would then compare each
+/// taken row with the whole queue. Only the holder of the lock deletes here, so
+/// no `ctid` changes in between.
 const ROLLUP_BATCH_SQL: &str = "
-with batch as materialized (
-    select e.id,
-           e.occurred_at,
+with taken as (
+    delete from rollup_pending_event
+     where ctid = any (array(select ctid
+                               from rollup_pending_event
+                              where workspace_id = $1
+                              order by occurred_at, event_id
+                              limit $3))
+    returning occurred_at, event_id, queued_at, days_only
+),
+batch as materialized (
+    select e.occurred_at,
+           t.days_only,
            e.kind,
            e.lead_id,
            case when e.kind = 'sent' then tp_analytics_transmission(
@@ -786,13 +797,9 @@ with batch as materialized (
                    and b.dsn_action is distinct from 'delayed'
                  order by b.occurred_at desc
                  limit 1), 'unknown') end                                        as bounce_class
-      from message_event e
-     where e.workspace_id = $1
-       and e.occurred_at >= $3
-       and (e.occurred_at, e.id) >
-           ($3, coalesce($4::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
-     order by e.occurred_at, e.id
-     limit $5
+      from taken t
+      join message_event e
+        on e.workspace_id = $1 and e.occurred_at = t.occurred_at and e.id = t.event_id
 ),
 first_contacts as (
     update campaign_lead cl set first_contacted_at = sent.first_at
@@ -820,7 +827,7 @@ lead_activity as (
                    max(occurred_at) filter (where transmission = 'accepted') as last_sent,
                    max(occurred_at) filter (where kind in ('opened','clicked') and person) as last_seen
               from (select *, classified_as is null or classified_as in ('human','unknown') as person
-                      from batch where lead_id is not null) e
+                      from batch where lead_id is not null and not days_only) e
              group by lead_id) a
      where l.workspace_id = $1 and l.id = a.lead_id
        and a.sent + a.bounced + a.opened + a.clicked > 0
@@ -866,7 +873,7 @@ fine as (
            sum(attempted), sum(accepted), sum(deferred), sum(hard_bounce), sum(soft_bounce),
            sum(block), sum(throttle), sum(tls_fail), sum(complaint), sum(unsub),
            sum(opens_proxy), sum(opens_unclassified), sum(opens_human),
-           sum(clicks), sum(clicks_scanner), $6
+           sum(clicks), sum(clicks_scanner), $4
       from measured
      group by day, campaign_id, step_index, variant_id, provider_bucket
     on conflict (workspace_id, day, campaign_id, step_index, variant_id, provider_bucket)
@@ -898,7 +905,7 @@ by_campaign as (
            sum(attempted), sum(accepted), sum(deferred), sum(hard_bounce), sum(soft_bounce),
            sum(block), sum(throttle), sum(tls_fail), sum(complaint), sum(unsub),
            sum(opens_proxy), sum(opens_unclassified), sum(opens_human),
-           sum(clicks), sum(clicks_scanner), $6
+           sum(clicks), sum(clicks_scanner), $4
       from measured
      group by day, campaign_id
     on conflict (workspace_id, day, campaign_id)
@@ -930,7 +937,7 @@ by_mailbox as (
            sum(attempted), sum(accepted), sum(deferred), sum(hard_bounce), sum(soft_bounce),
            sum(block), sum(throttle), sum(tls_fail), sum(complaint), sum(unsub),
            sum(opens_proxy), sum(opens_unclassified), sum(opens_human),
-           sum(clicks), sum(clicks_scanner), $6
+           sum(clicks), sum(clicks_scanner), $4
       from measured
      where mailbox_id <> '00000000-0000-0000-0000-000000000000'::uuid
      group by day, mailbox_id
@@ -963,7 +970,7 @@ by_mailbox_campaign as (
            sum(attempted), sum(accepted), sum(deferred), sum(hard_bounce), sum(soft_bounce),
            sum(block), sum(throttle), sum(tls_fail), sum(complaint), sum(unsub),
            sum(opens_proxy), sum(opens_unclassified), sum(opens_human),
-           sum(clicks), sum(clicks_scanner), $6
+           sum(clicks), sum(clicks_scanner), $4
       from measured
      where mailbox_id <> '00000000-0000-0000-0000-000000000000'::uuid
      group by day, mailbox_id, campaign_id, provider_bucket
@@ -996,7 +1003,7 @@ by_workspace as (
            sum(attempted), sum(accepted), sum(deferred), sum(hard_bounce), sum(soft_bounce),
            sum(block), sum(throttle), sum(tls_fail), sum(complaint), sum(unsub),
            sum(opens_proxy), sum(opens_unclassified), sum(opens_human),
-           sum(clicks), sum(clicks_scanner), $6
+           sum(clicks), sum(clicks_scanner), $4
       from measured
      group by day
     on conflict (workspace_id, day)
@@ -1020,46 +1027,36 @@ by_workspace as (
 ),
 dirty as (
     insert into rollup_dirty_day (workspace_id, day, marked_at, reason)
-    select distinct $1, day, $6, 'late_event' from measured
+    select distinct $1, day, $4, 'late_event' from measured
     on conflict (workspace_id, day)
     do update set processed_at = null, marked_at = excluded.marked_at
     returning 1
 ),
 progress as (
-    select count(*)::bigint as rows, max(occurred_at) as high_water from batch
-),
-head as (
-    select id, occurred_at from batch order by occurred_at desc, id desc limit 1
+    select count(*)::bigint                                            as rows,
+           (count(*) filter (where not days_only))::bigint             as fresh,
+           greatest(0, extract(epoch from ($4 - min(queued_at))))::bigint as lag_seconds
+      from taken
 ),
 advanced as (
-    update analytics_watermark w
-       set last_source_occurred_at = coalesce(h.occurred_at, w.last_source_occurred_at),
-           last_source_id          = coalesce(h.id, w.last_source_id),
-           last_success_at         = $6,
-           last_lag_seconds        = case
-                                       when h.occurred_at is null then w.last_lag_seconds
-                                       else greatest(0, extract(epoch from ($6 - h.occurred_at))::int)
-                                     end,
-           batches                 = w.batches + 1,
-           rows_processed          = w.rows_processed + (select rows from progress),
-           last_error              = null,
-           updated_at              = $6
-      from (select id, occurred_at from head
-             union all
-            select null::uuid, null::timestamptz
-             where not exists (select 1 from head)) h
-     where w.workspace_id = $1 and w.source = 'message_event'
+    update analytics_rollup_state s
+       set last_success_at  = $4,
+           last_lag_seconds = coalesce(p.lag_seconds::int, s.last_lag_seconds),
+           batches          = s.batches + 1,
+           rows_processed   = s.rows_processed + p.fresh,
+           last_error       = null,
+           updated_at       = $4
+      from progress p
+     where s.workspace_id = $1 and s.source = 'message_event'
     returning 1
 )
-select (select rows from progress)                        as rows,
+select p.rows,
        (select count(distinct day)::bigint from measured) as days,
-       (select high_water from progress)                  as high_water,
-       (select case when high_water is null then null
-                    else greatest(0, extract(epoch from ($6 - high_water))::bigint) end
-          from progress)                                  as lag_seconds
+       p.lag_seconds
+  from progress p
 ";
 
-/// Record a failed batch on the watermark, without moving it.
+/// Record a failed batch.
 pub async fn record_rollup_error(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
@@ -1067,7 +1064,7 @@ pub async fn record_rollup_error(
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "update analytics_watermark set last_error = $2, updated_at = $3 \
+        "update analytics_rollup_state set last_error = $2, updated_at = $3 \
          where workspace_id = $1 and source = 'message_event'",
     )
     .bind(workspace.as_uuid())
@@ -1078,18 +1075,28 @@ pub async fn record_rollup_error(
     Ok(())
 }
 
-/// Days awaiting a lead-measure recompute, oldest first.
-pub async fn pending_dirty_days(
+/// Take the oldest days that need [`recompute_lead_measures`].
+///
+/// The flag goes down before the count starts. A change that commits in between
+/// puts it up again, so the count that missed the change is not the last one. A
+/// day whose writer has not committed yet waits for the next pass.
+pub async fn take_dirty_days(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
     limit: i64,
+    now: DateTime<Utc>,
 ) -> Result<Vec<NaiveDate>, DbError> {
     let rows: Vec<(NaiveDate,)> = sqlx::query_as(
-        "select day from rollup_dirty_day \
-         where workspace_id = $1 and processed_at is null order by day limit $2",
+        "update rollup_dirty_day d set processed_at = $3 \
+           from (select day from rollup_dirty_day \
+                  where workspace_id = $1 and processed_at is null \
+                  order by day limit $2 for update skip locked) next \
+          where d.workspace_id = $1 and d.day = next.day \
+         returning d.day",
     )
     .bind(workspace.as_uuid())
     .bind(limit)
+    .bind(now)
     .fetch_all(conn)
     .await?;
     Ok(rows.into_iter().map(|(day,)| day).collect())
@@ -1118,81 +1125,151 @@ pub async fn mark_dirty_day(
     Ok(())
 }
 
-/// Mark today dirty, by the clock of the database that stamps new rows.
+/// Mark the day of an instant dirty, in the time zone of the workspace.
 ///
-/// Replies, positive labels and deals write no `message_event`, so the additive
-/// pass cannot see them. Each of their writers calls this or [`mark_dirty_day`].
+/// Replies, positive labels, deals and warmup emails write no `message_event`, so
+/// the additive pass cannot see them. Each of their writers calls this or
+/// [`mark_today_dirty`].
+pub async fn mark_dirty_at(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    at: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "insert into rollup_dirty_day (workspace_id, day, marked_at, reason) \
+         select w.id, ($2 at time zone w.timezone)::date, now(), 'late_event' \
+           from workspace w where w.id = $1 \
+         on conflict (workspace_id, day) do update \
+            set processed_at = null, marked_at = excluded.marked_at, reason = excluded.reason",
+    )
+    .bind(workspace.as_uuid())
+    .bind(at)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Mark today dirty, by the clock of the database that stamps new rows.
 pub async fn mark_today_dirty(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
 ) -> Result<(), DbError> {
     let (now,): (DateTime<Utc>,) = sqlx::query_as("select now()").fetch_one(&mut *conn).await?;
-    mark_dirty_day(conn, workspace, now.date_naive(), "late_event", now).await
+    mark_dirty_at(conn, workspace, now).await
 }
 
-/// Restate one day's **once-only lead measures** from their authoritative
-/// sources, then clear the dirty flag.
+/// Restate the measures of these days that no `message_event` carries.
 ///
 /// This pass is idempotent and **not** additive, which is the whole reason it is
 /// separate from [`rollup_batch`]. `leads_contacted`, `leads_replied` and
-/// `leads_positive` come from `campaign_lead`'s once-only stamps and
-/// `opportunities` from `deal`; each is a `SET`, not a `+=`, so running it twice
-/// is a no-op rather than a doubling. The two passes touch disjoint column sets,
-/// which is what lets them share a row without a lock protocol between them.
+/// `leads_positive` come from `campaign_lead`'s once-only stamps,
+/// `opportunities` from `deal` and the two warmup measures from
+/// `warmup_delivery`. Each is a `SET`, not a `+=`, so running it twice is a no-op
+/// rather than a doubling. The two passes touch disjoint column sets, which is
+/// what lets them share a row without a lock protocol between them.
 ///
 /// `leads_auto_replied` is deliberately left alone: `campaign_lead` carries no
 /// once-only stamp for an auto-response, and inventing one here would produce a
 /// number nobody could reconcile against the inbox.
-pub async fn recompute_day_lead_measures(
+pub async fn recompute_lead_measures(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    day: NaiveDate,
+    days: &[NaiveDate],
     timezone: &str,
     now: DateTime<Utc>,
-) -> Result<u64, DbError> {
-    let sql = "
-with contacted as (
-    select cl.campaign_id,
-           count(*) filter (
-               where (cl.first_contacted_at at time zone $3)::date = $2)::int as leads_contacted,
-           count(*) filter (
-               where (cl.first_replied_at at time zone $3)::date = $2)::int   as leads_replied,
-           count(*) filter (
-               where (cl.first_positive_at at time zone $3)::date = $2)::int  as leads_positive
+) -> Result<(), DbError> {
+    sqlx::query(LEAD_MEASURES_SQL)
+        .bind(workspace.as_uuid())
+        .bind(days)
+        .bind(timezone)
+        .bind(now)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The one statement of [`recompute_lead_measures`].
+///
+/// `$1` workspace · `$2` days · `$3` IANA zone · `$4` the clock.
+///
+/// The rows that exist come in as zeros, so a count that falls to zero is written
+/// too.
+const LEAD_MEASURES_SQL: &str = "
+with stamps as (
+    select cl.campaign_id, (s.at at time zone $3)::date as day,
+           count(*) filter (where s.kind = 'contacted') as contacted,
+           count(*) filter (where s.kind = 'replied')   as replied,
+           count(*) filter (where s.kind = 'positive')  as positive
       from campaign_lead cl
+     cross join lateral (values ('contacted', cl.first_contacted_at),
+                                ('replied',   cl.first_replied_at),
+                                ('positive',  cl.first_positive_at)) s (kind, at)
      where cl.workspace_id = $1
-       and ((cl.first_contacted_at at time zone $3)::date = $2
-         or (cl.first_replied_at   at time zone $3)::date = $2
-         or (cl.first_positive_at  at time zone $3)::date = $2)
-     group by cl.campaign_id
+       and (s.at at time zone $3)::date = any ($2)
+     group by 1, 2
 ),
 deals as (
     select coalesce(d.source_campaign_id,
                     '00000000-0000-0000-0000-000000000000'::uuid) as campaign_id,
-           count(*)::int                            as opportunities,
-           coalesce(sum(d.value_amount), 0)::bigint as opportunity_value_cents
+           (d.created_at at time zone $3)::date     as day,
+           count(*)                                 as opportunities,
+           coalesce(sum(d.value_amount), 0)::bigint as cents
       from deal d
      where d.workspace_id = $1
-       and (d.created_at at time zone $3)::date = $2
-     group by 1
+       and (d.created_at at time zone $3)::date = any ($2)
+     group by 1, 2
 ),
-merged as (
-    select coalesce(c.campaign_id, d.campaign_id) as campaign_id,
-           coalesce(c.leads_contacted, 0)         as leads_contacted,
-           coalesce(c.leads_replied, 0)           as leads_replied,
-           coalesce(c.leads_positive, 0)          as leads_positive,
-           coalesce(d.opportunities, 0)           as opportunities,
-           coalesce(d.opportunity_value_cents, 0) as opportunity_value_cents
-      from contacted c
-      full outer join deals d on d.campaign_id = c.campaign_id
+campaigns as (
+    select campaign_id, day,
+           sum(contacted)::int     as contacted,
+           sum(replied)::int       as replied,
+           sum(positive)::int      as positive,
+           sum(opportunities)::int as opportunities,
+           sum(cents)::bigint      as cents
+      from (select campaign_id, day, contacted, replied, positive, 0 as opportunities, 0 as cents
+              from stamps
+             union all
+            select campaign_id, day, 0, 0, 0, opportunities, cents from deals
+             union all
+            select campaign_id, day, 0, 0, 0, 0, 0
+              from fact_daily_campaign where workspace_id = $1 and day = any ($2)) parts
+     group by campaign_id, day
+),
+warmup as (
+    select sender_id as mailbox_id, (sent_at at time zone $3)::date as day,
+           count(*)::int                                as attempted,
+           (count(*) filter (where status = 'sent'))::int as accepted
+      from warmup_delivery
+     where workspace_id = $1 and purpose in ('pair','reply')
+       and status in ('sent','failed','unknown')
+       and (sent_at at time zone $3)::date = any ($2)
+     group by 1, 2
+),
+totals as (
+    select day,
+           sum(contacted)::int     as contacted,
+           sum(replied)::int       as replied,
+           sum(positive)::int      as positive,
+           sum(opportunities)::int as opportunities,
+           sum(cents)::bigint      as cents,
+           sum(attempted)::int     as attempted,
+           sum(accepted)::int      as accepted
+      from (select day, contacted, replied, positive, opportunities, cents,
+                   0 as attempted, 0 as accepted
+              from campaigns
+             union all
+            select day, 0, 0, 0, 0, 0, attempted, accepted from warmup
+             union all
+            select day, 0, 0, 0, 0, 0, 0, 0
+              from fact_daily_workspace where workspace_id = $1 and day = any ($2)) parts
+     group by day
 ),
 per_campaign as (
-    insert into fact_daily_campaign as f
+    insert into fact_daily_campaign
         (workspace_id, day, campaign_id, leads_contacted, leads_replied, leads_positive,
          opportunities, opportunity_value_cents, updated_at)
-    select $1, $2, campaign_id, leads_contacted, leads_replied, leads_positive,
-           opportunities, opportunity_value_cents, $4
-      from merged
+    select $1, day, campaign_id, contacted, replied, positive, opportunities, cents, $4
+      from campaigns
     on conflict (workspace_id, day, campaign_id)
     do update set leads_contacted = excluded.leads_contacted,
                   leads_replied = excluded.leads_replied,
@@ -1200,42 +1277,161 @@ per_campaign as (
                   opportunities = excluded.opportunities,
                   opportunity_value_cents = excluded.opportunity_value_cents,
                   updated_at = excluded.updated_at
-    returning 1
 ),
-per_workspace as (
-    insert into fact_daily_workspace as f
-        (workspace_id, day, leads_contacted, leads_replied, leads_positive,
-         opportunities, opportunity_value_cents, updated_at)
-    select $1, $2,
-           coalesce(sum(leads_contacted), 0), coalesce(sum(leads_replied), 0),
-           coalesce(sum(leads_positive), 0), coalesce(sum(opportunities), 0),
-           coalesce(sum(opportunity_value_cents), 0), $4
-      from merged
-     having count(*) > 0
-    on conflict (workspace_id, day)
-    do update set leads_contacted = excluded.leads_contacted,
-                  leads_replied = excluded.leads_replied,
-                  leads_positive = excluded.leads_positive,
-                  opportunities = excluded.opportunities,
-                  opportunity_value_cents = excluded.opportunity_value_cents,
+per_mailbox as (
+    insert into fact_daily_mailbox
+        (workspace_id, day, mailbox_id, warmup_attempted, warmup_accepted, updated_at)
+    select $1, day, mailbox_id, attempted, accepted, $4 from warmup
+    on conflict (workspace_id, day, mailbox_id)
+    do update set warmup_attempted = excluded.warmup_attempted,
+                  warmup_accepted = excluded.warmup_accepted,
                   updated_at = excluded.updated_at
-    returning 1
-),
-cleared as (
-    update rollup_dirty_day set processed_at = $4
-     where workspace_id = $1 and day = $2
-    returning 1
 )
-select (select count(*) from per_campaign)::bigint";
+insert into fact_daily_workspace
+    (workspace_id, day, leads_contacted, leads_replied, leads_positive, opportunities,
+     opportunity_value_cents, warmup_attempted, warmup_accepted, updated_at)
+select $1, day, contacted, replied, positive, opportunities, cents, attempted, accepted, $4
+  from totals
+on conflict (workspace_id, day)
+do update set leads_contacted = excluded.leads_contacted,
+              leads_replied = excluded.leads_replied,
+              leads_positive = excluded.leads_positive,
+              opportunities = excluded.opportunities,
+              opportunity_value_cents = excluded.opportunity_value_cents,
+              warmup_attempted = excluded.warmup_attempted,
+              warmup_accepted = excluded.warmup_accepted,
+              updated_at = excluded.updated_at";
 
-    let row: (i64,) = sqlx::query_as(sql)
-        .bind(workspace.as_uuid())
-        .bind(day)
-        .bind(timezone)
-        .bind(now)
-        .fetch_one(conn)
+/// Count all days of a workspace again, in its time zone.
+///
+/// Runs when [`ReportingZone::is_stale`], under [`try_rollup_lock`] and in one
+/// transaction, so a reader sees the old days or the new days and never a part.
+///
+/// Retention deletes old events and keeps their daily numbers. Those days keep
+/// the zone they have, because nothing is left to count. The first day with
+/// events may be incomplete in that case, and stays too.
+///
+/// Returns how many days it counted.
+pub async fn rebuild_days(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    timezone: &str,
+    now: DateTime<Utc>,
+) -> Result<u64, DbError> {
+    rollup_state(conn, workspace).await?;
+    // One pass over every retained event takes longer than a request may.
+    sqlx::query("select set_config('statement_timeout', '20min', true)")
+        .execute(&mut *conn)
         .await?;
-    Ok(u64::try_from(row.0).unwrap_or(0))
+
+    let (first_day, built) = first_day_to_count(conn, workspace).await?;
+    let mut counted = 0;
+    if let Some(first_day) = first_day {
+        for table in [
+            "fact_daily",
+            "fact_daily_campaign",
+            "fact_daily_mailbox",
+            "fact_daily_mailbox_campaign",
+            "fact_daily_workspace",
+        ] {
+            let sql = format!("delete from {table} where workspace_id = $1 and day >= $2");
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(workspace.as_uuid())
+                .bind(first_day)
+                .execute(&mut *conn)
+                .await?;
+        }
+        sqlx::query(
+            "insert into rollup_pending_event (workspace_id, occurred_at, event_id, days_only) \
+             select $1, occurred_at, id, true from message_event \
+              where workspace_id = $1 and occurred_at >= ($2::timestamp at time zone $3) \
+             on conflict do nothing",
+        )
+        .bind(workspace.as_uuid())
+        .bind(first_day)
+        .bind(&built)
+        .execute(&mut *conn)
+        .await?;
+        rollup_batch(conn, workspace, timezone, i64::MAX, now).await?;
+        mark_stamped_days(conn, workspace, first_day, timezone, now).await?;
+        let days = take_dirty_days(conn, workspace, i64::MAX, now).await?;
+        recompute_lead_measures(conn, workspace, &days, timezone, now).await?;
+        counted = u64::try_from(days.len()).unwrap_or(u64::MAX);
+    }
+
+    sqlx::query(
+        "update analytics_rollup_state set timezone = $2, updated_at = $3 \
+          where workspace_id = $1 and source = 'message_event'",
+    )
+    .bind(workspace.as_uuid())
+    .bind(timezone)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(counted)
+}
+
+/// The first day that [`rebuild_days`] can count, and the zone of the stored
+/// days. `None` when retention has deleted every event.
+async fn first_day_to_count(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+) -> Result<(Option<NaiveDate>, String), DbError> {
+    sqlx::query_as(
+        "with state as ( \
+             select coalesce(timezone, 'UTC') as zone from analytics_rollup_state \
+              where workspace_id = $1 and source = 'message_event' \
+         ), events as ( \
+             select (min(occurred_at) at time zone (select zone from state))::date as first_day \
+               from message_event where workspace_id = $1 \
+         ) \
+         select case when exists ( \
+                    select 1 from fact_daily_workspace f \
+                     where f.workspace_id = $1 \
+                       and (events.first_day is null or f.day < events.first_day) \
+                       and f.attempted + f.deferred + f.hard_bounce + f.soft_bounce + f.block \
+                           + f.tls_fail + f.complaint + f.unsub + f.opens_proxy \
+                           + f.opens_unclassified + f.opens_human + f.clicks + f.clicks_scanner > 0) \
+                then events.first_day + 1 else date '0001-01-01' end, \
+                state.zone \
+           from events, state",
+    )
+    .bind(workspace.as_uuid())
+    .fetch_one(conn)
+    .await
+    .map_err(DbError::from)
+}
+
+/// Mark each day on which a lead, a deal or a warmup email has a time stamp.
+async fn mark_stamped_days(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    first_day: NaiveDate,
+    timezone: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "insert into rollup_dirty_day (workspace_id, day, marked_at, reason) \
+         select distinct $1, (at at time zone $3)::date, $4, 'repair' \
+           from (select s.at from campaign_lead cl \
+                  cross join lateral (values (cl.first_contacted_at), (cl.first_replied_at), \
+                                             (cl.first_positive_at)) s (at) \
+                  where cl.workspace_id = $1 \
+                  union all \
+                 select created_at from deal where workspace_id = $1 \
+                  union all \
+                 select sent_at from warmup_delivery where workspace_id = $1) stamps \
+          where (at at time zone $3)::date >= $2 \
+         on conflict (workspace_id, day) do update \
+            set processed_at = null, marked_at = excluded.marked_at",
+    )
+    .bind(workspace.as_uuid())
+    .bind(first_day)
+    .bind(timezone)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 // ── the metric registry ─────────────────────────────────────────────────────

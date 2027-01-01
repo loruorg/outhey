@@ -861,9 +861,6 @@ pub enum AnalyticsError {
     /// The requested range is backwards or longer than [`MAX_RANGE_DAYS`].
     #[error("{0}")]
     Range(String),
-    /// The requested timezone is not an IANA zone.
-    #[error("unknown timezone `{0}`")]
-    Timezone(String),
     /// Nothing matched.
     #[error("{0} not found")]
     NotFound(&'static str),
@@ -876,16 +873,17 @@ pub struct Window {
     pub from: NaiveDate,
     /// Last day, inclusive.
     pub to: NaiveDate,
-    /// The zone the days were resolved in.
+    /// The zone of the workspace, which is the zone of its days.
     pub timezone: chrono_tz::Tz,
 }
 
 impl Window {
     /// Build a window, refusing anything backwards or absurd.
-    pub fn new(from: NaiveDate, to: NaiveDate, timezone: &str) -> Result<Self, AnalyticsError> {
-        let tz: chrono_tz::Tz = timezone
-            .parse()
-            .map_err(|_| AnalyticsError::Timezone(timezone.to_owned()))?;
+    pub fn new(
+        from: NaiveDate,
+        to: NaiveDate,
+        timezone: chrono_tz::Tz,
+    ) -> Result<Self, AnalyticsError> {
         if to < from {
             return Err(AnalyticsError::Range(
                 "the range ends before it starts".to_owned(),
@@ -897,19 +895,31 @@ impl Window {
                 "the range is {span} days; the maximum is {MAX_RANGE_DAYS}"
             )));
         }
-        Ok(Self {
-            from,
-            to,
-            timezone: tz,
-        })
+        Ok(Self { from, to, timezone })
     }
 
-    /// The default window ending today in the given zone.
-    pub fn default_ending(today: NaiveDate, timezone: &str) -> Result<Self, AnalyticsError> {
-        let from = today
-            .checked_sub_signed(Duration::days(DEFAULT_WINDOW_DAYS.saturating_sub(1)))
-            .unwrap_or(today);
-        Self::new(from, today, timezone)
+    /// Fill in the days that a request left out: 28 days that end today.
+    ///
+    /// 28 and not 30, because 28 contains exactly four of every weekday and
+    /// cold-email volume is weekday-shaped. 30 is available by naming `from`.
+    pub fn resolve(
+        from: Option<NaiveDate>,
+        to: Option<NaiveDate>,
+        timezone: chrono_tz::Tz,
+        now: DateTime<Utc>,
+    ) -> Result<Self, AnalyticsError> {
+        let to = to.unwrap_or_else(|| now.with_timezone(&timezone).date_naive());
+        let from = from.unwrap_or_else(|| {
+            to.checked_sub_signed(Duration::days(DEFAULT_WINDOW_DAYS.saturating_sub(1)))
+                .unwrap_or(to)
+        });
+        Self::new(from, to, timezone)
+    }
+
+    /// The current day in the zone of the window.
+    #[must_use]
+    pub fn today(&self, now: DateTime<Utc>) -> NaiveDate {
+        now.with_timezone(&self.timezone).date_naive()
     }
 
     /// How many days the window spans.
@@ -938,6 +948,19 @@ impl Window {
     pub fn is_partial(&self, today: NaiveDate) -> bool {
         self.to >= today
     }
+}
+
+/// The time zone that the days of a workspace have.
+///
+/// [`crate::services::workspace`] accepts only zones that parse here.
+pub async fn workspace_zone(
+    conn: &mut sqlx::PgConnection,
+    workspace: WorkspaceId,
+) -> Result<chrono_tz::Tz, DbError> {
+    Ok(repo::reporting_zone(conn, workspace)
+        .await?
+        .and_then(|zone| zone.wanted.parse().ok())
+        .unwrap_or(chrono_tz::UTC))
 }
 
 /// Reads over the rollup, and the explanations that make them legible.
@@ -1061,6 +1084,18 @@ impl AnalyticsService {
         Ok(METRICS.len())
     }
 
+    /// The window of a request, in the time zone of the workspace.
+    pub async fn window(
+        &self,
+        tenant: &Tenant,
+        from: Option<NaiveDate>,
+        to: Option<NaiveDate>,
+    ) -> Result<Window, AnalyticsError> {
+        let mut conn = tenant.scope.acquire(self.ctx.pool()).await?;
+        let zone = workspace_zone(&mut conn, tenant.workspace_id).await?;
+        Window::resolve(from, to, zone, self.ctx.now())
+    }
+
     /// The workspace overview.
     pub async fn overview(
         &self,
@@ -1077,11 +1112,11 @@ impl AnalyticsService {
         let prior =
             repo::workspace_totals(&mut conn, workspace, prior_window.from, prior_window.to)
                 .await?;
-        let watermark = repo::watermark(&mut conn, workspace).await?;
-        let lag = i64::from(watermark.last_lag_seconds.unwrap_or(0));
+        let state = repo::rollup_state(&mut conn, workspace).await?;
+        let lag = i64::from(state.last_lag_seconds.unwrap_or(0));
 
         let now = self.ctx.now();
-        let today = now.date_naive();
+        let today = window.today(now);
         let metrics = Self::tiles(&current, &prior, window, today, lag, now);
 
         Ok(Overview {
@@ -1119,11 +1154,11 @@ impl AnalyticsService {
             prior_window.to,
         )
         .await?;
-        let watermark = repo::watermark(&mut conn, workspace).await?;
-        let lag = i64::from(watermark.last_lag_seconds.unwrap_or(0));
+        let state = repo::rollup_state(&mut conn, workspace).await?;
+        let lag = i64::from(state.last_lag_seconds.unwrap_or(0));
 
         let now = self.ctx.now();
-        let today = now.date_naive();
+        let today = window.today(now);
         let metrics = Self::tiles(&current, &prior, window, today, lag, now);
 
         Ok(Overview {
@@ -1161,11 +1196,11 @@ impl AnalyticsService {
             prior_window.to,
         )
         .await?;
-        let watermark = repo::watermark(&mut conn, workspace).await?;
-        let lag = i64::from(watermark.last_lag_seconds.unwrap_or(0));
+        let state = repo::rollup_state(&mut conn, workspace).await?;
+        let lag = i64::from(state.last_lag_seconds.unwrap_or(0));
 
         let now = self.ctx.now();
-        let today = now.date_naive();
+        let today = window.today(now);
         let metrics = Self::tiles(&current, &prior, window, today, lag, now);
 
         Ok(Overview {
@@ -2149,7 +2184,7 @@ mod tests {
         Window::new(
             NaiveDate::from_ymd_opt(2026, 7, 1).expect("valid date"),
             NaiveDate::from_ymd_opt(2026, 7, 28).expect("valid date"),
-            "UTC",
+            chrono_tz::UTC,
         )
         .expect("valid window")
     }
@@ -2486,18 +2521,33 @@ mod tests {
         let from = NaiveDate::from_ymd_opt(2026, 7, 10).expect("valid");
         let to = NaiveDate::from_ymd_opt(2026, 7, 1).expect("valid");
         assert!(matches!(
-            Window::new(from, to, "UTC"),
+            Window::new(from, to, chrono_tz::UTC),
             Err(AnalyticsError::Range(_))
         ));
         let far = NaiveDate::from_ymd_opt(2030, 1, 1).expect("valid");
         assert!(matches!(
-            Window::new(to, far, "UTC"),
+            Window::new(to, far, chrono_tz::UTC),
             Err(AnalyticsError::Range(_))
         ));
-        assert!(matches!(
-            Window::new(to, from, "Mars/Olympus"),
-            Err(AnalyticsError::Timezone(_))
-        ));
+    }
+
+    #[test]
+    fn a_window_ends_today_on_the_clock_of_the_workspace() {
+        // 18:37 on December 31 in Los Angeles, and already January 1 in UTC.
+        let now = "2027-01-01T02:37:00Z".parse().expect("valid instant");
+        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).expect("valid date");
+
+        let west = Window::resolve(None, None, chrono_tz::America::Los_Angeles, now)
+            .expect("the default window is valid");
+        assert_eq!((west.from, west.to), (day(2026, 12, 4), day(2026, 12, 31)));
+        assert_eq!(west.days(), 28);
+        assert!(west.is_partial(west.today(now)));
+
+        let utc = Window::resolve(None, None, chrono_tz::UTC, now).expect("valid");
+        assert_eq!(utc.to, day(2027, 1, 1));
+
+        let named = Window::resolve(Some(day(2026, 7, 1)), None, chrono_tz::UTC, now);
+        assert_eq!(named.expect("valid").days(), 185);
     }
 
     fn segment(id: u128, numerator: i64, denominator: i64) -> repo::SegmentMeasures {

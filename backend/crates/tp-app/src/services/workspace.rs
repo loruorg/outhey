@@ -535,6 +535,7 @@ impl WorkspaceService {
 
         let scope = WorkspaceScope::authorized(workspace_id, Actor::User(user_id));
         let mut tx = scope.begin(self.ctx.pool()).await?;
+        require_known_zone(&mut tx, &zone).await?;
         let slug = free_slug(&mut tx, name).await?;
         let row =
             workspace_repo::insert(&mut tx, workspace_id, name, &slug, &zone, user_id).await?;
@@ -578,6 +579,9 @@ impl WorkspaceService {
         let before = workspace_repo::find(&mut tx, tenant.workspace_id)
             .await?
             .ok_or(AuthError::NotFound)?;
+        if let Some(zone) = change.timezone.as_deref() {
+            require_known_zone(&mut tx, zone).await?;
+        }
         let after = workspace_repo::update(
             &mut tx,
             tenant.workspace_id,
@@ -1718,6 +1722,18 @@ pub struct WorkspaceChange {
     pub default_opportunity_value_amount: Option<i64>,
     /// ISO 4217, lowercase.
     pub default_opportunity_currency: Option<String>,
+}
+
+/// Refuse a zone that the daily numbers cannot use.
+async fn require_known_zone(conn: &mut PgConnection, zone: &str) -> Result<(), AuthError> {
+    if workspace_repo::is_known_zone(conn, zone).await? {
+        return Ok(());
+    }
+    Err(AuthError::Domain(tp_domain::error::DomainError::field(
+        "/timezone",
+        "unknown_timezone",
+        "Use an IANA time zone, such as Europe/Paris.",
+    )))
 }
 
 /// The user behind a request, for the columns that need one.

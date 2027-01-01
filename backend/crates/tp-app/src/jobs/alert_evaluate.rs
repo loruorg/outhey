@@ -402,8 +402,8 @@ impl ProtectionEvaluateTick {
             // already in the failed state, so the value is 1 by construction.
             Signal::Binary => Measurement::state(1.0, 1),
             Signal::RollupLag => {
-                let watermark = repo::watermark(&mut tx, workspace).await?;
-                let lag = watermark.last_lag_seconds.unwrap_or(0);
+                let state = repo::rollup_state(&mut tx, workspace).await?;
+                let lag = state.last_lag_seconds.unwrap_or(0);
                 Measurement::state(f64::from(lag), lag.into())
             }
             Signal::Rate(kind) => {

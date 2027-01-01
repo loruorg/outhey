@@ -1128,6 +1128,13 @@ pub(crate) fn load(
         );
     }
 
+    if default_timezone.parse::<chrono_tz::Tz>().is_err() {
+        bail!(
+            "TP_DEFAULT_TIMEZONE is `{default_timezone}`, which is not an IANA time zone.\n  \
+             Use a name such as Europe/Paris, or remove the setting to use UTC."
+        );
+    }
+
     if metrics_enabled && !metrics_bind_addr.ip().is_loopback() && metrics_token.is_none() {
         bail!(
             "TP_METRICS_BIND_ADDR is {metrics_bind_addr}, which is not loopback, and\n  \

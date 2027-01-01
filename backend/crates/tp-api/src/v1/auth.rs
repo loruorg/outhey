@@ -185,6 +185,8 @@ pub struct WorkspaceMembershipView {
     pub name: String,
     /// Its slug.
     pub slug: String,
+    /// IANA zone. The days of its reports are days in this zone.
+    pub timezone: String,
     /// The caller's effective role in it.
     #[schema(value_type = String)]
     pub role: Role,
@@ -411,6 +413,7 @@ async fn session_view(
                 id: row.id,
                 name: row.name,
                 slug: row.slug,
+                timezone: row.timezone,
                 role,
                 last_active_at,
             })
@@ -513,6 +516,8 @@ pub struct SetupRequest {
     pub name: String,
     /// The first workspace's name. Defaults to `"{name}'s workspace"`.
     pub workspace_name: Option<String>,
+    /// IANA zone of the user and the workspace. Defaults to the instance's.
+    pub timezone: Option<String>,
 }
 
 impl std::fmt::Debug for SetupRequest {
@@ -525,6 +530,7 @@ impl std::fmt::Debug for SetupRequest {
             .field("password", &"<redacted>")
             .field("name", &"<redacted>")
             .field("workspace_name", &self.workspace_name)
+            .field("timezone", &self.timezone)
             .finish()
     }
 }
@@ -572,6 +578,7 @@ async fn setup(
                 password: body.password,
                 name: body.name,
                 workspace_name: body.workspace_name,
+                timezone: body.timezone,
             },
             &client,
         )
@@ -604,6 +611,8 @@ pub struct RegisterRequest {
     pub name: String,
     /// The first workspace's name.
     pub workspace_name: Option<String>,
+    /// IANA zone of the user and the workspace. Defaults to the instance's.
+    pub timezone: Option<String>,
     /// When present, also joins that workspace.
     pub invite_token: Option<String>,
 }
@@ -617,6 +626,7 @@ impl std::fmt::Debug for RegisterRequest {
             .field("password", &"<redacted>")
             .field("name", &"<redacted>")
             .field("workspace_name", &self.workspace_name)
+            .field("timezone", &self.timezone)
             .field("invite_token", &presence(self.invite_token.as_deref()))
             .finish()
     }
@@ -668,6 +678,7 @@ async fn register(
         password: body.password,
         name: body.name,
         workspace_name: body.workspace_name,
+        timezone: body.timezone,
     };
     let identity = IdentityService::new(ctx.clone());
     let result = if let Some(token) = body.invite_token {
@@ -1979,6 +1990,7 @@ mod tests {
             password: "irrelevant".to_owned(),
             name: "  ".to_owned(),
             workspace_name: None,
+            timezone: None,
             invite_token: None,
         };
         let errors = bad.validate().expect_err("invalid");
@@ -1995,6 +2007,7 @@ mod tests {
             password: "bicycle harbour lantern".to_owned(),
             name: "Ana Rocha".to_owned(),
             workspace_name: None,
+            timezone: None,
             invite_token: None,
         };
         assert!(good.validate().is_ok());
@@ -2105,6 +2118,7 @@ mod tests {
                         password: PASSWORD.to_owned(),
                         name: "Ana".to_owned(),
                         workspace_name: None,
+                        timezone: None,
                     }
                 ),
                 vec![TOKEN, PASSWORD],
@@ -2118,6 +2132,7 @@ mod tests {
                         password: PASSWORD.to_owned(),
                         name: "Ana".to_owned(),
                         workspace_name: None,
+                        timezone: None,
                         invite_token: Some(TOKEN.to_owned()),
                     }
                 ),

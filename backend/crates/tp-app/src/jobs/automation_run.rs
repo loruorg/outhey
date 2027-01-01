@@ -133,8 +133,7 @@ async fn apply_policy(
             unsubscribe,
         )
         .await?;
-        analytics::mark_dirty_day(conn, workspace, occurred.date_naive(), "late_event", now)
-            .await?;
+        analytics::mark_dirty_at(conn, workspace, occurred).await?;
     }
     let stop = match trigger {
         ReplyTrigger::Reply => context.stop_on_reply || context.stop_company_on_reply,

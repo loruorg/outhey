@@ -2,7 +2,8 @@ import { api, getSession } from '../../lib/session'
 import type { Member } from '../auth/teamApi'
 import type { Mailbox, MailboxHealth } from '../infra/api'
 import type { Overview } from '../measure/types'
-import { defaultRange, rangeQuery } from '../measure/api'
+import { rangeQuery } from '../measure/api'
+import { lastDays } from '../../lib/time'
 import { directory, pages, type Client, type Directory, type Grant, type Group, type Staff } from './model'
 
 function read<T>(path: string, workspace: string, signal: AbortSignal) {
@@ -76,7 +77,7 @@ export async function change(
 }
 
 export async function activity(client: Client, days: number, signal: AbortSignal) {
-  const range = rangeQuery(defaultRange(days))
+  const range = rangeQuery(lastDays(client.timezone, days))
   const [report, inbox, mailboxes] = await Promise.allSettled([
     read<{ data: Overview }>('analytics/overview?' + range, client.id, signal),
     read<{ needs_you: number; total: number }>('inbox/counts', client.id, signal),

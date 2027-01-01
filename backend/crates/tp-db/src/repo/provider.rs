@@ -24,8 +24,10 @@ use crate::error::DbError;
 use crate::repo::domain::SealedSecret;
 use crate::sub_id;
 
-sub_id!(/// One secret belonging to a provider tenant.
-    ProviderTenantCredentialId);
+sub_id!(
+    /// One secret belonging to a provider tenant.
+    ProviderTenantCredentialId
+);
 
 /// How this tenant's mailboxes are authorised.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]

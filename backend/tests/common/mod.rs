@@ -609,6 +609,7 @@ pub(crate) async fn register_owner(ctx: &AppCtx, label: &str) -> Registered {
                     password: FIXTURE_PASSWORD.to_owned(),
                     name: "Ana Rocha".to_owned(),
                     workspace_name: Some(unique_workspace_name(label)),
+                    timezone: None,
                 },
                 &ClientInfo::default(),
             )

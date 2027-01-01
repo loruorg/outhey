@@ -24,16 +24,26 @@ use tp_domain::ids::{MailboxId, TrackingDomainId, UserId, WarmupPoolId, Workspac
 use crate::error::DbError;
 use crate::sub_id;
 
-sub_id!(/// One mailbox's membership of one pool.
-    WarmupPoolMemberId);
-sub_id!(/// One versioned per-mailbox filter tag.
-    WarmupFilterTagId);
-sub_id!(/// One (sender, recipient, day) pairing.
-    WarmupPairingId);
-sub_id!(/// One warmup message.
-    WarmupMessageId);
-sub_id!(/// One attempted rescue action on a received warmup message.
-    WarmupRescueActionId);
+sub_id!(
+    /// One mailbox's membership of one pool.
+    WarmupPoolMemberId
+);
+sub_id!(
+    /// One versioned per-mailbox filter tag.
+    WarmupFilterTagId
+);
+sub_id!(
+    /// One (sender, recipient, day) pairing.
+    WarmupPairingId
+);
+sub_id!(
+    /// One warmup message.
+    WarmupMessageId
+);
+sub_id!(
+    /// One attempted rescue action on a received warmup message.
+    WarmupRescueActionId
+);
 
 // ── pools ───────────────────────────────────────────────────────────────────
 

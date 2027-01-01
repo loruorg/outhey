@@ -675,10 +675,6 @@ async fn handle(
 ///   `Last-Attempt-Date` is a header a stranger's MTA wrote; one reading `2019`
 ///   has no partition to land in and takes the whole transaction — including
 ///   the bounce row — down with it.
-/// * the rollup consumes `message_event` strictly after a `(occurred_at, id)`
-///   watermark. An event back-dated behind the watermark is never read again by
-///   any pass, which is the same invisibility this function exists to end,
-///   wearing a different hat.
 ///
 /// `meta.reported_at` carries the MTA's own timestamp so the difference is
 /// legible rather than lost.

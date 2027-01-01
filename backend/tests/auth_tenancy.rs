@@ -809,6 +809,7 @@ async fn invitations_allow_only_the_named_person_into_the_invited_workspace_once
         name: "Jo Reed".to_owned(),
         password: common::FIXTURE_PASSWORD.to_owned(),
         workspace_name: None,
+        timezone: None,
     };
     assert!(matches!(
         identity

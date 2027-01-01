@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { defaultRange, getData, isAbort, messageFor, rangeQuery } from './api'
+import { getData, isAbort, messageFor, rangeQuery } from './api'
+import { workspaceZone } from '../../lib/session'
+import { lastDays } from '../../lib/time'
 import { count, lag, stamp } from './format'
 import type { Overview, Range } from './types'
 import { Empty, Failed, Loading, Section } from './ui'
@@ -51,7 +53,14 @@ type ViewId = (typeof VIEWS)[number]['id']
 
 export default function Measure(): ReactNode {
   const [view, setView] = useState<ViewId>('overview')
-  const [range, setRange] = useState<Range>(() => defaultRange())
+  const [range, setRange] = useState<Range>()
+
+  useEffect(() => {
+    workspaceZone().then(
+      (zone) => setRange(lastDays(zone)),
+      () => setRange(lastDays('UTC')),
+    )
+  }, [])
 
   // Numbered view shortcuts. Inert while typing, and inert with a modifier
   // held, so they never steal a browser or OS binding — the same contract the
@@ -97,11 +106,12 @@ export default function Measure(): ReactNode {
         </div>
       </div>
 
-      {scoped && <Window range={range} onChange={setRange} />}
+      {scoped && range && <Window range={range} onChange={setRange} />}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {view === 'overview' && <OverviewView range={range} />}
-        {view === 'deliverability' && (
+        {scoped && !range && <Loading what="the reports" />}
+        {view === 'overview' && range && <OverviewView range={range} />}
+        {view === 'deliverability' && range && (
           <Section title="Deliverability" lede="What receiving servers did with your email.">
             <Deliverability range={range} />
           </Section>

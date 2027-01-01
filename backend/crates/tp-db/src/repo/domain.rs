@@ -109,16 +109,26 @@ macro_rules! sub_id {
     };
 }
 
-sub_id!(/// One DKIM keypair for one domain, at one selector.
-    DkimKeyId);
-sub_id!(/// One generated DNS record this domain is expected to publish.
-    RecordExpectationId);
-sub_id!(/// One sweep of every expectation for one domain.
-    DnsCheckRunId);
-sub_id!(/// One finding attached to one `dns_check`.
-    DnsFindingId);
-sub_id!(/// One resolver's answer for one `dns_check`.
-    DnsObservationId);
+sub_id!(
+    /// One DKIM keypair for one domain, at one selector.
+    DkimKeyId
+);
+sub_id!(
+    /// One generated DNS record this domain is expected to publish.
+    RecordExpectationId
+);
+sub_id!(
+    /// One sweep of every expectation for one domain.
+    DnsCheckRunId
+);
+sub_id!(
+    /// One finding attached to one `dns_check`.
+    DnsFindingId
+);
+sub_id!(
+    /// One resolver's answer for one `dns_check`.
+    DnsObservationId
+);
 
 // ── domain ──────────────────────────────────────────────────────────────────
 

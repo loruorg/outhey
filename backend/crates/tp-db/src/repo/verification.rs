@@ -31,8 +31,10 @@ use uuid::Uuid;
 use crate::error::DbError;
 use crate::sub_id;
 
-sub_id!(/// One stored verification verdict.
-    VerificationResultId);
+sub_id!(
+    /// One stored verification verdict.
+    VerificationResultId
+);
 
 /// The largest page this module will hand back in one call.
 ///

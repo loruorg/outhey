@@ -522,6 +522,10 @@ pub struct Registration {
     pub name: String,
     /// Defaults to `"{name}'s workspace"`.
     pub workspace_name: Option<String>,
+    /// The IANA zone of the browser, for the user and the first workspace. An
+    /// unknown one gives way to the instance's default: the person did not type
+    /// it and cannot correct it here.
+    pub timezone: Option<String>,
 }
 
 enum Enrollment<'a> {
@@ -912,6 +916,10 @@ impl IdentityService {
         // Save the user, membership and first-run claim together. A revoked
         // invitation or concurrent setup must roll back every new row.
         let mut tx = WorkspaceScope::system().begin(self.ctx.pool()).await?;
+        let timezone = match request.timezone {
+            Some(zone) if tp_db::repo::workspace::is_known_zone(&mut tx, &zone).await? => zone,
+            _ => self.ctx.config().features.default_timezone.clone(),
+        };
         let user = user_repo::insert(
             &mut tx,
             &user_repo::NewUser {
@@ -922,7 +930,7 @@ impl IdentityService {
                 email_verified_at: verified.then_some(now),
                 is_instance_admin: instance_admin,
                 locale: "en".to_owned(),
-                timezone: self.ctx.config().features.default_timezone.clone(),
+                timezone,
             },
         )
         .await

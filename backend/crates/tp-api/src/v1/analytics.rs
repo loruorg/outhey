@@ -53,54 +53,40 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// Map a service error onto the problem catalogue.
 ///
-/// A bad range and an unknown timezone are `422`, not `400`: the request was
-/// well-formed and we could not act on it, which is exactly what 422 means.
+/// A bad range is `422`, not `400`: the request was well-formed and we could not
+/// act on it, which is exactly what 422 means.
 pub fn map_service_error(error: AnalyticsError) -> ApiError {
     match error {
         AnalyticsError::Db(error) => ApiError::from(error),
         AnalyticsError::Auth(error) => map_auth_error(error),
         AnalyticsError::Range(detail) => ApiError::with_detail(ErrorCode::ValidationFailed, detail),
-        AnalyticsError::Timezone(zone) => ApiError::with_detail(
-            ErrorCode::InvalidEnumValue,
-            format!("`{zone}` is not an IANA timezone"),
-        ),
         AnalyticsError::NotFound(_) => ApiError::new(ErrorCode::NotFound),
     }
 }
 
 /// The window every endpoint here accepts.
+///
+/// A day is a day in the time zone of the workspace, and the answer names that
+/// zone.
 #[derive(Debug, Default, serde::Deserialize, utoipa::IntoParams)]
 pub struct RangeParams {
     /// First day, inclusive. Defaults to 27 days before `to`.
     pub from: Option<NaiveDate>,
-    /// Last day, inclusive. Defaults to today in `timezone`.
+    /// Last day, inclusive. Defaults to today in the time zone of the workspace.
     pub to: Option<NaiveDate>,
-    /// IANA zone the local day is resolved in. Defaults to `UTC`.
-    pub timezone: Option<String>,
 }
 
-impl RangeParams {
-    /// Resolve into a window, defaulting to 28 days ending today.
-    ///
-    /// 28 and not 30, because 28 contains exactly four of every weekday and
-    /// cold-email volume is weekday-shaped. 30 is available by naming `from`.
-    fn window(&self, today: NaiveDate) -> Result<Window, ApiError> {
-        window_from(self, today)
-    }
-}
-
-/// Resolve a range into a window.
-///
-/// Free function as well as a method so `reports.rs` can reuse the one
-/// definition of "what the default window is" rather than growing a second.
-pub fn window_from(params: &RangeParams, today: NaiveDate) -> Result<Window, ApiError> {
-    let timezone = params.timezone.as_deref().unwrap_or("UTC");
-    let to = params.to.unwrap_or(today);
-    match params.from {
-        Some(from) => Window::new(from, to, timezone),
-        None => Window::default_ending(to, timezone),
-    }
-    .map_err(map_service_error)
+/// Resolve a range into a window of the caller's workspace.
+pub async fn window_from(
+    state: &AppState,
+    scoped: &Scoped,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+) -> Result<Window, ApiError> {
+    AnalyticsService::new(state.ctx.clone())
+        .window(&scoped.tenant, from, to)
+        .await
+        .map_err(map_service_error)
 }
 
 /// A metric-carrying response.
@@ -160,7 +146,7 @@ fn body<T: serde::Serialize>(value: &T) -> Result<serde_json::Value, ApiError> {
     responses(
         (status = 200, description = "Metric tiles, each with its numerator, denominator, \
              badges, baseline, delta and the five explanation slots", body = OverviewResponse),
-        (status = 422, description = "The range is backwards, too long, or names an unknown zone"),
+        (status = 422, description = "The range is backwards or too long"),
     ),
 )]
 async fn analytics_overview(
@@ -168,8 +154,7 @@ async fn analytics_overview(
     scoped: Scoped,
     Query(params): Query<RangeParams>,
 ) -> Result<Json<OverviewResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let window = params.window(today)?;
+    let window = window_from(&state, &scoped, params.from, params.to).await?;
     let overview = AnalyticsService::new(state.ctx.clone())
         .overview(&scoped.tenant, scoped.principal(), window)
         .await
@@ -187,8 +172,6 @@ pub struct SeriesParams {
     pub from: Option<NaiveDate>,
     /// Last day, inclusive.
     pub to: Option<NaiveDate>,
-    /// IANA zone.
-    pub timezone: Option<String>,
     /// Narrow to one campaign.
     #[param(value_type = Option<String>, format = Uuid)]
     pub campaign_id: Option<CampaignId>,
@@ -207,7 +190,7 @@ pub struct SeriesParams {
     params(SeriesParams),
     responses(
         (status = 200, description = "One row per day with activity, ascending", body = SeriesResponse),
-        (status = 422, description = "The range is backwards, too long, or names an unknown zone"),
+        (status = 422, description = "The range is backwards or too long"),
     ),
 )]
 async fn analytics_daily(
@@ -215,13 +198,7 @@ async fn analytics_daily(
     scoped: Scoped,
     Query(params): Query<SeriesParams>,
 ) -> Result<Json<SeriesResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let range = RangeParams {
-        from: params.from,
-        to: params.to,
-        timezone: params.timezone.clone(),
-    };
-    let window = range.window(today)?;
+    let window = window_from(&state, &scoped, params.from, params.to).await?;
     let series = AnalyticsService::new(state.ctx.clone())
         .series(
             &scoped.tenant,
@@ -253,8 +230,6 @@ pub struct MoversParams {
     pub from: Option<NaiveDate>,
     /// Last day, inclusive.
     pub to: Option<NaiveDate>,
-    /// IANA zone.
-    pub timezone: Option<String>,
 }
 
 /// "What moved it" — the rate/mix decomposition, with a reconciliation line.
@@ -277,13 +252,7 @@ async fn analytics_movers(
     scoped: Scoped,
     Query(params): Query<MoversParams>,
 ) -> Result<Json<ObjectResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let range = RangeParams {
-        from: params.from,
-        to: params.to,
-        timezone: params.timezone.clone(),
-    };
-    let window = range.window(today)?;
+    let window = window_from(&state, &scoped, params.from, params.to).await?;
     let dimension_name = params.dimension.as_deref().unwrap_or("campaign");
     let dimension = repo::Dimension::parse(dimension_name).ok_or_else(|| {
         ApiError::with_detail(
@@ -333,8 +302,7 @@ async fn campaign_analytics(
     Path(campaign_id): Path<CampaignId>,
     Query(params): Query<RangeParams>,
 ) -> Result<Json<OverviewResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let window = params.window(today)?;
+    let window = window_from(&state, &scoped, params.from, params.to).await?;
     let overview = AnalyticsService::new(state.ctx.clone())
         .campaign_overview(&scoped.tenant, scoped.principal(), campaign_id, window)
         .await
@@ -364,8 +332,7 @@ async fn mailbox_analytics(
     Path(mailbox_id): Path<MailboxId>,
     Query(params): Query<RangeParams>,
 ) -> Result<Json<OverviewResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let window = params.window(today)?;
+    let window = window_from(&state, &scoped, params.from, params.to).await?;
     let overview = AnalyticsService::new(state.ctx.clone())
         .mailbox_overview(&scoped.tenant, scoped.principal(), mailbox_id, window)
         .await
@@ -553,71 +520,6 @@ async fn get_incident(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 6).expect("valid date")
-    }
-
-    #[test]
-    fn the_default_window_is_twenty_eight_days_ending_today() {
-        let window = RangeParams::default().window(today()).expect("valid");
-        assert_eq!(window.days(), 28);
-        assert_eq!(window.to, today());
-        assert_eq!(
-            window.from,
-            NaiveDate::from_ymd_opt(2026, 7, 10).expect("valid")
-        );
-    }
-
-    #[test]
-    fn a_named_range_is_honoured_and_a_backwards_one_is_refused() {
-        let params = RangeParams {
-            from: Some(NaiveDate::from_ymd_opt(2026, 7, 1).expect("valid")),
-            to: Some(NaiveDate::from_ymd_opt(2026, 7, 30).expect("valid")),
-            timezone: Some("Europe/Berlin".to_owned()),
-        };
-        let window = params.window(today()).expect("valid");
-        assert_eq!(window.days(), 30);
-
-        let backwards = RangeParams {
-            from: Some(NaiveDate::from_ymd_opt(2026, 7, 30).expect("valid")),
-            to: Some(NaiveDate::from_ymd_opt(2026, 7, 1).expect("valid")),
-            timezone: None,
-        };
-        assert_eq!(
-            backwards
-                .window(today())
-                .expect_err("must be refused")
-                .code(),
-            ErrorCode::ValidationFailed
-        );
-    }
-
-    #[test]
-    fn an_unknown_timezone_is_named_rather_than_silently_defaulted() {
-        let params = RangeParams {
-            from: None,
-            to: None,
-            timezone: Some("Mars/Olympus".to_owned()),
-        };
-        assert_eq!(
-            params.window(today()).expect_err("must be refused").code(),
-            ErrorCode::InvalidEnumValue
-        );
-    }
-
-    #[test]
-    fn a_range_longer_than_the_ceiling_is_refused() {
-        let params = RangeParams {
-            from: Some(NaiveDate::from_ymd_opt(2024, 1, 1).expect("valid")),
-            to: Some(NaiveDate::from_ymd_opt(2026, 1, 1).expect("valid")),
-            timezone: None,
-        };
-        assert_eq!(
-            params.window(today()).expect_err("must be refused").code(),
-            ErrorCode::ValidationFailed
-        );
-    }
 
     #[tokio::test]
     async fn every_analytics_route_appears_in_the_openapi_document() {

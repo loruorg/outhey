@@ -264,7 +264,7 @@ Set values in the root `.env`. Run `docker compose exec app outhey run --help` f
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `TP_DEFAULT_TIMEZONE` | `UTC` | Time zone for new workspaces. |
+| `TP_DEFAULT_TIMEZONE` | `UTC` | Time zone for a new workspace when the request names none. Setup and sign-up send the time zone of the browser. |
 | `TP_MAX_WORKSPACES` | `0` | Workspace limit. Zero removes the limit. |
 | `TP_MAX_MAILBOXES` | `0` | Mailbox limit. Zero removes the limit. |
 | `TP_ALLOW_INSECURE_MAILBOX_TLS` | `false` | Allow a pinned certificate for an internal mail server. |

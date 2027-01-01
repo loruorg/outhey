@@ -16,7 +16,6 @@ const search = { q: text, status: text, limit }
 const period = {
   from: { type: 'string', format: 'date' },
   to: { type: 'string', format: 'date' },
-  timezone: text,
 }
 const when = { type: 'string', format: 'date-time' }
 const wait = {

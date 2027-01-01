@@ -7,24 +7,25 @@
 //! one it opens a transaction under `WorkspaceScope::system_for(workspace)`,
 //! takes a per-workspace transaction-scoped advisory lock, and:
 //!
-//! 1. reads the composite `(occurred_at, id)` watermark;
-//! 2. consumes at most [`BATCH_SIZE`] `message_event` rows past it, in order,
-//!    aggregating them into all four fact grains with additive upserts;
+//! 1. counts all days again when the time zone of the workspace is not the zone
+//!    of the stored days ([`repo::rebuild_days`]);
+//! 2. takes at most [`BATCH_SIZE`] events from the queue that `message_event`
+//!    fills, aggregating them into all four fact grains with additive upserts;
 //! 3. enqueues every local day it touched in `rollup_dirty_day`;
 //! 4. restates the once-only lead measures for a bounded number of dirty days.
 //!
-//! Steps 1–3 are **one statement**. Five separate upserts would be five chances
+//! Steps 2 and 3 are **one statement**. Five separate upserts would be five chances
 //! for half a batch to commit, and a fact table that is half a batch ahead of
-//! its watermark cannot be repaired without recomputing from zero.
+//! its queue cannot be repaired without recomputing from zero.
 //!
 //! # Why a lock and not a queue
 //!
-//! The fine pass is additive, so two nodes rolling overlapping ranges forward at
-//! once would double-count. `pg_try_advisory_xact_lock` makes that impossible
-//! without adding a leased-job protocol on top of one that already exists: a
-//! worker that dies releases the lock at `ROLLBACK`, and every other node simply
-//! sees `false` and moves to the next workspace. Contention is the normal
-//! outcome on a multi-node install and is counted, not logged as a fault.
+//! Two nodes that take events of one workspace at once would wait for each
+//! other's rows. `pg_try_advisory_xact_lock` makes that impossible without
+//! adding a leased-job protocol on top of one that already exists: a worker
+//! that dies releases the lock at `ROLLBACK`, and every other node simply sees
+//! `false` and moves to the next workspace. Contention is the normal outcome on
+//! a multi-node install and is counted, not logged as a fault.
 //!
 //! # Why a tick, and not a job per workspace
 //!
@@ -83,27 +84,15 @@ pub const MAX_BATCHES_PER_WORKSPACE: usize = 8;
 /// # This sweep produced wrong numbers rather than none
 ///
 /// `WORKSPACES_PER_TICK` here was `200` and the scan was passed no cursor, so
-/// on an instance with more than two hundred workspaces the rollup advanced the
-/// watermark of the oldest two hundred and no others. The rest kept their last
-/// watermark for ever while `message_event` grew behind it, and every dashboard,
-/// report and export for those workspaces served facts that were correct as of
-/// some moment in the past with nothing on the surface to say so — the worse
-/// failure for a metrics surface, because a missing number is visible and a
-/// stale one is not.
-///
-/// `ROLLUP-LAG` could not catch it either: `alert_evaluate` reads the same
-/// watermark under the same fixed prefix, so past the two-hundredth workspace
-/// nothing was measuring the lag either.
+/// on an instance with more than two hundred workspaces the rollup counted the
+/// events of the oldest two hundred and no others. Every dashboard, report and
+/// export of the rest served facts that were correct as of some moment in the
+/// past with nothing on the surface to say so — the worse failure for a metrics
+/// surface, because a missing number is visible and a stale one is not.
 pub const SWEEP: tp_db::repo::sweep::SweepName = "analytics_rollup";
 
 /// Dirty days restated per workspace per tick.
 pub const DIRTY_DAYS_PER_TICK: i64 = 8;
-
-/// The zone local days are bucketed into.
-///
-/// UTC, and stated rather than assumed: a rollup that silently picked the
-/// server's zone would produce day boundaries no operator could reproduce.
-pub const DEFAULT_TIMEZONE: &str = "UTC";
 
 /// What one sweep did. Recorded on the tick row, so "is the rollup keeping up"
 /// is a query rather than a guess.
@@ -141,8 +130,6 @@ pub struct SweepReport {
 /// The `analytics_rollup` scheduler tick.
 #[derive(Debug, Clone)]
 pub struct AnalyticsRollupTick {
-    /// The zone local days are bucketed into.
-    timezone: String,
     /// Events per statement.
     batch_size: i64,
 }
@@ -150,7 +137,6 @@ pub struct AnalyticsRollupTick {
 impl Default for AnalyticsRollupTick {
     fn default() -> Self {
         Self {
-            timezone: DEFAULT_TIMEZONE.to_owned(),
             batch_size: BATCH_SIZE,
         }
     }
@@ -172,15 +158,6 @@ pub struct WorkspaceReport {
 }
 
 impl AnalyticsRollupTick {
-    /// A tick that buckets days in a specific zone.
-    #[must_use]
-    pub fn in_timezone(timezone: impl Into<String>) -> Self {
-        Self {
-            timezone: timezone.into(),
-            batch_size: BATCH_SIZE,
-        }
-    }
-
     /// A different batch size, for tests and very small instances.
     #[must_use]
     pub const fn with_batch_size(mut self, batch_size: i64) -> Self {
@@ -211,21 +188,24 @@ impl AnalyticsRollupTick {
                 return Ok(report);
             }
 
-            let watermark = repo::watermark(&mut tx, workspace).await?;
-            if !repo::has_pending_events(&mut tx, workspace, &watermark).await? {
+            let Some(zone) = repo::reporting_zone(&mut tx, workspace).await? else {
+                tx.rollback().await.map_err(tp_db::DbError::from)?;
+                return Ok(report);
+            };
+            if zone.is_stale() {
+                let days = repo::rebuild_days(&mut tx, workspace, &zone.wanted, now).await?;
+                tx.commit().await.map_err(tp_db::DbError::from)?;
+                report.days_restated = report.days_restated.saturating_add(days);
+                report.advanced |= days > 0;
+                continue;
+            }
+            if !repo::has_pending_events(&mut tx, workspace).await? {
                 tx.rollback().await.map_err(tp_db::DbError::from)?;
                 break;
             }
 
-            let batch = repo::rollup_batch(
-                &mut tx,
-                workspace,
-                &watermark,
-                &self.timezone,
-                self.batch_size,
-                now,
-            )
-            .await?;
+            let batch =
+                repo::rollup_batch(&mut tx, workspace, &zone.wanted, self.batch_size, now).await?;
             tx.commit().await.map_err(tp_db::DbError::from)?;
 
             report.events = report.events.saturating_add(batch.rows);
@@ -235,43 +215,47 @@ impl AnalyticsRollupTick {
             }
             report.advanced = true;
             // A short batch means the workspace is caught up; another statement
-            // would only pay for the lock and the watermark read.
+            // would only pay for the lock and the probe of the queue.
             if batch.rows < self.batch_size {
                 break;
             }
         }
 
-        report.days_restated = self.restate_dirty_days(ctx, workspace).await?;
+        report.days_restated = report
+            .days_restated
+            .saturating_add(self.restate_dirty_days(ctx, workspace).await?);
         Ok(report)
     }
 
-    /// Restate the once-only lead measures for this workspace's dirty days.
+    /// Restate the once-only measures for this workspace's dirty days.
     ///
-    /// Separate from the additive pass and idempotent: `leads_contacted`,
-    /// `leads_replied`, `leads_positive` and `opportunities` are `SET` from
-    /// `campaign_lead` and `deal`, not `+=`, so a day can be restated any number
-    /// of times without drifting. Late DSNs and provider callbacks are exactly
-    /// why that matters.
+    /// Separate from the additive pass and idempotent: these measures are `SET`
+    /// from `campaign_lead`, `deal` and `warmup_delivery`, not `+=`, so a day can
+    /// be restated any number of times without drifting. Late DSNs and provider
+    /// callbacks are exactly why that matters.
     async fn restate_dirty_days(
         &self,
         ctx: &AppCtx,
         workspace: WorkspaceId,
     ) -> Result<u64, TickError> {
+        let now = ctx.now();
         let scope = WorkspaceScope::system_for(workspace);
-        let days = {
-            let mut conn = scope.acquire(ctx.pool()).await?;
-            repo::pending_dirty_days(&mut conn, workspace, DIRTY_DAYS_PER_TICK).await?
+        let mut tx = scope.begin(ctx.pool()).await?;
+        let days = if repo::try_rollup_lock(&mut tx, workspace).await? {
+            repo::take_dirty_days(&mut tx, workspace, DIRTY_DAYS_PER_TICK, now).await?
+        } else {
+            Vec::new()
         };
-
-        let mut restated = 0_u64;
-        for day in days {
-            let now = ctx.now();
-            let mut tx = scope.begin(ctx.pool()).await?;
-            repo::recompute_day_lead_measures(&mut tx, workspace, day, &self.timezone, now).await?;
-            tx.commit().await.map_err(tp_db::DbError::from)?;
-            restated = restated.saturating_add(1);
+        let Some(zone) = repo::reporting_zone(&mut tx, workspace).await? else {
+            return Ok(0);
+        };
+        if days.is_empty() {
+            tx.rollback().await.map_err(tp_db::DbError::from)?;
+            return Ok(0);
         }
-        Ok(restated)
+        repo::recompute_lead_measures(&mut tx, workspace, &days, &zone.wanted, now).await?;
+        tx.commit().await.map_err(tp_db::DbError::from)?;
+        Ok(u64::try_from(days.len()).unwrap_or(u64::MAX))
     }
 }
 
@@ -344,16 +328,9 @@ pub struct BackfillArgs {
     pub from: NaiveDate,
     /// Last day to restate, inclusive.
     pub to: NaiveDate,
-    /// The zone the days are interpreted in.
-    #[serde(default = "default_timezone")]
-    pub timezone: String,
     /// Why. Recorded on `rollup_dirty_day.reason`.
     #[serde(default = "default_reason")]
     pub reason: String,
-}
-
-fn default_timezone() -> String {
-    DEFAULT_TIMEZONE.to_owned()
 }
 
 fn default_reason() -> String {
@@ -573,7 +550,6 @@ mod tests {
         let args: BackfillArgs =
             serde_json::from_value(serde_json::json!({"from": "2026-07-01", "to": "2026-07-28"}))
                 .expect("valid payload");
-        assert_eq!(args.timezone, "UTC");
         assert_eq!(args.reason, "backfill");
         assert_eq!(
             (args.to - args.from).num_days(),
@@ -617,10 +593,9 @@ mod tests {
     }
 
     #[test]
-    fn a_configured_batch_size_and_zone_are_honoured() {
-        let tick = AnalyticsRollupTick::in_timezone("Europe/Paris").with_batch_size(10);
+    fn a_configured_batch_size_is_honoured() {
+        let tick = AnalyticsRollupTick::default().with_batch_size(10);
         assert_eq!(tick.batch_size, 10);
-        assert_eq!(tick.timezone, "Europe/Paris");
     }
 
     #[test]

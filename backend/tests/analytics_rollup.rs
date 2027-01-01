@@ -482,79 +482,30 @@ async fn the_shipped_protection_rules_read_back_with_their_thresholds() {
     }
 }
 
-/// The rollup's very first read of a brand-new workspace, which used to panic.
-///
-/// # Why this is one workspace and not five thousand
-///
-/// It was found at 5 254 workspaces — `tests/sweep_rotation.rs` drove
-/// `AnalyticsRollupTick::run` against a real database for the first time and it
-/// died with "`NaiveDateTime + TimeDelta` overflowed" — but the estate had
-/// nothing to do with it. `analytics_watermark.last_source_occurred_at` was
-/// created by `0142_analytics_state.sql` with `default '-infinity'`, and
-/// `repo::watermark` reads that default straight back into a
-/// `chrono::DateTime<Utc>`: PostgreSQL sends `-infinity` as `i64::MIN`
-/// microseconds, sqlx decodes as `epoch + Duration::microseconds(us)`, and
-/// chrono panics on the overflow instead of returning an error.
-///
-/// So **one** workspace with no rolled-up events reproduces it, which is what
-/// this test is: the smallest database that can fail. It is written here rather
-/// than in the sweep file because the defect is not about sweeps — a scale test
-/// that also happens to catch it would teach the next reader the wrong cause.
-///
-/// Before `0206_analytics_watermark_representable_epoch.sql` this panics. After
-/// it, the default is `0001-01-01T00:00:00Z` and a `CHECK` refuses `-infinity`,
-/// so the column cannot hold a value the struct cannot decode.
 #[tokio::test]
 #[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
-async fn a_fresh_workspace_watermark_decodes_instead_of_panicking() {
+async fn the_first_pass_over_a_new_workspace_records_the_zone_of_its_days()
+-> Result<(), Box<dyn std::error::Error>> {
     let ctx = common::ctx_with_database(common::require_database_url());
-    let owner = common::register_owner(&ctx, "wmark").await;
-    let workspace = owner.workspace_id;
-
+    let workspace = common::register_owner(&ctx, "first-pass")
+        .await
+        .workspace_id;
     let scope = tp_db::WorkspaceScope::system_for(workspace);
-    let mut conn = scope
-        .acquire(ctx.pool())
-        .await
-        .expect("a scoped connection");
+    let mut conn = scope.acquire(ctx.pool()).await?;
 
-    // The row does not exist yet, so this takes the `insert … returning` arm —
-    // the one that reads the column default back out.
-    let watermark = repo::watermark(&mut conn, workspace)
-        .await
-        .expect("a fresh watermark is readable");
-    assert_eq!(
-        watermark.rows_processed, 0,
-        "a workspace that has never been rolled up starts at zero rows"
-    );
-    assert!(
-        watermark.last_source_id.is_none(),
-        "there is no last event id before the first batch"
-    );
-    assert!(
-        watermark.last_source_occurred_at < chrono::Utc::now(),
-        "the starting watermark has to sort before every real event, or the first \
-         batch would consume nothing"
-    );
+    let state = repo::rollup_state(&mut conn, workspace).await?;
+    assert_eq!((state.rows_processed, state.batches), (0, 0));
+    assert!(!repo::has_pending_events(&mut conn, workspace).await?);
+    let zone = repo::reporting_zone(&mut conn, workspace).await?;
+    assert!(zone.ok_or("the workspace exists")?.is_stale());
 
-    // And it survives the round trip the rollup actually makes: the value is
-    // bound straight back into the pending-events probe.
-    let pending = repo::has_pending_events(&mut conn, workspace, &watermark)
-        .await
-        .expect("the pending-events probe runs against the starting watermark");
-    assert!(
-        !pending,
-        "a workspace with no events cannot have events past its watermark"
-    );
-
-    // The second call takes the `on conflict do update` arm, which returns the
-    // stored value rather than the default. Both arms decode.
-    let again = repo::watermark(&mut conn, workspace)
-        .await
-        .expect("an existing watermark is readable");
-    assert_eq!(
-        again.last_source_occurred_at,
-        watermark.last_source_occurred_at
-    );
+    let report = AnalyticsRollupTick::default()
+        .roll_up_workspace(&ctx, workspace)
+        .await?;
+    assert!(!report.advanced, "there was nothing to count");
+    let zone = repo::reporting_zone(&mut conn, workspace).await?;
+    assert!(!zone.ok_or("the workspace exists")?.is_stale());
+    Ok(())
 }
 
 #[tokio::test]
@@ -664,14 +615,12 @@ async fn accepted_attempts_and_first_contacts_survive_split_batches()
     .await?;
     assert!(repo::try_rollup_lock(&mut tx, workspace).await?);
     for _ in 0..9 {
-        let watermark = repo::watermark(&mut tx, workspace).await?;
-        let batch = repo::rollup_batch(&mut tx, workspace, &watermark, "UTC", 1, now).await?;
+        let batch = repo::rollup_batch(&mut tx, workspace, "UTC", 1, now).await?;
         assert_eq!(batch.rows, 1);
     }
-    let watermark = repo::watermark(&mut tx, workspace).await?;
-    assert!(!repo::has_pending_events(&mut tx, workspace, &watermark).await?);
+    assert!(!repo::has_pending_events(&mut tx, workspace).await?);
     for _ in 0..2 {
-        repo::recompute_day_lead_measures(&mut tx, workspace, day, "UTC", now).await?;
+        repo::recompute_lead_measures(&mut tx, workspace, &[day], "UTC", now).await?;
     }
     for totals in [
         repo::workspace_totals(&mut tx, workspace, day, day).await?,
@@ -755,14 +704,14 @@ async fn a_reply_after_the_last_send_still_reaches_the_daily_numbers()
         tp_db::repo::thread::set_label(&mut tx, workspace, thread, Some(label), "human", None)
             .await?;
         assert_eq!(
-            repo::pending_dirty_days(&mut tx, workspace, 10).await?,
+            repo::take_dirty_days(&mut tx, workspace, 10, now).await?,
             vec![day]
         );
-        repo::recompute_day_lead_measures(&mut tx, workspace, day, "UTC", now).await?;
+        repo::recompute_lead_measures(&mut tx, workspace, &[day], "UTC", now).await?;
         let totals = repo::workspace_totals(&mut tx, workspace, day, day).await?;
         assert_eq!((totals.leads_replied, totals.leads_positive), (1, expected));
         assert!(
-            repo::pending_dirty_days(&mut tx, workspace, 10)
+            repo::take_dirty_days(&mut tx, workspace, 10, now)
                 .await?
                 .is_empty()
         );
@@ -782,5 +731,300 @@ async fn the_queue_statistics_run_against_the_real_schema() -> Result<(), Box<dy
         .workspace_id;
     let scope = tp_db::WorkspaceScope::system_for(workspace);
     tp_db::queue::inspect::stats(ctx.pool(), &scope, chrono::Utc::now()).await?;
+    Ok(())
+}
+
+/// One workspace whose events a test writes with its own times and transactions.
+struct Ledger {
+    ctx: tp_app::AppCtx,
+    workspace: tp_domain::ids::WorkspaceId,
+    scope: tp_db::WorkspaceScope,
+}
+
+impl Ledger {
+    async fn open(label: &str) -> Self {
+        let ctx = common::TestCtx::on(common::require_database_url())
+            .with_system_clock()
+            .build();
+        let workspace = common::register_owner(&ctx, label).await.workspace_id;
+        Self {
+            ctx,
+            workspace,
+            scope: tp_db::WorkspaceScope::system_for(workspace),
+        }
+    }
+
+    async fn write(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        at: chrono::DateTime<chrono::Utc>,
+        lead: Option<tp_domain::ids::LeadId>,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "insert into message_event (id, workspace_id, occurred_at, kind, lead_id)
+             values ($1, $2, $3, 'opened', $4)",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(self.workspace)
+        .bind(at)
+        .bind(lead)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
+    async fn roll_up(&self) -> Result<(), Box<dyn std::error::Error>> {
+        AnalyticsRollupTick::default()
+            .roll_up_workspace(&self.ctx, self.workspace)
+            .await?;
+        Ok(())
+    }
+
+    async fn totals(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<repo::Measures, tp_db::DbError> {
+        let mut conn = self.scope.acquire(self.ctx.pool()).await?;
+        repo::workspace_totals(&mut conn, self.workspace, from, to).await
+    }
+
+    async fn set_zone(&self, zone: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let mut conn = self.scope.acquire(self.ctx.pool()).await?;
+        sqlx::query("update workspace set timezone = $2 where id = $1")
+            .bind(self.workspace)
+            .bind(zone)
+            .execute(&mut *conn)
+            .await?;
+        Ok(())
+    }
+}
+
+/// A day, and an instant on it in UTC that is still the day before in Los Angeles.
+fn evening_in_los_angeles() -> (chrono::NaiveDate, chrono::DateTime<chrono::Utc>) {
+    let day = chrono::Utc::now().date_naive();
+    (day, day.and_hms_opt(2, 37, 0).expect("valid").and_utc())
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn an_event_that_commits_after_a_newer_one_is_counted()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ledger = Ledger::open("late-commit").await;
+    let now = chrono::Utc::now();
+    let window = (
+        now.date_naive() - chrono::Duration::days(1),
+        now.date_naive(),
+    );
+
+    let mut slow = ledger.scope.begin(ledger.ctx.pool()).await?;
+    ledger
+        .write(&mut slow, now - chrono::Duration::milliseconds(8), None)
+        .await?;
+    let mut quick = ledger.scope.begin(ledger.ctx.pool()).await?;
+    ledger.write(&mut quick, now, None).await?;
+    quick.commit().await?;
+
+    ledger.roll_up().await?;
+    assert_eq!(
+        ledger.totals(window.0, window.1).await?.opens_unclassified,
+        1
+    );
+
+    slow.commit().await?;
+    ledger.roll_up().await?;
+    assert_eq!(
+        ledger.totals(window.0, window.1).await?.opens_unclassified,
+        2
+    );
+
+    ledger.roll_up().await?;
+    assert_eq!(
+        ledger.totals(window.0, window.1).await?.opens_unclassified,
+        2,
+        "a counted event leaves the queue"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn the_days_follow_the_time_zone_of_the_workspace() -> Result<(), Box<dyn std::error::Error>>
+{
+    let ledger = Ledger::open("zones").await;
+    let (day, at) = evening_in_los_angeles();
+    let before = day - chrono::Duration::days(1);
+    let lead = tp_domain::ids::LeadId::new();
+    let campaign = tp_domain::ids::CampaignId::new();
+
+    let mut tx = ledger.scope.begin(ledger.ctx.pool()).await?;
+    sqlx::query(
+        "with c as (insert into campaign(id,workspace_id,name) values ($2,$1,'Zones')),
+              l as (insert into lead(id,workspace_id,email,email_normalized,email_sha256)
+                    values ($3,$1,'person@example.com','person@example.com',$4))
+         insert into campaign_lead(id,workspace_id,campaign_id,lead_id,first_contacted_at,first_replied_at)
+         values ($5,$1,$2,$3,$6,$6)",
+    )
+    .bind(ledger.workspace)
+    .bind(campaign)
+    .bind(lead)
+    .bind(tp_db::repo::lead::sha256_of("person@example.com"))
+    .bind(uuid::Uuid::now_v7())
+    .bind(at)
+    .execute(&mut *tx)
+    .await?;
+    ledger.write(&mut tx, at, Some(lead)).await?;
+    repo::mark_dirty_at(&mut tx, ledger.workspace, at).await?;
+    tx.commit().await?;
+
+    for (zone, full, empty) in [
+        ("UTC", day, before),
+        ("America/Los_Angeles", before, day),
+        ("UTC", day, before),
+    ] {
+        ledger.set_zone(zone).await?;
+        ledger.roll_up().await?;
+        let counted = ledger.totals(full, full).await?;
+        assert_eq!(
+            (counted.opens_unclassified, counted.leads_replied),
+            (1, 1),
+            "{zone}"
+        );
+        let other = ledger.totals(empty, empty).await?;
+        assert_eq!(
+            (other.opens_unclassified, other.leads_replied),
+            (0, 0),
+            "{zone}"
+        );
+    }
+
+    let mut conn = ledger.scope.acquire(ledger.ctx.pool()).await?;
+    let (opened,): (i32,) = sqlx::query_as("select open_count from lead where id = $1")
+        .bind(lead)
+        .fetch_one(&mut *conn)
+        .await?;
+    assert_eq!(opened, 1, "a new zone does not count the lead again");
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn a_new_zone_keeps_the_days_whose_events_are_deleted()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ledger = Ledger::open("aged-out").await;
+    let (day, at) = evening_in_los_angeles();
+    let old = day - chrono::Duration::days(500);
+
+    let mut tx = ledger.scope.begin(ledger.ctx.pool()).await?;
+    sqlx::query(
+        "insert into fact_daily_workspace (workspace_id, day, attempted, accepted)
+         values ($1, $2, 7, 6)",
+    )
+    .bind(ledger.workspace)
+    .bind(old)
+    .execute(&mut *tx)
+    .await?;
+    for days_ago in 0..3 {
+        ledger
+            .write(&mut tx, at - chrono::Duration::days(days_ago), None)
+            .await?;
+    }
+    tx.commit().await?;
+
+    for zone in ["UTC", "America/Los_Angeles", "Asia/Yerevan"] {
+        ledger.set_zone(zone).await?;
+        ledger.roll_up().await?;
+        let all = ledger.totals(old, day).await?;
+        assert_eq!(
+            (all.attempted, all.accepted, all.opens_unclassified),
+            (7, 6, 3),
+            "{zone}"
+        );
+        assert_eq!(ledger.totals(old, old).await?.accepted, 6, "{zone}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn warmup_emails_reach_the_daily_numbers() -> Result<(), Box<dyn std::error::Error>> {
+    let ledger = Ledger::open("warmup-days").await;
+    let now = chrono::Utc::now();
+    let day = now.date_naive();
+    let ids: Vec<_> = (0..7).map(|_| uuid::Uuid::now_v7()).collect();
+
+    let mut tx = ledger.scope.begin(ledger.ctx.pool()).await?;
+    sqlx::query(
+        "insert into mailbox(id,workspace_id,email,provider)
+         values ($2,$1,'a@one.example','imap_smtp'), ($3,$1,'b@two.example','imap_smtp')",
+    )
+    .bind(ledger.workspace)
+    .bind(ids[0])
+    .bind(ids[1])
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("insert into warmup_pool(id,workspace_id,name) values ($2,$1,'Pool')")
+        .bind(ledger.workspace)
+        .bind(ids[2])
+        .execute(&mut *tx)
+        .await?;
+    for (pairing, delivery, days_ago, status) in
+        [(ids[3], ids[4], 0, "sent"), (ids[5], ids[6], 1, "failed")]
+    {
+        sqlx::query(
+            "with p as (
+                 insert into warmup_pairing(id,workspace_id,recipient_workspace_id,pool_id,
+                     sender_mailbox_id,recipient_mailbox_id,paired_on,sender_domain,recipient_domain)
+                 values ($2,$1,$1,$4,$5,$6,$7,'one.example','two.example'))
+             insert into warmup_delivery(id,workspace_id,recipient_workspace_id,sender_id,
+                 recipient_id,pairing_id,pool_id,purpose,status,sent_at)
+             values ($3,$1,$1,$5,$6,$2,$4,'pair',$8,$9)",
+        )
+        .bind(ledger.workspace)
+        .bind(pairing)
+        .bind(delivery)
+        .bind(ids[2])
+        .bind(ids[0])
+        .bind(ids[1])
+        .bind(day - chrono::Duration::days(days_ago))
+        .bind(status)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?;
+    }
+    repo::mark_dirty_at(&mut tx, ledger.workspace, now).await?;
+    tx.commit().await?;
+
+    for _ in 0..2 {
+        ledger.roll_up().await?;
+        let totals = ledger.totals(day, day).await?;
+        assert_eq!((totals.warmup_attempted, totals.warmup_accepted), (2, 1));
+    }
+    let mut conn = ledger.scope.acquire(ledger.ctx.pool()).await?;
+    let sender = tp_domain::ids::MailboxId::from_uuid(ids[0]);
+    let totals = repo::mailbox_totals(&mut conn, ledger.workspace, sender, day, day).await?;
+    assert_eq!((totals.warmup_attempted, totals.warmup_accepted), (2, 1));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn a_zone_must_be_known_to_this_program_and_to_postgresql()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let mut conn = tp_db::WorkspaceScope::system().acquire(ctx.pool()).await?;
+    for (zone, known) in [
+        ("Europe/Paris", true),
+        ("Asia/Calcutta", true),
+        ("UTC", true),
+        ("Mars/Olympus", false),
+        ("", false),
+    ] {
+        assert_eq!(
+            tp_db::repo::workspace::is_known_zone(&mut conn, zone).await?,
+            known,
+            "{zone}"
+        );
+    }
     Ok(())
 }

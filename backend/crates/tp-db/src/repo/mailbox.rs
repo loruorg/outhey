@@ -32,26 +32,46 @@ use crate::error::DbError;
 use crate::repo::domain::SealedSecret;
 use crate::sub_id;
 
-sub_id!(/// One credential row: a password, an app password or an OAuth token.
-    MailboxCredentialId);
-sub_id!(/// One connection test, with its eight stages.
-    MailboxProbeId);
-sub_id!(/// One stage of one connection test.
-    MailboxProbeStageId);
-sub_id!(/// One IMAP folder with its incremental-fetch cursor.
-    MailboxFolderId);
-sub_id!(/// One computed value of one named health signal.
-    HealthSignalId);
-sub_id!(/// One computation of the rotation multiplier ladder.
-    RotationWeightId);
-sub_id!(/// One rung of one ladder computation.
-    RotationRungId);
-sub_id!(/// One gate's outcome for one mailbox.
-    ReadinessStateId);
-sub_id!(/// One point-in-time vitals snapshot.
-    VitalsId);
-sub_id!(/// One recorded state transition.
-    StatusTransitionId);
+sub_id!(
+    /// One credential row: a password, an app password or an OAuth token.
+    MailboxCredentialId
+);
+sub_id!(
+    /// One connection test, with its eight stages.
+    MailboxProbeId
+);
+sub_id!(
+    /// One stage of one connection test.
+    MailboxProbeStageId
+);
+sub_id!(
+    /// One IMAP folder with its incremental-fetch cursor.
+    MailboxFolderId
+);
+sub_id!(
+    /// One computed value of one named health signal.
+    HealthSignalId
+);
+sub_id!(
+    /// One computation of the rotation multiplier ladder.
+    RotationWeightId
+);
+sub_id!(
+    /// One rung of one ladder computation.
+    RotationRungId
+);
+sub_id!(
+    /// One gate's outcome for one mailbox.
+    ReadinessStateId
+);
+sub_id!(
+    /// One point-in-time vitals snapshot.
+    VitalsId
+);
+sub_id!(
+    /// One recorded state transition.
+    StatusTransitionId
+);
 
 // ── enums ───────────────────────────────────────────────────────────────────
 

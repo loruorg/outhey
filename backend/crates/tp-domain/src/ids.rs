@@ -145,83 +145,182 @@ define_id!(
     /// Every workspace-scoped table carries `workspace_id` and an RLS policy
     /// keyed on `tp_current_workspace()`. This type is the in-process half of
     /// that boundary.
-    WorkspaceId, "workspace");
+    WorkspaceId,
+    "workspace"
+);
 define_id!(
     /// An agency's set of sub-workspaces under one admin workspace.
-    WorkspaceGroupId, "workspace_group");
-define_id!(/// A human with a login.
-    UserId, "user");
-define_id!(/// The (user, workspace, role) join row.
-    MemberId, "member");
-define_id!(/// An opaque server-side session token row. Never a JWT.
-    SessionId, "session");
-define_id!(/// A prefix-indexed, hashed, scoped, revocable credential.
-    ApiKeyId, "api_key");
-define_id!(/// A pending workspace invitation.
-    InviteId, "invite");
-define_id!(/// One immutable record of who did what, when, from where.
-    AuditLogEntryId, "audit_log_entry");
+    WorkspaceGroupId,
+    "workspace_group"
+);
+define_id!(
+    /// A human with a login.
+    UserId,
+    "user"
+);
+define_id!(
+    /// The (user, workspace, role) join row.
+    MemberId,
+    "member"
+);
+define_id!(
+    /// An opaque server-side session token row. Never a JWT.
+    SessionId,
+    "session"
+);
+define_id!(
+    /// A prefix-indexed, hashed, scoped, revocable credential.
+    ApiKeyId,
+    "api_key"
+);
+define_id!(
+    /// A pending workspace invitation.
+    InviteId,
+    "invite"
+);
+define_id!(
+    /// One immutable record of who did what, when, from where.
+    AuditLogEntryId,
+    "audit_log_entry"
+);
 
 // ── Sending infrastructure ──────────────────────────────────────────────────
-define_id!(/// One Google Workspace or Microsoft 365 tenant.
-    ProviderTenantId, "provider_tenant");
-define_id!(/// A sending domain with its DNS state and DKIM keys.
-    DomainId, "domain");
-define_id!(/// One evaluation of one record type against one domain.
-    DnsCheckId, "dns_check");
-define_id!(/// A CNAME'd host used for open pixels and link rewrites.
-    TrackingDomainId, "tracking_domain");
+define_id!(
+    /// One Google Workspace or Microsoft 365 tenant.
+    ProviderTenantId,
+    "provider_tenant"
+);
+define_id!(
+    /// A sending domain with its DNS state and DKIM keys.
+    DomainId,
+    "domain"
+);
+define_id!(
+    /// One evaluation of one record type against one domain.
+    DnsCheckId,
+    "dns_check"
+);
+define_id!(
+    /// A CNAME'd host used for open pixels and link rewrites.
+    TrackingDomainId,
+    "tracking_domain"
+);
 define_id!(
     /// One connected sending/receiving address.
     ///
     /// Never called an "account" (SPEC.md §7.13).
-    MailboxId, "mailbox");
-define_id!(/// An additional send-as identity on a mailbox.
-    MailboxAliasId, "mailbox_alias");
-define_id!(/// A set of mailboxes that exchange warmup mail.
-    WarmupPoolId, "warmup_pool");
-define_id!(/// One entry in the single protection registry.
-    ProtectionRuleId, "protection_rule");
-define_id!(/// One firing of a `protection_rule`, with its evidence snapshot.
-    IncidentId, "incident");
+    MailboxId,
+    "mailbox"
+);
+define_id!(
+    /// An additional send-as identity on a mailbox.
+    MailboxAliasId,
+    "mailbox_alias"
+);
+define_id!(
+    /// A set of mailboxes that exchange warmup mail.
+    WarmupPoolId,
+    "warmup_pool"
+);
+define_id!(
+    /// One entry in the single protection registry.
+    ProtectionRuleId,
+    "protection_rule"
+);
+define_id!(
+    /// One firing of a `protection_rule`, with its evidence snapshot.
+    IncidentId,
+    "incident"
+);
 
 // ── Leads and data ──────────────────────────────────────────────────────────
-define_id!(/// A person, unique per workspace by normalised email.
-    LeadId, "lead");
-define_id!(/// Static, explicit membership of leads.
-    LeadListId, "lead_list");
-define_id!(/// A saved filter tree over leads or deals.
-    SegmentId, "segment");
-define_id!(/// A workspace-defined lead attribute.
-    CustomFieldId, "custom_field");
-define_id!(/// A status with fixed interest polarity.
-    LeadLabelId, "lead_label");
-define_id!(/// Free-form grouping label on mailboxes and campaigns.
-    TagId, "tag");
-define_id!(/// One import run with its mapping and reconciliation totals.
-    ImportBatchId, "import_batch");
-define_id!(/// A configured third-party service, always operator-keyed.
-    ProviderId, "provider");
-define_id!(/// One metered call to a `provider`.
-    ProviderCallId, "provider_call");
-define_id!(/// A never-contact record. Survives lead erasure as a hash.
-    SuppressionEntryId, "suppression_entry");
+define_id!(
+    /// A person, unique per workspace by normalised email.
+    LeadId,
+    "lead"
+);
+define_id!(
+    /// Static, explicit membership of leads.
+    LeadListId,
+    "lead_list"
+);
+define_id!(
+    /// A saved filter tree over leads or deals.
+    SegmentId,
+    "segment"
+);
+define_id!(
+    /// A workspace-defined lead attribute.
+    CustomFieldId,
+    "custom_field"
+);
+define_id!(
+    /// A status with fixed interest polarity.
+    LeadLabelId,
+    "lead_label"
+);
+define_id!(
+    /// Free-form grouping label on mailboxes and campaigns.
+    TagId,
+    "tag"
+);
+define_id!(
+    /// One import run with its mapping and reconciliation totals.
+    ImportBatchId,
+    "import_batch"
+);
+define_id!(
+    /// A configured third-party service, always operator-keyed.
+    ProviderId,
+    "provider"
+);
+define_id!(
+    /// One metered call to a `provider`.
+    ProviderCallId,
+    "provider_call"
+);
+define_id!(
+    /// A never-contact record. Survives lead erasure as a hash.
+    SuppressionEntryId,
+    "suppression_entry"
+);
 
 // ── Campaigns and sending ───────────────────────────────────────────────────
-define_id!(/// The unit of outreach.
-    CampaignId, "campaign");
-define_id!(/// One ordered step of a campaign.
-    SequenceStepId, "sequence_step");
-define_id!(/// One A/Z variant of a step: subject + body.
-    SequenceVariantId, "sequence_variant");
-define_id!(/// A named branch within a campaign's step graph.
-    TrackId, "track");
-define_id!(/// A separate step list attached to a launched campaign.
-    SubsequenceId, "subsequence");
-define_id!(/// One day-of-week + time-window + timezone rule.
-    CampaignScheduleId, "campaign_schedule");
-define_id!(/// This lead, in this campaign, at this step.
-    CampaignLeadId, "campaign_lead");
+define_id!(
+    /// The unit of outreach.
+    CampaignId,
+    "campaign"
+);
+define_id!(
+    /// One ordered step of a campaign.
+    SequenceStepId,
+    "sequence_step"
+);
+define_id!(
+    /// One A/Z variant of a step: subject + body.
+    SequenceVariantId,
+    "sequence_variant"
+);
+define_id!(
+    /// A named branch within a campaign's step graph.
+    TrackId,
+    "track"
+);
+define_id!(
+    /// A separate step list attached to a launched campaign.
+    SubsequenceId,
+    "subsequence"
+);
+define_id!(
+    /// One day-of-week + time-window + timezone rule.
+    CampaignScheduleId,
+    "campaign_schedule"
+);
+define_id!(
+    /// This lead, in this campaign, at this step.
+    CampaignLeadId,
+    "campaign_lead"
+);
 
 // ── WP-07 additions (campaigns, sequences, schedules, sending pipeline) ─────
 // Every one of these is the primary key of a table that already exists in
@@ -232,33 +331,67 @@ define_id!(
     /// A campaign edits a `draft` version and publishes it; the published
     /// version is what `clearance_run` binds its `content_hash` to and what an
     /// enrolled lead walks. Editing never mutates a version a lead is inside.
-    SequenceVersionId, "sequence_version");
-define_id!(/// One entry in a campaign's append-only timeline.
-    CampaignEventId, "campaign_event");
-define_id!(/// One check inside one clearance run.
-    ClearanceCheckId, "clearance_check");
-define_id!(/// The per-lead, per-step enqueue decision and its reason.
-    CampaignLeadAdmissionId, "campaign_lead_admission");
-define_id!(/// The auditable record of which A/Z variant a lead drew, and why.
-    VariantAssignmentId, "variant_assignment");
-define_id!(/// A reusable sending-window preset.
-    SchedulePresetId, "schedule_preset");
-define_id!(/// A named set of non-sending dates.
-    HolidayCalendarId, "holiday_calendar");
-define_id!(/// One evergreen refill of a campaign's audience.
-    CampaignRefillRunId, "campaign_refill_run");
+    SequenceVersionId,
+    "sequence_version"
+);
+define_id!(
+    /// One entry in a campaign's append-only timeline.
+    CampaignEventId,
+    "campaign_event"
+);
+define_id!(
+    /// One check inside one clearance run.
+    ClearanceCheckId,
+    "clearance_check"
+);
+define_id!(
+    /// The per-lead, per-step enqueue decision and its reason.
+    CampaignLeadAdmissionId,
+    "campaign_lead_admission"
+);
+define_id!(
+    /// The auditable record of which A/Z variant a lead drew, and why.
+    VariantAssignmentId,
+    "variant_assignment"
+);
+define_id!(
+    /// A reusable sending-window preset.
+    SchedulePresetId,
+    "schedule_preset"
+);
+define_id!(
+    /// A named set of non-sending dates.
+    HolidayCalendarId,
+    "holiday_calendar"
+);
+define_id!(
+    /// One evergreen refill of a campaign's audience.
+    CampaignRefillRunId,
+    "campaign_refill_run"
+);
 define_id!(
     /// The outbox row: one planned transmission from one mailbox at one instant.
     ///
     /// Carries the state machine and the compare-and-swap column that make
     /// double-sending structurally impossible (design-backend.md §9).
-    ScheduledSendId, "scheduled_send");
-define_id!(/// The immutable record of why a `scheduled_send` looked the way it did.
-    SendDecisionId, "send_decision");
-define_id!(/// The verbatim SMTP conversation for one transmission attempt.
-    SmtpTranscriptId, "smtp_transcript");
-define_id!(/// A classified delivery failure with its verbatim evidence.
-    BounceId, "bounce");
+    ScheduledSendId,
+    "scheduled_send"
+);
+define_id!(
+    /// The immutable record of why a `scheduled_send` looked the way it did.
+    SendDecisionId,
+    "send_decision"
+);
+define_id!(
+    /// The verbatim SMTP conversation for one transmission attempt.
+    SmtpTranscriptId,
+    "smtp_transcript"
+);
+define_id!(
+    /// A classified delivery failure with its verbatim evidence.
+    BounceId,
+    "bounce"
+);
 define_id!(
     /// One recipient's abuse report: a person pressed "spam".
     ///
@@ -267,33 +400,71 @@ define_id!(
     /// message; a complaint says a person told their provider we are a spammer,
     /// and a sustained rate around 0.3% is what gets a domain blocked. There is
     /// no soft complaint and there is no retry.
-    ComplaintId, "complaint");
-define_id!(/// The campaign-level pre-launch check.
-    ClearanceId, "clearance");
-define_id!(/// The reusable campaign-level artifact.
-    SequenceTemplateId, "sequence_template");
+    ComplaintId,
+    "complaint"
+);
+define_id!(
+    /// The campaign-level pre-launch check.
+    ClearanceId,
+    "clearance"
+);
+define_id!(
+    /// The reusable campaign-level artifact.
+    SequenceTemplateId,
+    "sequence_template"
+);
 
 // ── Inbox and follow-through ────────────────────────────────────────────────
-define_id!(/// A reconstructed conversation across mailboxes.
-    ThreadId, "thread");
-define_id!(/// One stored MIME message, inbound or outbound.
-    MessageId, "message");
-define_id!(/// A composed reply queued to send at a chosen time.
-    ScheduledMessageId, "scheduled_message");
-define_id!(/// A saved snippet inserted by shortcut.
-    ReplyMacroId, "reply_macro");
-define_id!(/// The classifier's output on a thread.
-    ClassificationId, "classification");
-define_id!(/// A pipeline record with stage, value and campaign attribution.
-    DealId, "deal");
-define_id!(/// An ordered set of deal stages.
-    PipelineId, "pipeline");
-define_id!(/// A human action item with owner and due date.
-    TaskId, "task");
-define_id!(/// The reusable workspace knowledge object consumed by every AI feature.
-    BriefId, "brief");
-define_id!(/// A configured AI worker with mode, guardrails and budget.
-    AgentId, "agent");
+define_id!(
+    /// A reconstructed conversation across mailboxes.
+    ThreadId,
+    "thread"
+);
+define_id!(
+    /// One stored MIME message, inbound or outbound.
+    MessageId,
+    "message"
+);
+define_id!(
+    /// A composed reply queued to send at a chosen time.
+    ScheduledMessageId,
+    "scheduled_message"
+);
+define_id!(
+    /// A saved snippet inserted by shortcut.
+    ReplyMacroId,
+    "reply_macro"
+);
+define_id!(
+    /// The classifier's output on a thread.
+    ClassificationId,
+    "classification"
+);
+define_id!(
+    /// A pipeline record with stage, value and campaign attribution.
+    DealId,
+    "deal"
+);
+define_id!(
+    /// An ordered set of deal stages.
+    PipelineId,
+    "pipeline"
+);
+define_id!(
+    /// A human action item with owner and due date.
+    TaskId,
+    "task"
+);
+define_id!(
+    /// The reusable workspace knowledge object consumed by every AI feature.
+    BriefId,
+    "brief"
+);
+define_id!(
+    /// A configured AI worker with mode, guardrails and budget.
+    AgentId,
+    "agent"
+);
 
 // ── Platform ────────────────────────────────────────────────────────────────
 define_id!(
@@ -301,35 +472,79 @@ define_id!(
     ///
     /// Every async unit of work is a `job`: imports, exports, verification,
     /// enrichment, DNS checks, webhook deliveries, and sends.
-    JobId, "job");
-define_id!(/// One execution of an `automation`.
-    AutomationRunId, "automation_run");
-define_id!(/// One immutable domain event in the append-only log.
-    EventId, "event");
-define_id!(/// A configured outbound endpoint.
-    WebhookId, "webhook");
-define_id!(/// One delivery attempt of one event to one webhook.
-    WebhookDeliveryId, "webhook_delivery");
-define_id!(/// A no-code trigger → condition → action workflow.
-    AutomationId, "automation");
-define_id!(/// A connected third-party app. Distinct from `provider`.
-    IntegrationId, "integration");
-define_id!(/// An externally ingested intent event.
-    SignalId, "signal");
-define_id!(/// The saved output of the capacity planner.
-    CapacityPlanId, "capacity_plan");
-define_id!(/// A billing tier from the editable plan catalogue.
-    PlanId, "plan");
-define_id!(/// An uploaded or generated file.
-    FileId, "file");
-define_id!(/// An in-app notification.
-    NotificationId, "notification");
-define_id!(/// One inbox-placement test run.
-    PlacementTestId, "placement_test");
-define_id!(/// A read-only shareable report link.
-    ShareLinkId, "share_link");
-define_id!(/// One saved or scheduled analytics report.
-    ReportId, "report");
+    JobId,
+    "job"
+);
+define_id!(
+    /// One execution of an `automation`.
+    AutomationRunId,
+    "automation_run"
+);
+define_id!(
+    /// One immutable domain event in the append-only log.
+    EventId,
+    "event"
+);
+define_id!(
+    /// A configured outbound endpoint.
+    WebhookId,
+    "webhook"
+);
+define_id!(
+    /// One delivery attempt of one event to one webhook.
+    WebhookDeliveryId,
+    "webhook_delivery"
+);
+define_id!(
+    /// A no-code trigger → condition → action workflow.
+    AutomationId,
+    "automation"
+);
+define_id!(
+    /// A connected third-party app. Distinct from `provider`.
+    IntegrationId,
+    "integration"
+);
+define_id!(
+    /// An externally ingested intent event.
+    SignalId,
+    "signal"
+);
+define_id!(
+    /// The saved output of the capacity planner.
+    CapacityPlanId,
+    "capacity_plan"
+);
+define_id!(
+    /// A billing tier from the editable plan catalogue.
+    PlanId,
+    "plan"
+);
+define_id!(
+    /// An uploaded or generated file.
+    FileId,
+    "file"
+);
+define_id!(
+    /// An in-app notification.
+    NotificationId,
+    "notification"
+);
+define_id!(
+    /// One inbox-placement test run.
+    PlacementTestId,
+    "placement_test"
+);
+define_id!(
+    /// A read-only shareable report link.
+    ShareLinkId,
+    "share_link"
+);
+define_id!(
+    /// One saved or scheduled analytics report.
+    ReportId,
+    "report"
+);
 
 // ── Inbox, agents and pipeline (added by WP-09) ─────────────────────────────
 //
@@ -337,30 +552,66 @@ define_id!(/// One saved or scheduled analytics report.
 // sections above, so that two packages adding ids in parallel never touch the
 // same lines. Every one of these names a table that already exists in the
 // schema (`0120`–`0140`) and had no newtype.
-define_id!(/// One reassignment of a thread from one operator to another.
-    ThreadAssignmentId, "thread_assignment");
-define_id!(/// An internal note on a thread. Never sent to anyone.
-    ThreadNoteId, "thread_note");
-define_id!(/// A human's correction of a classification, which is permanent.
-    ClassificationCorrectionId, "classification_correction");
-define_id!(/// A deterministic, operator-owned rule that outranks the model.
-    ClassificationRuleId, "classification_rule");
-define_id!(/// One detected out-of-office auto-reply and what was done about it.
-    OutOfOfficeId, "out_of_office");
-define_id!(/// One reply an agent generated, whether or not it was ever sent.
-    AgentDraftId, "agent_draft");
-define_id!(/// One post-generation validator run against one draft.
-    AgentGuardrailCheckId, "agent_guardrail_check");
-define_id!(/// One line of the agent's audit log.
-    AgentActionId, "agent_action");
-define_id!(/// A live stop on agent sending, per agent or workspace-wide.
-    AgentKillSwitchId, "agent_kill_switch");
-define_id!(/// Autonomy earned (or granted) for one agent on one label.
-    AgentAutonomyGrantId, "agent_autonomy_grant");
-define_id!(/// One column of a pipeline.
-    PipelineStageId, "pipeline_stage");
-define_id!(/// One interval a deal spent in one stage.
-    DealStageHistoryId, "deal_stage_history");
+define_id!(
+    /// One reassignment of a thread from one operator to another.
+    ThreadAssignmentId,
+    "thread_assignment"
+);
+define_id!(
+    /// An internal note on a thread. Never sent to anyone.
+    ThreadNoteId,
+    "thread_note"
+);
+define_id!(
+    /// A human's correction of a classification, which is permanent.
+    ClassificationCorrectionId,
+    "classification_correction"
+);
+define_id!(
+    /// A deterministic, operator-owned rule that outranks the model.
+    ClassificationRuleId,
+    "classification_rule"
+);
+define_id!(
+    /// One detected out-of-office auto-reply and what was done about it.
+    OutOfOfficeId,
+    "out_of_office"
+);
+define_id!(
+    /// One reply an agent generated, whether or not it was ever sent.
+    AgentDraftId,
+    "agent_draft"
+);
+define_id!(
+    /// One post-generation validator run against one draft.
+    AgentGuardrailCheckId,
+    "agent_guardrail_check"
+);
+define_id!(
+    /// One line of the agent's audit log.
+    AgentActionId,
+    "agent_action"
+);
+define_id!(
+    /// A live stop on agent sending, per agent or workspace-wide.
+    AgentKillSwitchId,
+    "agent_kill_switch"
+);
+define_id!(
+    /// Autonomy earned (or granted) for one agent on one label.
+    AgentAutonomyGrantId,
+    "agent_autonomy_grant"
+);
+define_id!(
+    /// One column of a pipeline.
+    PipelineStageId,
+    "pipeline_stage"
+);
+define_id!(
+    /// One interval a deal spent in one stage.
+    DealStageHistoryId,
+    "deal_stage_history"
+);
 
 // ── AI personalisation (WP-11) ──────────────────────────────────────────────
 define_id!(
@@ -368,15 +619,22 @@ define_id!(
     ///
     /// The prompt is the mutable head; its behaviour lives entirely in the
     /// immutable [`AiPromptVersionId`] it points at.
-    AiPromptId, "ai_prompt");
+    AiPromptId,
+    "ai_prompt"
+);
 define_id!(
     /// One immutable revision of a prompt: template, model, params, validators.
     ///
     /// Never updated after insert except `retired_at`. That is what makes a run
     /// that produced ten thousand lines recoverable exactly as it was.
-    AiPromptVersionId, "ai_prompt_version");
-define_id!(/// One prompt version applied to one lead, with its cost and review state.
-    AiGenerationId, "ai_generation");
+    AiPromptVersionId,
+    "ai_prompt_version"
+);
+define_id!(
+    /// One prompt version applied to one lead, with its cost and review state.
+    AiGenerationId,
+    "ai_generation"
+);
 
 /// The id carried on every HTTP request and propagated into logs, the audit
 /// log, and any job the request enqueues.

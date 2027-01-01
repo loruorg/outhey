@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, RefreshCw, Send, Reply, Flame, CircleAlert, Plus, Clock } from 'lucide-react'
-import { api } from '../../lib/session'
-import { getData, defaultRange, rangeQuery } from '../measure/api'
+import { api, workspaceZone } from '../../lib/session'
+import { lastDays } from '../../lib/time'
+import { getData, rangeQuery } from '../measure/api'
 import type { Overview as Report, SeriesPoint } from '../measure/types'
 import Count from '../Count'
 import Trend from './Trend'
@@ -61,16 +62,20 @@ export default function Overview() {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    const range = defaultRange(days)
-    const query = rangeQuery(range)
+    async function load() {
+      const range = lastDays(await workspaceZone(), days)
+      const query = rangeQuery(range)
+      return Promise.all([
+        api<{ data: Campaign[] }>('/campaigns?limit=6', { signal }),
+        api<{ data: Mailbox[] }>('/mailboxes', { signal }),
+        getData<Report>('/analytics/overview?' + query, signal),
+        getData<SeriesPoint[]>('/analytics/daily?' + query, signal),
+        range,
+      ])
+    }
     setLoading(true)
-    Promise.all([
-      api<{ data: Campaign[] }>('/campaigns?limit=6', { signal }),
-      api<{ data: Mailbox[] }>('/mailboxes', { signal }),
-      getData<Report>('/analytics/overview?' + query, signal),
-      getData<SeriesPoint[]>('/analytics/daily?' + query, signal),
-    ])
-      .then(([campaigns, mailboxes, report, series]) => {
+    load()
+      .then(([campaigns, mailboxes, report, series, range]) => {
         if (!signal.aborted) {
           setActivity({
             campaigns: campaigns.data,

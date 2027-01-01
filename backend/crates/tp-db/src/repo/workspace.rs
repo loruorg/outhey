@@ -65,6 +65,22 @@ pub struct WorkspaceRow {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Is this an IANA zone that this program and PostgreSQL both know?
+///
+/// Both read `workspace.timezone`, and the statements of the rollup fail on a
+/// zone that PostgreSQL does not know.
+pub async fn is_known_zone(conn: &mut PgConnection, zone: &str) -> Result<bool, DbError> {
+    if zone.parse::<chrono_tz::Tz>().is_err() {
+        return Ok(false);
+    }
+    let (known,): (bool,) =
+        sqlx::query_as("select exists (select 1 from pg_timezone_names where name = $1)")
+            .bind(zone)
+            .fetch_one(conn)
+            .await?;
+    Ok(known)
+}
+
 /// The columns every workspace read selects.
 macro_rules! workspace_columns {
     () => {

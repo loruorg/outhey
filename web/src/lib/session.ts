@@ -5,6 +5,8 @@ export interface Workspace {
   name: string
   slug: string
   role: Role
+  /** The days of its reports are days in this zone. */
+  timezone: string
 }
 
 export interface Session {
@@ -132,6 +134,12 @@ export function getSession(): Promise<Session | null> {
     throw error
   })
   return pageSession
+}
+
+/** The time zone that the daily numbers of the open workspace use. */
+export async function workspaceZone(): Promise<string> {
+  const session = await getSession()
+  return session?.workspaces.find((workspace) => workspace.id === session.active_workspace_id)?.timezone ?? 'UTC'
 }
 
 export async function requireSession(): Promise<Session | null> {

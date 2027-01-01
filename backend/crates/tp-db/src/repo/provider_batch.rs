@@ -45,10 +45,14 @@ use crate::crypto::envelope::Envelope;
 use crate::error::DbError;
 use crate::sub_id;
 
-sub_id!(/// One approved run of one capability over a pinned lead set.
-    ProviderBatchId);
-sub_id!(/// One lead inside one batch.
-    ProviderBatchUnitId);
+sub_id!(
+    /// One approved run of one capability over a pinned lead set.
+    ProviderBatchId
+);
+sub_id!(
+    /// One lead inside one batch.
+    ProviderBatchUnitId
+);
 
 /// The largest page any listing here returns.
 pub const MAX_PAGE: i64 = 500;

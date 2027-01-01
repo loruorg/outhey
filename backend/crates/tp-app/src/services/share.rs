@@ -83,7 +83,9 @@ use tp_domain::ids::{CampaignId, UserId, WorkspaceId};
 use uuid::Uuid;
 
 use crate::AppCtx;
-use crate::services::analytics::{MetricValue, STALE_LAG_SECONDS, Window, metric_tiles};
+use crate::services::analytics::{
+    MetricValue, STALE_LAG_SECONDS, Window, metric_tiles, workspace_zone,
+};
 use crate::services::identity::{AuthError, Principal};
 use crate::services::workspace::Tenant;
 
@@ -627,18 +629,15 @@ impl ShareService {
         link_expires_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> Result<SharedReport, DbError> {
-        let today = now.date_naive();
-        let from = today
-            .checked_sub_signed(Duration::days(WINDOW_DAYS - 1))
-            .unwrap_or(today);
-        // `Window::new` only refuses a backwards or over-long range and an
-        // unknown zone; this one is neither, so the fallback keeps the promise
-        // without an `expect`.
-        let window = Window::new(from, today, "UTC").unwrap_or(Window {
-            from,
+        let timezone = workspace_zone(conn, workspace).await?;
+        let today = now.with_timezone(&timezone).date_naive();
+        let window = Window {
+            from: today
+                .checked_sub_signed(Duration::days(WINDOW_DAYS - 1))
+                .unwrap_or(today),
             to: today,
-            timezone: chrono_tz::UTC,
-        });
+            timezone,
+        };
 
         let current =
             analytics_repo::campaign_totals(conn, workspace, campaign.id, window.from, window.to)
@@ -664,19 +663,19 @@ impl ShareService {
             window.to,
         )
         .await?;
-        // `watermark_if_present`, not `watermark`: the latter is an upsert, and
+        // `rollup_state_if_present`, not `rollup_state`: the latter is an upsert, and
         // this is a read-only report served to an anonymous caller. A write per
         // fetch on a public path is a row lock a scanner can hold.
         //
-        // No watermark means the rollup has never run for this workspace, so the
+        // No state means the rollup has never run for this workspace, so the
         // freshness of these numbers is unmeasured. Reporting that as a lag of
         // zero would badge every tile fresh on the exact instance where they are
         // least likely to be; `STALE_LAG_SECONDS + 1` badges them `stale`, which
         // is the honest reading of "nothing has rolled up yet".
-        let lag = analytics_repo::watermark_if_present(conn, workspace)
+        let lag = analytics_repo::rollup_state_if_present(conn, workspace)
             .await?
-            .map_or(STALE_LAG_SECONDS.saturating_add(1), |watermark| {
-                i64::from(watermark.last_lag_seconds.unwrap_or(0))
+            .map_or(STALE_LAG_SECONDS.saturating_add(1), |state| {
+                i64::from(state.last_lag_seconds.unwrap_or(0))
             });
         let events =
             campaign_repo::list_events(conn, workspace, campaign.id, TIMELINE_ROWS).await?;

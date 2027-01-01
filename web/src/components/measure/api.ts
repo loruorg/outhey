@@ -1,4 +1,3 @@
-import { localDay } from '../../lib/time'
 import { apiFetch } from '../../lib/session'
 /**
  * The one place this surface talks to the API.
@@ -61,11 +60,7 @@ export async function getEnvelope<T>(path: string, signal?: AbortSignal): Promis
 
 /** Serialise the window the way every endpoint here expects it. */
 export function rangeQuery(range: Range): string {
-  return new URLSearchParams({
-    from: range.from,
-    to: range.to,
-    timezone: range.timezone,
-  }).toString()
+  return new URLSearchParams({ from: range.from, to: range.to }).toString()
 }
 
 /** An abort is a navigation, not a failure — never show it as one. */
@@ -78,25 +73,4 @@ export function messageFor(cause: unknown): string {
   if (cause instanceof ApiFailure) return cause.message
   if (cause instanceof Error) return cause.message
   return 'The request failed.'
-}
-
-/**
- * The default window: 28 days ending today, in the browser's zone.
- *
- * 28 and not 30 because 28 contains exactly four of every weekday and
- * cold-email volume is weekday-shaped — the same reasoning, and the same
- * number, as the backend's default. A client that defaulted to 30 would put a
- * different window behind the same screen on first paint.
- */
-export function defaultRange(days = 28): Range {
-  const today = new Date()
-  const from = new Date(today)
-  from.setDate(from.getDate() - days + 1)
-  let timezone = 'UTC'
-  try {
-    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-  } catch {
-    timezone = 'UTC'
-  }
-  return { from: localDay(from), to: localDay(today), timezone }
 }

@@ -299,6 +299,11 @@ async fn record(
     .execute(&mut *tx)
     .await
     .map_err(db)?;
+    if d.pool_id.is_some() {
+        tp_db::repo::analytics::mark_dirty_at(&mut tx, ws, at)
+            .await
+            .map_err(db)?;
+    }
     if status != "sent" {
         tx.commit()
             .await

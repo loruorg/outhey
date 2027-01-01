@@ -333,8 +333,7 @@ async fn deliverability_report(
     scoped: Scoped,
     Query(params): Query<RangeParams>,
 ) -> Result<Json<DeliverabilityResponse>, ApiError> {
-    let today = state.ctx.now().date_naive();
-    let window = crate::v1::analytics::window_from(&params, today)?;
+    let window = crate::v1::analytics::window_from(&state, &scoped, params.from, params.to).await?;
     let overview = AnalyticsService::new(state.ctx.clone())
         .overview(&scoped.tenant, scoped.principal(), window)
         .await
