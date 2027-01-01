@@ -581,7 +581,7 @@ pub async fn insert_deal(conn: &mut PgConnection, deal: &NewDeal) -> Result<(), 
     .bind(&deal.created_by)
     .execute(&mut *conn)
     .await?;
-    super::analytics::mark_today_dirty(conn, deal.workspace_id, "deal").await
+    super::analytics::mark_today_dirty(conn, deal.workspace_id).await
 }
 
 /// One deal.

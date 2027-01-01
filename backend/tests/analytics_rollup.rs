@@ -744,11 +744,11 @@ async fn a_reply_after_the_last_send_still_reaches_the_daily_numbers()
     tp_db::repo::automation::stamp_reply(&mut tx, workspace, campaign, lead, replied, false)
         .await?;
     tp_db::repo::automation::count_reply(&mut tx, workspace, lead, replied).await?;
-    let (replies,): (i32,) = sqlx::query_as("select reply_count from lead where id = $1")
+    let (counted,): (i32,) = sqlx::query_as("select reply_count from lead where id = $1")
         .bind(lead)
         .fetch_one(&mut *tx)
         .await?;
-    assert_eq!(replies, 1);
+    assert_eq!(counted, 1);
 
     // The label counts on the day of the reply, and a correction takes it back.
     for (label, expected) in [(positive, 1), (negative, 0)] {

@@ -1125,10 +1125,9 @@ pub async fn mark_dirty_day(
 pub async fn mark_today_dirty(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-    reason: &str,
 ) -> Result<(), DbError> {
     let (now,): (DateTime<Utc>,) = sqlx::query_as("select now()").fetch_one(&mut *conn).await?;
-    mark_dirty_day(conn, workspace, now.date_naive(), reason, now).await
+    mark_dirty_day(conn, workspace, now.date_naive(), "late_event", now).await
 }
 
 /// Restate one day's **once-only lead measures** from their authoritative

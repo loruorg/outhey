@@ -1618,7 +1618,7 @@ async fn stamp_positive(
              returning coalesce(wanted.stamp, wanted.previous) as counted_at \
          ) \
          insert into rollup_dirty_day (workspace_id, day, marked_at, reason) \
-         select distinct $1, (counted_at at time zone 'UTC')::date, now(), 'label' from changed \
+         select distinct $1, (counted_at at time zone 'UTC')::date, now(), 'late_event' from changed \
          on conflict (workspace_id, day) do update \
             set processed_at = null, marked_at = excluded.marked_at, reason = excluded.reason",
     )

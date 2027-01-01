@@ -140,7 +140,7 @@ impl Badge {
                 "Tracking is off for a part of these emails, so the real number is higher."
             }
             Self::ProxyInflated => {
-                "Apple and Gmail load images whether or not a person opened the email, so opens are too high."
+                "Apple Mail Privacy Protection and the Gmail image proxy load images whether or not a person opened the email, so opens are too high."
             }
             Self::ClassifierDerived => "Outhey reads the intent of a reply, and it can be wrong.",
             Self::ProviderGap => {
