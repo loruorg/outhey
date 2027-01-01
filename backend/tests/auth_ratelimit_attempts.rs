@@ -407,3 +407,106 @@ async fn the_forgot_password_endpoint_counts_requests_because_it_has_no_failures
     assert_eq!(refused.code(), ErrorCode::RateLimited);
     assert_eq!(refused.to_problem_json()["scope"], "account");
 }
+
+// ── Mail that a stranger can ask for ────────────────────────────────────────
+
+/// One `POST` through the real router, from `ip`.
+async fn post_from(
+    ctx: &tp_app::AppCtx,
+    ip: IpAddr,
+    path: &str,
+    cookies: &str,
+    body: String,
+) -> http::Response<axum::body::Body> {
+    use tower::ServiceExt as _;
+
+    let csrf = cookies
+        .split("; ")
+        .find_map(|cookie| cookie.strip_prefix("tp_csrf="))
+        .unwrap_or_default();
+    let mut request = http::Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("content-type", "application/json")
+        .header("cookie", cookies)
+        .header("x-csrf-token", csrf)
+        .body(axum::body::Body::from(body))
+        .expect("valid request");
+    request
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(std::net::SocketAddr::new(
+            ip, 443,
+        )));
+    tp_api::router(ctx.clone(), None)
+        .oneshot(request)
+        .await
+        .expect("infallible")
+}
+
+fn registration() -> String {
+    serde_json::json!({
+        "email": unique_account(),
+        "password": common::FIXTURE_PASSWORD,
+        "name": "Ana Rocha",
+        "workspace_name": common::unique_workspace_name("mailbomb"),
+    })
+    .to_string()
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn sign_ups_from_one_address_are_limited_and_others_go_on() {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let busy = unique_ip();
+    let path = "/api/v1/auth/register";
+    let first = post_from(&ctx, busy, path, "", registration()).await;
+    assert_eq!(first.status(), http::StatusCode::CREATED);
+    for _ in 1..10 {
+        AuthAttempt::new(Some(busy))
+            .spend(&ctx)
+            .await
+            .expect("within the allowance, so an accepted sign-up costs one");
+    }
+    let refused = post_from(&ctx, busy, path, "", registration()).await;
+    assert_eq!(refused.status(), http::StatusCode::TOO_MANY_REQUESTS);
+    let other = post_from(&ctx, unique_ip(), path, "", registration()).await;
+    assert_eq!(other.status(), http::StatusCode::CREATED);
+}
+
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn one_account_cannot_ask_for_verification_mail_without_end() {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let account = post_from(
+        &ctx,
+        unique_ip(),
+        "/api/v1/auth/register",
+        "",
+        registration(),
+    )
+    .await;
+    let cookies = account
+        .headers()
+        .get_all(http::header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok()?.split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+
+    let mut answers = Vec::new();
+    for _ in 0..6 {
+        // A new address each time: the limit is on the account.
+        let path = "/api/v1/auth/email/verify/send";
+        let answer = post_from(&ctx, unique_ip(), path, &cookies, String::new()).await;
+        answers.push(answer.status());
+    }
+    let (last, before) = answers.split_last().expect("six answers");
+    assert_eq!(*last, http::StatusCode::TOO_MANY_REQUESTS);
+    // This context has no mail server, so each request within the limit ends at the mail.
+    assert!(
+        before
+            .iter()
+            .all(|status| *status == http::StatusCode::SERVICE_UNAVAILABLE),
+        "{before:?}"
+    );
+}

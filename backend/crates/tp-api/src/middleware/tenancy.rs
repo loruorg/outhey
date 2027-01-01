@@ -121,12 +121,12 @@ impl FromRequestParts<AppState> for ScopedGuarded {
 /// The groups of routes that work without a plan: paying, the account, and the data of the customer
 /// with the right to export it and to have it erased. Blocking an address is one of them, because a
 /// person who wants no mail must be heard in any case. Presence only says who has a page open.
+/// Invitations are not one of them: each sends a mail to an address that the customer names.
 const OPEN_GROUPS: &[&str] = &[
     "auth",
     "billing",
     "exports",
     "gdpr",
-    "invites",
     "jobs",
     "members",
     "presence",
@@ -229,6 +229,8 @@ mod tests {
         for (method, path) in [
             (Method::GET, "/api/v1/threads"),
             (Method::DELETE, "/api/v1/leads/1"),
+            (Method::DELETE, "/api/v1/invites/1"),
+            (Method::POST, "/api/v1/auth/invites/accept"),
             (Method::POST, "/api/v1/billing/checkout_sessions"),
             (Method::POST, "/billing/checkout_sessions"),
             (Method::POST, "/api/v1/campaigns/1/pause"),
@@ -244,6 +246,8 @@ mod tests {
             (Method::POST, "/api/v1/campaigns/1/activate"),
             (Method::POST, "/api/v1/mailboxes/imap"),
             (Method::POST, "/api/v1/threads/1/reply"),
+            (Method::POST, "/api/v1/invites"),
+            (Method::POST, "/api/v1/invites/1/resend"),
             (Method::POST, "/api/v1/leads/import"),
             (Method::PUT, "/api/v1/segments/1"),
             (Method::POST, "/api/v1/mailboxes/1/warmup/enable"),

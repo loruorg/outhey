@@ -670,13 +670,16 @@ async fn register(
 ) -> Result<impl IntoResponse, ApiError> {
     let ctx = &state.ctx;
     let client = crate::middleware::auth::client_info(&headers, ctx);
+    // Each account sends a mail to an address that the caller chose, so an accepted sign-up counts
+    // as much as a refused one.
+    AuthAttempt::new(address).spend(ctx).await?;
     // `409 email_taken` is an enumeration oracle — it is returned only for an
     // address that already has an account — so it is counted as an attempt.
     // `501 signup_disabled` is not: it is the same answer for every address, and
     // charging for it would let anyone lock out an arbitrary address on an
     // instance where registration is closed. `AuthError::is_failed_attempt`
     // draws that line.
-    let attempt = AuthAttempt::new(address).for_account(&body.email);
+    let attempt = AuthAttempt::new(None).for_account(&body.email);
     let registration = Registration {
         email: body.email,
         password: body.password,
@@ -1083,17 +1086,23 @@ async fn reset_password(
     post,
     path = "/auth/email/verify/send",
     tag = "auth",
-    responses((status = 202, description = "A link was issued", body = AcceptedResponse)),
+    responses(
+        (status = 202, description = "A link was issued", body = AcceptedResponse),
+        (status = 429, description = "Too many links in a short time"),
+    ),
 )]
 async fn send_email_verification(
     State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
     VerificationSession(auth): VerificationSession,
 ) -> Result<impl IntoResponse, ApiError> {
     let ctx = &state.ctx;
-    // This one sends mail, so an unmetered loop over it is a mail bomb signed
-    // by this instance.
-    enforce_for_principal(ctx, tp_db::counters::RateClass::Write, &auth.principal).await?;
     let session = auth.session()?;
+    // The address is not proven, so a loop over this one is a mail bomb signed by this instance.
+    AuthAttempt::new(address)
+        .for_account(&format!("verify:{}", session.user_id.as_uuid()))
+        .spend(ctx)
+        .await?;
     let (user, token) = IdentityService::new(ctx.clone())
         .send_email_verification(session.user_id, &auth.client)
         .await?;

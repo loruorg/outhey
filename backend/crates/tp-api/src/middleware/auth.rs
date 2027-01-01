@@ -227,20 +227,7 @@ pub fn client_info(headers: &HeaderMap, ctx: &AppCtx) -> ClientInfo {
 /// whose proxy configuration does not let us know who is calling.
 #[must_use]
 pub fn client_ip(headers: &HeaderMap, ctx: &AppCtx) -> Option<IpAddr> {
-    let proxies = &ctx.config().trusted_proxies;
-    if proxies.is_empty() {
-        // No configured proxy means the header is attacker-controlled.
-        return None;
-    }
-    let forwarded = headers.get("x-forwarded-for")?.to_str().ok()?;
-    // Rightmost first: the entries a trusted proxy appended are the ones we can
-    // believe, and the first one from the right that is not itself a trusted
-    // proxy is the client.
-    forwarded
-        .split(',')
-        .rev()
-        .filter_map(|entry| entry.trim().parse::<IpAddr>().ok())
-        .find(|addr| !proxies.iter().any(|proxy| proxy.contains(*addr)))
+    super::rate_limit::client_ip(None, headers, &ctx.config().trusted_proxies)
 }
 
 /// Turn a service refusal into the problem document design-api.md §2 promises.

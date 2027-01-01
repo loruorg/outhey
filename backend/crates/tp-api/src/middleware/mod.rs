@@ -32,6 +32,7 @@ pub mod security_headers;
 
 // ── Stubs owned by later packages ───────────────────────────────────────────
 pub mod auth;
+pub mod cloudflare;
 pub mod csrf;
 pub mod rate_limit;
 pub mod tenancy;

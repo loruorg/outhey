@@ -64,7 +64,7 @@ Set values in the root `.env`. Run `docker compose exec app outhey run --help` f
 | `TP_BIND_ADDR` | `0.0.0.0:3000` | API listener inside the app container. |
 | `TP_DATA_DIR` | `/var/lib/outhey` | Directory for persistent files. |
 | `TP_MODE` | `run` | Process mode. Choose `run`, `serve` or `worker`. |
-| `TP_TRUSTED_PROXIES` |  | Proxy CIDRs trusted to supply the client address. |
+| `TP_TRUSTED_PROXIES` |  | Proxy CIDRs trusted to supply the client address. Behind Cloudflare, Outhey reads the visitor from `CF-Connecting-IP`. |
 | `TP_SHUTDOWN_TIMEOUT` | `30s` | Time for a graceful shutdown after SIGTERM. |
 | `TP_ALLOW_INSECURE_PUBLIC_URL` | `false` | Permit HTTP for a non-loopback public address. |
 | `TP_ALLOW_GENERATED_KEY` | `true` | Create a key in the data directory if no key was configured. |

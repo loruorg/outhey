@@ -801,6 +801,8 @@ fn on_limiter_failure(
 /// 3. **No peer address** (the process was not served with `ConnectInfo`) falls
 ///    back to the same rightmost-untrusted walk, but only when proxies are
 ///    configured. With neither, there is nothing trustworthy to key on.
+/// 4. **A Cloudflare server** stands for the visitor that it names
+///    ([`super::cloudflare::visitor`]).
 ///
 /// `None` is not "allow": [`enforce`] simply has no IP policy to apply, and
 /// every other dimension the request proved still binds. The alternative —
@@ -817,12 +819,13 @@ pub fn client_ip(
         .get("x-forwarded-for")
         .and_then(|value| value.to_str().ok());
 
-    match peer {
+    let caller = match peer {
         Some(peer) if !proxies.iter().any(|proxy| proxy.contains(peer)) => Some(peer),
         Some(peer) => rightmost_untrusted(forwarded, proxies).or(Some(peer)),
         None if proxies.is_empty() => None,
         None => rightmost_untrusted(forwarded, proxies),
-    }
+    };
+    caller.map(|addr| super::cloudflare::visitor(addr, headers))
 }
 
 /// The rightmost `X-Forwarded-For` entry that is not itself a trusted proxy.
@@ -1206,6 +1209,14 @@ mod tests {
             &forwarded("9.9.9.9, 198.51.100.4, 10.0.0.7"),
             &proxies(&["10.0.0.0/8"]),
         );
+        assert_eq!(resolved, Some(ip("198.51.100.4")));
+    }
+
+    #[test]
+    fn a_visitor_behind_cloudflare_has_an_address_of_their_own() {
+        let mut headers = forwarded("104.22.28.144");
+        headers.insert("cf-connecting-ip", HeaderValue::from_static("198.51.100.4"));
+        let resolved = client_ip(Some(ip("10.0.0.7")), &headers, &proxies(&["10.0.0.0/8"]));
         assert_eq!(resolved, Some(ip("198.51.100.4")));
     }
 
