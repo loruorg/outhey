@@ -1309,7 +1309,9 @@ do update set leads_contacted = excluded.leads_contacted,
 ///
 /// Retention deletes old events and keeps their daily numbers. Those days keep
 /// the zone they have, because nothing is left to count. The first day with
-/// events may be incomplete in that case, and stays too.
+/// events may be incomplete in that case, and stays too. In the new zone the
+/// first counted event can fall on that day, so the state row remembers what the
+/// next count must leave alone.
 ///
 /// Returns how many days it counted.
 pub async fn rebuild_days(
@@ -1324,7 +1326,7 @@ pub async fn rebuild_days(
         .execute(&mut *conn)
         .await?;
 
-    let (first_day, built) = first_day_to_count(conn, workspace).await?;
+    let (first_day, counted_from) = first_day_to_count(conn, workspace).await?;
     let mut counted = 0;
     if let Some(first_day) = first_day {
         for table in [
@@ -1344,12 +1346,11 @@ pub async fn rebuild_days(
         sqlx::query(
             "insert into rollup_pending_event (workspace_id, occurred_at, event_id, days_only) \
              select $1, occurred_at, id, true from message_event \
-              where workspace_id = $1 and occurred_at >= ($2::timestamp at time zone $3) \
+              where workspace_id = $1 and occurred_at >= $2 \
              on conflict do nothing",
         )
         .bind(workspace.as_uuid())
-        .bind(first_day)
-        .bind(&built)
+        .bind(counted_from)
         .execute(&mut *conn)
         .await?;
         rollup_batch(conn, workspace, timezone, i64::MAX, now).await?;
@@ -1360,41 +1361,58 @@ pub async fn rebuild_days(
     }
 
     sqlx::query(
-        "update analytics_rollup_state set timezone = $2, updated_at = $3 \
+        "update analytics_rollup_state \
+            set timezone = $2, updated_at = $3, \
+                kept_through = coalesce(nullif($4, date '0001-01-01') - 1, kept_through), \
+                counted_from = $5 \
           where workspace_id = $1 and source = 'message_event'",
     )
     .bind(workspace.as_uuid())
     .bind(timezone)
     .bind(now)
+    .bind(first_day)
+    .bind(counted_from)
     .execute(conn)
     .await?;
     Ok(counted)
 }
 
-/// The first day that [`rebuild_days`] can count, and the zone of the stored
-/// days. `None` when retention has deleted every event.
+/// The first day that [`rebuild_days`] can count, and the first moment whose
+/// events it counts. There is no day when retention has deleted every event.
+///
+/// The moment is not always the start of that day. Events before the stored
+/// `counted_from` are in the kept days, and another zone can put them on this one.
 async fn first_day_to_count(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
-) -> Result<(Option<NaiveDate>, String), DbError> {
+) -> Result<(Option<NaiveDate>, Option<DateTime<Utc>>), DbError> {
     sqlx::query_as(
         "with state as ( \
-             select coalesce(timezone, 'UTC') as zone from analytics_rollup_state \
+             select coalesce(timezone, 'UTC') as zone, kept_through, counted_from \
+               from analytics_rollup_state \
               where workspace_id = $1 and source = 'message_event' \
          ), events as ( \
              select (min(occurred_at) at time zone (select zone from state))::date as first_day \
                from message_event where workspace_id = $1 \
-         ) \
-         select case when exists ( \
-                    select 1 from fact_daily_workspace f \
+         ), deleted as ( \
+             select exists ( \
+                    select 1 from fact_daily_workspace f, events \
                      where f.workspace_id = $1 \
                        and (events.first_day is null or f.day < events.first_day) \
                        and f.attempted + f.deferred + f.hard_bounce + f.soft_bounce + f.block \
                            + f.tls_fail + f.complaint + f.unsub + f.opens_proxy \
-                           + f.opens_unclassified + f.opens_human + f.clicks + f.clicks_scanner > 0) \
-                then events.first_day + 1 else date '0001-01-01' end, \
-                state.zone \
-           from events, state",
+                           + f.opens_unclassified + f.opens_human + f.clicks \
+                           + f.clicks_scanner > 0) as found \
+         ), chosen as ( \
+             select case when deleted.found and events.first_day is null then null \
+                         when deleted.found or state.kept_through is not null \
+                             then greatest(events.first_day, state.kept_through) + 1 \
+                         else date '0001-01-01' end as day \
+               from state, events, deleted \
+         ) \
+         select chosen.day, \
+                greatest(chosen.day::timestamp at time zone state.zone, state.counted_from) \
+           from chosen, state",
     )
     .bind(workspace.as_uuid())
     .fetch_one(conn)

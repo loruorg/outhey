@@ -917,8 +917,8 @@ async fn a_new_zone_keeps_the_days_whose_events_are_deleted()
 
     let mut tx = ledger.scope.begin(ledger.ctx.pool()).await?;
     sqlx::query(
-        "insert into fact_daily_workspace (workspace_id, day, attempted, accepted)
-         values ($1, $2, 7, 6)",
+        "insert into fact_daily_workspace (workspace_id, day, attempted, accepted, updated_at)
+         values ($1, $2, 7, 6, now())",
     )
     .bind(ledger.workspace)
     .bind(old)
@@ -931,7 +931,15 @@ async fn a_new_zone_keeps_the_days_whose_events_are_deleted()
     }
     tx.commit().await?;
 
-    for zone in ["UTC", "America/Los_Angeles", "Asia/Yerevan"] {
+    for zone in [
+        "UTC",
+        "America/Los_Angeles",
+        "Asia/Yerevan",
+        "America/Los_Angeles",
+        "UTC",
+        "Pacific/Auckland",
+        "Pacific/Honolulu",
+    ] {
         ledger.set_zone(zone).await?;
         ledger.roll_up().await?;
         let all = ledger.totals(old, day).await?;

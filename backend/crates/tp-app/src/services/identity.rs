@@ -916,10 +916,7 @@ impl IdentityService {
         // Save the user, membership and first-run claim together. A revoked
         // invitation or concurrent setup must roll back every new row.
         let mut tx = WorkspaceScope::system().begin(self.ctx.pool()).await?;
-        let timezone = match request.timezone {
-            Some(zone) if tp_db::repo::workspace::is_known_zone(&mut tx, &zone).await? => zone,
-            _ => self.ctx.config().features.default_timezone.clone(),
-        };
+        let timezone = self.account_zone(&mut tx, request.timezone).await?;
         let user = user_repo::insert(
             &mut tx,
             &user_repo::NewUser {
@@ -1004,6 +1001,18 @@ impl IdentityService {
             session,
             verification_token,
         })
+    }
+
+    /// The zone of the browser, or the instance's default when it is not known.
+    async fn account_zone(
+        &self,
+        conn: &mut PgConnection,
+        browser: Option<String>,
+    ) -> Result<String, DbError> {
+        match browser {
+            Some(zone) if tp_db::repo::workspace::is_known_zone(conn, &zone).await? => Ok(zone),
+            _ => Ok(self.ctx.config().features.default_timezone.clone()),
+        }
     }
 
     /// The workspace and its first member must use the same tenant context.

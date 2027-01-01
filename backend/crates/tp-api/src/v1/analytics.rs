@@ -519,8 +519,6 @@ async fn get_incident(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[tokio::test]
     async fn every_analytics_route_appears_in_the_openapi_document() {
         let app = crate::router::router(crate::test_support::ctx(), None);
