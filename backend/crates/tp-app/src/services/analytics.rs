@@ -134,43 +134,23 @@ impl Badge {
     #[must_use]
     pub const fn explanation(self) -> &'static str {
         match self {
-            Self::LowN => {
-                "The denominator is below this metric's sample floor. The number is arithmetic, \
-                 not evidence: it will move a lot on very little new data."
-            }
-            Self::PartialWindow => {
-                "The range ends on a day that is still accumulating, so its counts are lower than \
-                 they will be tomorrow."
-            }
+            Self::LowN => "The period has few emails. A few more can change this number a lot.",
+            Self::PartialWindow => "The last day is not over, so its numbers still grow.",
             Self::TrackingOff => {
-                "The tracking this metric depends on is switched off for some or all of the \
-                 volume in this range, so the numerator can only ever be an undercount."
+                "Tracking is off for a part of these emails, so the real number is higher."
             }
             Self::ProxyInflated => {
-                "Apple Mail Privacy Protection and Gmail's image proxy fetch tracking images \
-                 whether or not a person opened the message. Opens are inflated by an amount \
-                 nobody can measure, which is why this is never a headline number and never an \
-                 input to rotation, ranking or alerting."
+                "Apple and Gmail load images whether or not a person opened the email, so opens are too high."
             }
-            Self::ClassifierDerived => {
-                "This value depends on a classifier's judgement of intent, not on a header. It \
-                 has an error rate."
-            }
+            Self::ClassifierDerived => "Outhey reads the intent of a reply, and it can be wrong.",
             Self::ProviderGap => {
-                "At least one receiving provider in this range publishes no feedback for this \
-                 signal, so part of the volume is unmeasured rather than clean."
+                "At least one provider sends no feedback, so a part of the emails is not measured."
             }
             Self::AttributionModel => {
-                "This value depends on which attribution model is selected. Changing the model \
-                 changes the number without anything having happened."
+                "This number depends on the attribution model that you selected."
             }
-            Self::Backfilled => {
-                "A late event — a DSN or a provider callback — restated a day inside this range \
-                 after it was first reported."
-            }
-            Self::Stale => {
-                "The rollup is behind, so the most recent events are not in this number yet."
-            }
+            Self::Backfilled => "A late bounce or report changed a day in this period.",
+            Self::Stale => "The newest events are not in this number yet.",
         }
     }
 
@@ -178,13 +158,13 @@ impl Badge {
     #[must_use]
     pub const fn fix_path(self) -> &'static str {
         match self {
-            Self::LowN => "Widen the range, or wait for volume.",
-            Self::PartialWindow => "Compare complete days, or wait for the day to close.",
+            Self::LowN => "Choose a longer period.",
+            Self::PartialWindow => "Compare complete days.",
             Self::TrackingOff => "Settings · Tracking.",
             Self::ClassifierDerived => "Reply classification settings.",
             Self::ProviderGap => "Connect the provider's postmaster feed where one exists.",
             Self::AttributionModel => "Change the attribution model.",
-            Self::Stale => "System · Jobs — check the analytics rollup tick.",
+            Self::Stale => "Check the scheduler in Operations.",
             // Nothing to click. Proxy inflation cannot be switched off and a
             // backfill has already happened; both are caveats, not tasks, and
             // offering a fake fix path for them would teach operators that
@@ -451,7 +431,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Reply rate",
         formula: Formula::Rate,
         numerator_label: "leads whose first reply landed in the range",
-        denominator_label: "leads first contacted in the range",
+        denominator_label: "leads contacted",
         expression: "leads_replied ÷ leads_contacted",
         window_rule: "Both sides counted by event date inside the range, in the workspace's \
                       timezone. Each lead counts once, on the day of its first reply.",
@@ -470,7 +450,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Positive reply rate",
         formula: Formula::Rate,
         numerator_label: "leads whose first positive reply landed in the range",
-        denominator_label: "leads first contacted in the range",
+        denominator_label: "leads contacted",
         expression: "leads_positive ÷ leads_contacted",
         window_rule: "As reply rate, restricted to replies a classifier labelled positive.",
         sample_floor: 100,
@@ -493,7 +473,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Bounce rate",
         formula: Formula::Rate,
         numerator_label: "hard bounces and policy, reputation or content blocks",
-        denominator_label: "transmissions attempted",
+        denominator_label: "emails tried",
         expression: "(hard_bounce + block) ÷ attempted",
         window_rule: "Soft bounces are excluded and reported separately: a soft bounce that later \
                       delivers is not a failure, and counting it as one makes the number \
@@ -514,7 +494,7 @@ pub const METRICS: &[MetricSpec] = &[
         formula: Formula::Rate,
         numerator_label: "spam complaints received through a feedback loop or one-click \
                           unsubscribe",
-        denominator_label: "transmissions a receiver accepted",
+        denominator_label: "emails accepted",
         expression: "complaint ÷ accepted",
         window_rule: "Counted where a feedback loop exists. Volume delivered to providers that \
                       publish no feedback is unmeasured for this metric — not clean.",
@@ -543,7 +523,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Opportunity rate",
         formula: Formula::Rate,
         numerator_label: "deals created from a reply in the range",
-        denominator_label: "leads first contacted in the range",
+        denominator_label: "leads contacted",
         expression: "opportunities ÷ leads_contacted",
         window_rule: "A deal is attributed to the campaign named by the workspace's attribution \
                       model. Changing the model changes this number without anything having \
@@ -563,7 +543,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Delivery rate",
         formula: Formula::Rate,
         numerator_label: "transmissions a receiver accepted",
-        denominator_label: "transmissions attempted",
+        denominator_label: "emails tried",
         expression: "accepted ÷ attempted",
         window_rule: "Acceptance at the SMTP conversation, not placement. A message can be \
                       accepted and still land in spam; nothing in this product claims otherwise.",
@@ -585,7 +565,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Unsubscribe rate",
         formula: Formula::Rate,
         numerator_label: "unsubscribes",
-        denominator_label: "transmissions a receiver accepted",
+        denominator_label: "emails accepted",
         expression: "unsub ÷ accepted",
         window_rule: "Every opt-out method counts, including late ones. A late opt-out is honoured \
                       and flagged, because refusing it is worse than accepting it late.",
@@ -604,7 +584,7 @@ pub const METRICS: &[MetricSpec] = &[
         title: "Open rate (unreliable)",
         formula: Formula::Rate,
         numerator_label: "opens, of every classification",
-        denominator_label: "transmissions a receiver accepted",
+        denominator_label: "emails accepted",
         expression: "(opens_human + opens_unclassified + opens_proxy) ÷ accepted",
         window_rule: "Counted from tracking-pixel fetches. Machine and proxy fetches are stored \
                       and reported separately rather than deleted, because deleting them removes \
@@ -1492,8 +1472,7 @@ pub fn build_metric(
                 }
             } else {
                 Baseline::None {
-                    reason: "The prior window has no volume to compare against, so there is no \
-                             baseline yet. This is your first data, not a bad result.",
+                    reason: "There is no earlier period to compare with.",
                 }
             }
         },
@@ -1548,7 +1527,7 @@ pub fn build_metric(
         }
     };
 
-    let compared_to_what = describe_baseline(&baseline, delta.as_ref(), metric);
+    let compared_to_what = describe_baseline(&baseline, delta.as_ref());
 
     let actions: Vec<ActionRow> = if verdict == Verdict::Healthy {
         Vec::new()
@@ -1640,8 +1619,7 @@ fn build_delta(
             Direction::Neutral => true,
         };
         format!(
-            "A real change: {:+.2} percentage points against the prior window of equal length \
-             (z = {z:.2}, p < 0.05). This is {}.",
+            "A real change of {:+.2} percentage points against the period before (z = {z:.2}, p < 0.05). This is {}.",
             absolute * 100.0,
             if matches!(metric.direction, Direction::Neutral) {
                 "a movement, with no better or worse direction"
@@ -1653,8 +1631,7 @@ fn build_delta(
         )
     } else {
         format!(
-            "Within normal variation: {:+.2} percentage points, which this much data cannot \
-             distinguish from noise (z = {z:.2}).",
+            "Within normal variation: {:+.2} percentage points (z = {z:.2}).",
             absolute * 100.0
         )
     };
@@ -1689,18 +1666,14 @@ fn judge(
     };
 
     if metric.formula != Formula::Rate {
-        return (
-            Verdict::Healthy,
-            "A count has no good or bad; it is the input to the rates below it.".to_owned(),
-        );
+        return (Verdict::Healthy, "A count for the rates below.".to_owned());
     }
 
     if denominator < i64::from(metric.sample_floor) {
         return (
             Verdict::NotReadable,
             format!(
-                "Too early to read. This metric needs {} in the denominator before it is \
-                 evidence; it has {}.",
+                "Too early to tell. This metric needs {} and has {}.",
                 thousands(i64::from(metric.sample_floor)),
                 thousands(denominator)
             ),
@@ -1722,7 +1695,7 @@ fn judge(
             (
                 Verdict::Acting,
                 format!(
-                    "Past the published ceiling. {} Yours is {:.3}%.",
+                    "Too high. {} Yours is {:.3}%.",
                     cited.statement,
                     value * 100.0
                 ),
@@ -1731,7 +1704,7 @@ fn judge(
             (
                 Verdict::Watch,
                 format!(
-                    "Past the figure to stay under, but below the ceiling. {} Yours is {:.3}%.",
+                    "Close to the limit. {} Yours is {:.3}%.",
                     cited.statement,
                     value * 100.0
                 ),
@@ -1740,7 +1713,7 @@ fn judge(
             (
                 Verdict::Healthy,
                 format!(
-                    "Within the published requirement. {} Yours is {:.3}%.",
+                    "Within the limit. {} Yours is {:.3}%.",
                     cited.statement,
                     value * 100.0
                 ),
@@ -1760,9 +1733,7 @@ fn judge(
                 (
                     Verdict::Watch,
                     format!(
-                        "Significantly worse than your own prior window ({:+.2} percentage \
-                         points). There is no industry benchmark for this metric, so your own \
-                         trend is the baseline.",
+                        "Worse than the period before ({:+.2} percentage points).",
                         d.absolute * 100.0
                     ),
                 )
@@ -1770,9 +1741,7 @@ fn judge(
                 (
                     Verdict::Healthy,
                     format!(
-                        "Significantly better than your own prior window ({:+.2} percentage \
-                         points). There is no industry benchmark for this metric, so your own \
-                         trend is the baseline.",
+                        "Better than the period before ({:+.2} percentage points).",
                         d.absolute * 100.0
                     ),
                 )
@@ -1780,15 +1749,13 @@ fn judge(
         }
         _ => (
             Verdict::Healthy,
-            "In line with your own prior window. There is no industry benchmark for this metric \
-             that we are willing to publish, so your own trend is the baseline."
-                .to_owned(),
+            "About the same as the period before.".to_owned(),
         ),
     }
 }
 
 /// Slot 3, in words.
-fn describe_baseline(baseline: &Baseline, delta: Option<&Delta>, metric: &MetricSpec) -> String {
+fn describe_baseline(baseline: &Baseline, delta: Option<&Delta>) -> String {
     let head = match baseline {
         Baseline::Cited {
             source, statement, ..
@@ -1810,10 +1777,7 @@ fn describe_baseline(baseline: &Baseline, delta: Option<&Delta>, metric: &Metric
     };
     match delta {
         Some(d) => format!("{head} {}", d.verdict),
-        None => match metric.formula {
-            Formula::Rate => format!("{head} There is no prior window to compare against."),
-            Formula::Count | Formula::Currency => head,
-        },
+        None => head,
     }
 }
 
@@ -2323,7 +2287,7 @@ mod tests {
         );
         assert!(value.badges.contains(&Badge::LowN));
         assert_eq!(value.verdict, Verdict::NotReadable);
-        assert!(value.verdict_reason.contains("Too early to read"));
+        assert!(value.verdict_reason.contains("Too early to tell"));
     }
 
     #[test]
