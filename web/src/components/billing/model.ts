@@ -17,6 +17,11 @@ export function day(iso: string | null) {
     : ''
 }
 
+export function title(state: Subscription): string {
+  if (state.status === 'self_hosted') return 'No limits'
+  return runs(state) || state.status === 'canceled' ? planName(state.plan_key) : 'Choose a plan'
+}
+
 /** What the plan does next, in one sentence. */
 export function outlook(state: Subscription): string {
   const end = day(state.current_period_end)
@@ -24,7 +29,7 @@ export function outlook(state: Subscription): string {
     case 'none':
       return 'You need one to connect mailboxes and to send.'
     case 'self_hosted':
-      return 'This workspace has no limits.'
+      return 'This workspace needs no plan.'
     case 'past_due':
       return state.read_only
         ? 'The last payment failed, so sending stopped. Update the card to continue.'

@@ -28,6 +28,7 @@ import {
   planName,
   rememberedPlan,
   runs,
+  title,
   type Method,
 } from './model'
 
@@ -250,7 +251,7 @@ export default function Billing() {
     <div className="billing">
       <header>
         <div>
-          <h2>{runs(state) || state.status === 'canceled' ? planName(state.plan_key) : 'Choose a plan'}</h2>
+          <h2>{title(state)}</h2>
           <p>
             {state.covered
               ? 'Another workspace pays for this one. Open that workspace to change the plan.'
@@ -280,7 +281,7 @@ export default function Billing() {
         </section>
       )}
 
-      {state.billing_enabled && !state.covered && (
+      {state.billing_enabled && !state.covered && state.status !== 'self_hosted' && (
         <section>
           <div className="bill-bar">
             {state.takes_crypto && !card && (
