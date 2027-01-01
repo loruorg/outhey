@@ -289,6 +289,26 @@ pub async fn stamp_reply(
     Ok(())
 }
 
+/// Count one personal reply on the lead, with or without a campaign.
+pub async fn count_reply(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    lead: LeadId,
+    occurred: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "update lead set reply_count = reply_count + 1,
+         last_engaged_at = greatest(last_engaged_at, $3)
+         where workspace_id = $1 and id = $2",
+    )
+    .bind(workspace)
+    .bind(lead)
+    .bind(occurred)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn stop_company(
     conn: &mut PgConnection,
     workspace: WorkspaceId,

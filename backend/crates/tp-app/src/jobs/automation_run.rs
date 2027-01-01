@@ -11,7 +11,9 @@ use serde::Deserialize;
 use serde_json::json;
 use sqlx::PgConnection;
 use tp_db::queue::{Enqueue, enqueue};
-use tp_db::repo::{automation as repo, lead, message::NewMessage, scheduled_send, suppression};
+use tp_db::repo::{
+    analytics, automation as repo, lead, message::NewMessage, scheduled_send, suppression,
+};
 use tp_db::{DbError, WorkspaceScope};
 use tp_domain::ids::{
     AutomationId, CampaignId, LeadId, MessageId, SuppressionEntryId, ThreadId, WorkspaceId,
@@ -82,6 +84,9 @@ pub(crate) async fn on_reply(
     } else {
         ReplyTrigger::Reply
     };
+    if trigger != ReplyTrigger::AutoReply {
+        repo::count_reply(conn, workspace, context.lead_id, row.occurred_at).await?;
+    }
     if let Some(campaign) = context.campaign_id {
         apply_policy(
             conn,
@@ -128,6 +133,7 @@ async fn apply_policy(
             unsubscribe,
         )
         .await?;
+        analytics::mark_dirty_day(conn, workspace, occurred.date_naive(), "reply", now).await?;
     }
     let stop = match trigger {
         ReplyTrigger::Reply => context.stop_on_reply || context.stop_company_on_reply,

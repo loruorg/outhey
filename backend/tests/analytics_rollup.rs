@@ -684,6 +684,103 @@ async fn accepted_attempts_and_first_contacts_survive_split_batches()
         let rate = tp_app::services::analytics::spec("reply_rate").expect("reply rate metric");
         assert_eq!(rate.extract(&totals), (0, 1));
     }
+    let counts: (i32, i32, i32, bool) = sqlx::query_as(
+        "select sent_count, bounce_count, open_count, last_contacted_at is not null
+           from lead where workspace_id = $1 and id = $2",
+    )
+    .bind(workspace)
+    .bind(lead)
+    .fetch_one(&mut *tx)
+    .await?;
+    assert_eq!(
+        counts,
+        (2, 1, 0, true),
+        "each event counts one time on its lead"
+    );
     tx.rollback().await?;
+    Ok(())
+}
+
+/// A reply and a label write no `message_event`, so they mark their day themselves.
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn a_reply_after_the_last_send_still_reaches_the_daily_numbers()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let workspace = common::register_owner(&ctx, "late-replies")
+        .await
+        .workspace_id;
+    let scope = tp_db::WorkspaceScope::system_for(workspace);
+    let mut tx = scope.begin(ctx.pool()).await?;
+    let now = chrono::Utc::now();
+    let replied = now - chrono::Duration::days(1);
+    let day = replied.date_naive();
+    let campaign = tp_domain::ids::CampaignId::new();
+    let lead = tp_domain::ids::LeadId::new();
+    let thread = tp_domain::ids::ThreadId::new();
+    let positive = tp_domain::ids::LeadLabelId::new();
+    let negative = tp_domain::ids::LeadLabelId::new();
+    sqlx::query(
+        "with c as (insert into campaign(id,workspace_id,name) values ($2,$1,'Replies')),
+          l as (insert into lead(id,workspace_id,email,email_normalized,email_sha256)
+                values ($3,$1,'person@example.com','person@example.com',$7)),
+          labels as (insert into lead_label(id,workspace_id,name,polarity)
+                     values ($5,$1,'Keen','positive'), ($6,$1,'Cold','negative')),
+          membership as (insert into campaign_lead(id,workspace_id,campaign_id,lead_id)
+                         values ($8,$1,$2,$3))
+         insert into thread(id,workspace_id,campaign_id,lead_id) values ($4,$1,$2,$3)",
+    )
+    .bind(workspace)
+    .bind(campaign)
+    .bind(lead)
+    .bind(thread)
+    .bind(positive)
+    .bind(negative)
+    .bind(tp_db::repo::lead::sha256_of("person@example.com"))
+    .bind(uuid::Uuid::now_v7())
+    .execute(&mut *tx)
+    .await?;
+
+    tp_db::repo::automation::stamp_reply(&mut tx, workspace, campaign, lead, replied, false)
+        .await?;
+    tp_db::repo::automation::count_reply(&mut tx, workspace, lead, replied).await?;
+    let (replies,): (i32,) = sqlx::query_as("select reply_count from lead where id = $1")
+        .bind(lead)
+        .fetch_one(&mut *tx)
+        .await?;
+    assert_eq!(replies, 1);
+
+    // The label counts on the day of the reply, and a correction takes it back.
+    for (label, expected) in [(positive, 1), (negative, 0)] {
+        tp_db::repo::thread::set_label(&mut tx, workspace, thread, Some(label), "human", None)
+            .await?;
+        assert_eq!(
+            repo::pending_dirty_days(&mut tx, workspace, 10).await?,
+            vec![day]
+        );
+        repo::recompute_day_lead_measures(&mut tx, workspace, day, "UTC", now).await?;
+        let totals = repo::workspace_totals(&mut tx, workspace, day, day).await?;
+        assert_eq!((totals.leads_replied, totals.leads_positive), (1, expected));
+        assert!(
+            repo::pending_dirty_days(&mut tx, workspace, 10)
+                .await?
+                .is_empty()
+        );
+    }
+    tx.rollback().await?;
+    Ok(())
+}
+
+/// `GET /queue/stats` has no other test that sends its statements to PostgreSQL.
+#[tokio::test]
+#[ignore = "needs OUTHEY_TEST_DATABASE_URL; see tests/common/mod.rs"]
+async fn the_queue_statistics_run_against_the_real_schema() -> Result<(), Box<dyn std::error::Error>>
+{
+    let ctx = common::ctx_with_database(common::require_database_url());
+    let workspace = common::register_owner(&ctx, "queue-stats")
+        .await
+        .workspace_id;
+    let scope = tp_db::WorkspaceScope::system_for(workspace);
+    tp_db::queue::inspect::stats(ctx.pool(), &scope, chrono::Utc::now()).await?;
     Ok(())
 }

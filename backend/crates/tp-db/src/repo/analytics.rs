@@ -802,6 +802,29 @@ first_contacts as (
      where cl.workspace_id = $1 and cl.campaign_id = sent.campaign_id
        and cl.lead_id = sent.lead_id and cl.first_contacted_at is null
 ),
+lead_activity as (
+    update lead l
+       set sent_count         = l.sent_count + a.sent,
+           bounce_count       = l.bounce_count + a.bounced,
+           open_count         = l.open_count + a.opened,
+           click_count        = l.click_count + a.clicked,
+           first_contacted_at = least(l.first_contacted_at, a.first_sent),
+           last_contacted_at  = greatest(l.last_contacted_at, a.last_sent),
+           last_engaged_at    = greatest(l.last_engaged_at, a.last_seen)
+      from (select lead_id,
+                   count(*) filter (where transmission = 'accepted')::int as sent,
+                   count(*) filter (where kind = 'bounced')::int          as bounced,
+                   count(*) filter (where kind = 'opened' and person)::int  as opened,
+                   count(*) filter (where kind = 'clicked' and person)::int as clicked,
+                   min(occurred_at) filter (where transmission = 'accepted') as first_sent,
+                   max(occurred_at) filter (where transmission = 'accepted') as last_sent,
+                   max(occurred_at) filter (where kind in ('opened','clicked') and person) as last_seen
+              from (select *, classified_as is null or classified_as in ('human','unknown') as person
+                      from batch where lead_id is not null) e
+             group by lead_id) a
+     where l.workspace_id = $1 and l.id = a.lead_id
+       and a.sent + a.bounced + a.opened + a.clicked > 0
+),
 measured as (
     select day, campaign_id, step_index, variant_id, provider_bucket, mailbox_id,
            count(*) filter (where kind = 'sent')::int      as attempted,
@@ -1093,6 +1116,19 @@ pub async fn mark_dirty_day(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// Mark today dirty, by the clock of the database that stamps new rows.
+///
+/// Replies, positive labels and deals write no `message_event`, so the additive
+/// pass cannot see them. Each of their writers calls this or [`mark_dirty_day`].
+pub async fn mark_today_dirty(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    reason: &str,
+) -> Result<(), DbError> {
+    let (now,): (DateTime<Utc>,) = sqlx::query_as("select now()").fetch_one(&mut *conn).await?;
+    mark_dirty_day(conn, workspace, now.date_naive(), reason, now).await
 }
 
 /// Restate one day's **once-only lead measures** from their authoritative

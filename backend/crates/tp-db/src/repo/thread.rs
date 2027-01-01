@@ -1586,6 +1586,44 @@ pub async fn set_label(
     .bind(label.map(|id| id.as_uuid()))
     .bind(set_by)
     .bind(confidence)
+    .execute(&mut *conn)
+    .await?;
+    stamp_positive(conn, workspace, thread).await
+}
+
+/// Keep the positive reply of a campaign lead in step with the label of its thread.
+///
+/// The stamp takes the time of the reply, so a label that a person sets the next
+/// day still counts on the day of the reply. A corrected label removes it.
+async fn stamp_positive(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    thread: ThreadId,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "with wanted as ( \
+             select cl.id, cl.first_positive_at as previous, \
+                    case when l.polarity = 'positive' \
+                         then coalesce(cl.first_positive_at, cl.first_replied_at, now()) end as stamp \
+               from thread t \
+               join campaign_lead cl on cl.workspace_id = t.workspace_id \
+                    and cl.campaign_id = t.campaign_id and cl.lead_id = t.lead_id \
+               left join lead_label l on l.workspace_id = t.workspace_id and l.id = t.label_id \
+              where t.workspace_id = $1 and t.id = $2 \
+         ), changed as ( \
+             update campaign_lead cl set first_positive_at = wanted.stamp \
+               from wanted \
+              where cl.workspace_id = $1 and cl.id = wanted.id \
+                and wanted.previous is distinct from wanted.stamp \
+             returning coalesce(wanted.stamp, wanted.previous) as counted_at \
+         ) \
+         insert into rollup_dirty_day (workspace_id, day, marked_at, reason) \
+         select distinct $1, (counted_at at time zone 'UTC')::date, now(), 'label' from changed \
+         on conflict (workspace_id, day) do update \
+            set processed_at = null, marked_at = excluded.marked_at, reason = excluded.reason",
+    )
+    .bind(workspace.as_uuid())
+    .bind(thread.as_uuid())
     .execute(conn)
     .await?;
     Ok(())
