@@ -163,8 +163,9 @@ fn write_env(path: &Path, secrets: &[(&'static str, String)]) -> Result<()> {
 
     let mut body = lines.join("\n");
     body.push('\n');
-    fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
+    // Before the write, so that no other user can read the new values.
     restrict_permissions(path)?;
+    fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
 
     if written == 0 {
         println!("Nothing to do — every secret already had a value.");
@@ -205,7 +206,7 @@ fn parse_env(contents: &str) -> BTreeMap<String, String> {
     map
 }
 
-/// The file now holds the key that protects every mailbox credential.
+/// The file holds the key that protects every mailbox credential.
 #[cfg(unix)]
 fn restrict_permissions(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt as _;

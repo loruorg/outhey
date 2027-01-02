@@ -1552,9 +1552,12 @@ fn generate_key(path: &Path) -> Result<String> {
         base64::engine::general_purpose::STANDARD.encode(buf)
     );
 
+    // The mode is set while the file is empty, so that no other user can read the key.
+    std::fs::File::create(path)
+        .with_context(|| format!("creating the key file {}", path.display()))?;
+    restrict(path)?;
     std::fs::write(path, format!("{value}\n"))
         .with_context(|| format!("writing the generated key to {}", path.display()))?;
-    restrict(path)?;
     Ok(value)
 }
 
