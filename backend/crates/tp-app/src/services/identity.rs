@@ -120,17 +120,23 @@ async fn spawn_hash(password: String) -> Result<String, AuthError> {
 ///
 /// A malformed stored hash is `false`, not an error: an account whose hash
 /// column was corrupted must fail to log in, not return a 500 that says so.
-async fn spawn_verify(password: String, stored: String) -> Result<bool, AuthError> {
+///
+/// An account with no stored hash accepts no password. It still costs one full
+/// verification, so the response time does not show which accounts have one.
+async fn spawn_verify(password: String, stored: Option<String>) -> Result<bool, AuthError> {
     let permit = password_permits()
         .acquire()
         .await
         .map_err(|_| AuthError::Internal("the password limiter closed"))?;
-    let verdict =
-        tokio::task::spawn_blocking(move || user_repo::verify_password(&password, &stored))
-            .await
-            .map_err(|_| AuthError::Internal("the verification task failed"))?;
+    let verdict = tokio::task::spawn_blocking(move || {
+        let hash = stored.as_deref().unwrap_or_else(|| user_repo::dummy_hash());
+        let matches = user_repo::verify_password(&password, hash).unwrap_or(false);
+        stored.is_some() && matches
+    })
+    .await
+    .map_err(|_| AuthError::Internal("the verification task failed"))?;
     drop(permit);
-    Ok(verdict.unwrap_or(false))
+    Ok(verdict)
 }
 
 // ── Errors ──────────────────────────────────────────────────────────────────
@@ -1093,10 +1099,7 @@ impl IdentityService {
         // The unknown-account path verifies against a real Argon2id hash of the
         // same shape, so the response time does not answer "does this address
         // have an account" (design-api.md §4.1.2).
-        let stored = found
-            .as_ref()
-            .and_then(|user| user.password_hash.clone())
-            .unwrap_or_else(|| user_repo::dummy_hash().to_owned());
+        let stored = found.as_ref().and_then(|user| user.password_hash.clone());
         // The blocking verify must not hold a transaction open — an Argon2id
         // pass is tens of milliseconds and `idle_in_transaction_session_timeout`
         // is 15 s, but a login burst would still pin connections. Commit the
@@ -1463,11 +1466,7 @@ impl IdentityService {
         let user = user_repo::require(&mut tx, principal.user_id).await?;
         tx.commit().await?;
 
-        let stored = user
-            .password_hash
-            .clone()
-            .unwrap_or_else(|| user_repo::dummy_hash().to_owned());
-        if !spawn_verify(current_password.to_owned(), stored).await? {
+        if !spawn_verify(current_password.to_owned(), user.password_hash.clone()).await? {
             return Err(AuthError::InvalidCredentials);
         }
         self.password_policy().validate(
@@ -1858,11 +1857,7 @@ impl IdentityService {
                 let mut tx = WorkspaceScope::system().begin(self.ctx.pool()).await?;
                 let user = user_repo::require(&mut tx, principal.user_id).await?;
                 tx.commit().await?;
-                let stored = user
-                    .password_hash
-                    .clone()
-                    .unwrap_or_else(|| user_repo::dummy_hash().to_owned());
-                if spawn_verify(password.clone(), stored).await? {
+                if spawn_verify(password.clone(), user.password_hash).await? {
                     Ok(())
                 } else {
                     Err(AuthError::InvalidCredentials)
@@ -2118,7 +2113,7 @@ impl IdentityService {
         }
         let live = session_repo::live_recovery_codes(&mut *conn, user_id).await?;
         for row in live {
-            if spawn_verify(candidate.clone(), row.code_hash).await? {
+            if spawn_verify(candidate.clone(), Some(row.code_hash)).await? {
                 return Ok(session_repo::consume_recovery_code(
                     &mut *conn,
                     row.id,
@@ -2290,6 +2285,26 @@ mod tests {
             config,
             tokio_util::sync::CancellationToken::new(),
         )))
+    }
+
+    #[tokio::test]
+    async fn an_account_without_a_password_accepts_none() {
+        let hash = spawn_hash("bicycle harbour lantern".to_owned())
+            .await
+            .expect("hashing works");
+        for (password, stored, expected) in [
+            ("bicycle harbour lantern", Some(hash.clone()), true),
+            ("bicycle harbour lanterns", Some(hash), false),
+            ("bicycle harbour lantern", None, false),
+            ("outhey/timing-equalisation/not-a-password", None, false),
+            ("", None, false),
+        ] {
+            assert_eq!(
+                spawn_verify(password.to_owned(), stored).await.ok(),
+                Some(expected),
+                "{password:?}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -132,21 +132,22 @@ pub fn needs_rehash(stored: &str) -> bool {
         || params.p_cost() != ARGON2_PARALLELISM
 }
 
-/// A hash of a value nobody knows, for the unknown-account login path.
+/// A hash of a random value that nobody knows, for accounts with no password.
 ///
 /// design-backend.md §11.1: "A login for a non-existent account still performs
 /// one full verification against a fixed dummy hash before returning the same
 /// error. Otherwise response time is a user enumeration oracle."
 ///
-/// Computed once, on first use, so process start does not pay for it.
+/// A constant input would be a password that everyone with the source can read,
+/// so the input is random. Computed once, on first use, so process start does
+/// not pay for it.
 pub fn dummy_hash() -> &'static str {
     static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     DUMMY.get_or_init(|| {
-        // A fixed input: the value is irrelevant, the cost is the point. If
-        // hashing somehow fails, fall back to a well-formed PHC string at the
+        // If hashing somehow fails, fall back to a well-formed PHC string at the
         // same parameters — verifying against it still runs a full Argon2 pass
         // and still answers `false`.
-        hash_password("outhey/timing-equalisation/not-a-password").unwrap_or_else(|_| {
+        hash_password(SaltString::generate(&mut OsRng).as_str()).unwrap_or_else(|_| {
             "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHR2YWx1ZQ$\
              AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
                 .to_owned()
@@ -914,14 +915,14 @@ mod tests {
     #[test]
     fn the_dummy_hash_costs_a_real_verification_and_never_matches_a_guess() {
         let dummy = dummy_hash();
-        assert!(dummy.starts_with("$argon2id$"));
+        assert!(!needs_rehash(dummy), "it costs what a real hash costs");
         // Whatever an attacker submits for an address that does not exist, the
         // work done is one full Argon2 pass and the answer is `false`.
         assert_eq!(verify_password("anything at all", dummy), Ok(false));
         assert_eq!(
             verify_password("outhey/timing-equalisation/not-a-password", dummy),
-            Ok(true),
-            "the fixed input is the one that matches, which is why it is fixed"
+            Ok(false),
+            "no value from the source may match"
         );
         // Memoised: the second call returns the same string, not a second hash.
         assert!(std::ptr::eq(dummy, dummy_hash()));
